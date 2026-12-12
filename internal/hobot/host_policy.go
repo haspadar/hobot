@@ -7,12 +7,29 @@ import (
 	"time"
 )
 
-var defaultHostConcurrency = shippedConfiguration().Serve.HostConcurrency
+var (
+	defaultHostConcurrency = shippedConfiguration().Serve.HostConcurrency
+	defaultHostCircuit     = shippedConfiguration().Serve.hostCircuit()
+)
+
+type hostCircuitConfig struct {
+	threshold int
+	cooldown  time.Duration
+}
+
+func (p *hostPolicy) circuitConfig() hostCircuitConfig {
+	config := p.circuit
+	if config.threshold == 0 {
+		config.threshold = defaultHostCircuit.threshold
+	}
+	if config.cooldown == 0 {
+		config.cooldown = defaultHostCircuit.cooldown
+	}
+	return config
+}
 
 const (
 	hostInterval    = 250 * time.Millisecond
-	breakerFailures = 3
-	breakerCooldown = 30 * time.Second
 	maxTrackedHosts = 1024
 )
 
@@ -40,6 +57,7 @@ type hostPolicy struct {
 	mu          sync.Mutex
 	hosts       map[string]*hostState
 	concurrency int
+	circuit     hostCircuitConfig
 }
 
 type hostLease struct {
@@ -170,8 +188,8 @@ func (p *hostPolicy) prune(now time.Time, incoming int) {
 	}
 	for host, state := range p.hosts {
 		for route, breaker := range state.breakers {
-			if breaker.active == 0 && !now.Before(breaker.lastFailed.Add(breakerCooldown)) &&
-				!now.Before(breaker.openUntil.Add(breakerCooldown)) {
+			if breaker.active == 0 && !now.Before(breaker.lastFailed.Add(p.circuitConfig().cooldown)) &&
+				!now.Before(breaker.openUntil.Add(p.circuitConfig().cooldown)) {
 				delete(state.breakers, route)
 			}
 		}
@@ -192,9 +210,9 @@ func (l hostLease) release(outcome fetchOutcome, recovery map[string]fetchOutcom
 		breaker.active--
 		if generation == breaker.generation {
 			if breaker.probing && recovery != nil {
-				breaker.record(recovery[host], now)
+				breaker.record(recovery[host], now, l.policy.circuitConfig())
 			} else {
-				breaker.record(outcome, now)
+				breaker.record(outcome, now, l.policy.circuitConfig())
 			}
 		}
 		if breaker.active == 0 && breaker.failures == 0 {
@@ -206,7 +224,7 @@ func (l hostLease) release(outcome fetchOutcome, recovery map[string]fetchOutcom
 	}
 }
 
-func (s *hostBreaker) record(outcome fetchOutcome, now time.Time) {
+func (s *hostBreaker) record(outcome fetchOutcome, now time.Time, config hostCircuitConfig) {
 	wasProbe := s.probing
 	s.probing = false
 	switch outcome {
@@ -214,13 +232,13 @@ func (s *hostBreaker) record(outcome fetchOutcome, now time.Time) {
 		s.failures = 0
 		s.openUntil = time.Time{}
 	case upstreamFailed:
-		if now.Sub(s.lastFailed) >= breakerCooldown && !wasProbe {
+		if now.Sub(s.lastFailed) >= config.cooldown && !wasProbe {
 			s.failures = 0
 		}
 		s.failures++
 		s.lastFailed = now
-		if wasProbe || s.failures >= breakerFailures {
-			s.openUntil = now.Add(breakerCooldown)
+		if wasProbe || s.failures >= config.threshold {
+			s.openUntil = now.Add(config.cooldown)
 			s.generation++
 		}
 	}

@@ -6,6 +6,8 @@
     "browser_concurrency": 1,
     "max_concurrency": 0,
     "host_concurrency": 20,
+    "host_failure_threshold": 3,
+    "host_failure_cooldown": "30s",
     "plain_base64_limit": 104857600,
     "flare_solverr": "",
     "flare_solverr_timeout": "60s",

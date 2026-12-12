@@ -20,7 +20,7 @@ No external source is contacted and no refusal is retried. The example uses `ret
 
 | Settings | Consumers |
 | --- | --- |
-| `serve` | HTTP process: address, concurrency, base64 size, Chromium visibility, solver settings |
+| `serve` | HTTP process: address, concurrency, shared host circuit, base64 size, Chromium visibility, solver settings |
 | `request_defaults` | Serve and diagnose Operation defaults: overall `timeout_ms`, plain-only `idle_timeout_ms` |
 | `diagnose` | Diagnostic run budget and case limit; explicit plans and refusal guards remain required |
 | `fetch` | Direct CLI GET timeout; no server routes, solver, retries, extraction or upstream idle option |
@@ -43,6 +43,6 @@ Add `proxies` and `pools` to the same override file when needed. The old `--prox
 
 An explicit `timeout_ms` still conflicts with `overall_timeout_ms`, including explicit zero or null. Browser operations do not inherit plain idle; explicitly positive idle remains invalid. Diagnose uses the same effective timeout defaults and preserves explicit idle zero when exporting. Its curl and FlareSolverr references reject nonzero idle (use explicit zero); plain uses the shared idle wrapper. Existing transport/method/retry/solver restrictions remain unchanged
 
-Mode, method, result type, retry policy and overall/attempt budgets stay in the Operation contract, not an implicit administrator profile. A caller can always supply its own supported timeout and retry requirements, including longer policy budgets. Host pacing, breaker thresholds, protocol limits and validation bounds remain algorithmic constraints in code
+Mode, method, result type, retry policy and overall/attempt budgets stay in the Operation contract, not an implicit administrator profile. A caller can always supply its own supported timeout and retry requirements, including longer policy budgets. The shared circuit threshold and cooldown are administrator-owned serve settings, with no Operation override; see the [host circuit guide](../host-circuit/). Host pacing, protocol limits and validation bounds remain algorithmic constraints in code
 
 For containers, mount your single override file read-only and pass `serve --config /config/hobot.json --addr 0.0.0.0:3030 --allow-wildcard`. The latter flags preserve the stock container binding; they take precedence over the file. The stock Compose needs no config file and keeps its existing environment overrides

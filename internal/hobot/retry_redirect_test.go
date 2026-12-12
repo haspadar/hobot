@@ -384,14 +384,14 @@ func TestRedirectRetryAttributesBreakerToActualHost(t *testing.T) {
 	p := &hostPolicy{hosts: make(map[string]*hostState), concurrency: 1}
 	h := redirectHandler(p, nil)
 	payload := fmt.Sprintf(`{"request":{"url":%q},"retry_policy":{"attempts":1,"backoff_ms":1,"redirect_hosts":["127.0.0.1","localhost"]}}`, source.URL)
-	for range breakerFailures {
+	for range defaultHostCircuit.threshold {
 		result := decodeResult(t, postOperation(t, h, payload))
 		if result.Status != 503 {
 			t.Fatalf("result=%+v", result)
 		}
 	}
 	response := postOperation(t, h, payload)
-	if response.Code != 503 || targets.Load() != breakerFailures {
+	if response.Code != 503 || targets.Load() != int32(defaultHostCircuit.threshold) {
 		t.Fatalf("api=%d targets=%d body=%s", response.Code, targets.Load(), response.Body)
 	}
 	p.mu.Lock()

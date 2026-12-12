@@ -88,5 +88,5 @@ func serveCommand(args []string) error {
 	defer stop()
 	s := c.Serve
 	solver := solverConfig{baseURL: s.FlareSolverr, timeout: s.SolverTimeout.Duration, attempts: s.SolverAttempts, backoff: s.SolverBackoff.Duration}
-	return serve(ctx, s.Addr, solver, s.Headed, s.AllowWildcard, s.HostConcurrency, s.PlainBase64Limit, c.proxyConfig())
+	return serve(ctx, s.Addr, solver, s.Headed, s.AllowWildcard, s.HostConcurrency, s.PlainBase64Limit, s.hostCircuit(), c.proxyConfig())
 }
