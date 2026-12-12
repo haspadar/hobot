@@ -21,10 +21,16 @@ func main() {
 }
 func run() error {
 	binary := flag.String("hobot", "/tmp/hobot", "путь к собранному Hobot")
-	output := flag.String("output", "", "новый файл для выбранного plain Operation")
+	output := flag.String("output", "", "новый файл для выбранного Operation")
+	javascript := flag.Bool("javascript", false, "страница с JS: plain не проходит, browser проходит")
+	asJSON := flag.Bool("json", false, "отчёт diagnose в JSON")
 	flag.Parse()
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if *javascript {
+			_, _ = io.WriteString(w, `<!doctype html><main id="ready"></main><script>document.querySelector('#ready').textContent=['stable','fixture'].join(' ')</script>`)
+			return
+		}
 		_, _ = io.WriteString(w, `<!doctype html><main id="ready">stable fixture</main><script id="data" type="application/json">{"name":"fixture"}</script>`)
 	}))
 	defer fixture.Close()
@@ -47,6 +53,9 @@ func run() error {
 	if err := json.Unmarshal(raw, &plan); err != nil {
 		return err
 	}
+	if *javascript {
+		plan.Cases = plan.Cases[:2]
+	}
 	for i := range plan.Cases {
 		request, err := json.Marshal(map[string]string{"url": fixture.URL + "/page"})
 		if err != nil {
@@ -68,8 +77,15 @@ func run() error {
 		return err
 	}
 	args := []string{"diagnose", "--plan", path, "--budget", "45s"}
+	if *asJSON {
+		args = append(args, "--json")
+	}
 	if *output != "" {
-		args = append(args, "--select", "plain-html", "--output", *output)
+		selected := "plain-html"
+		if *javascript {
+			selected = "browser-text"
+		}
+		args = append(args, "--select", selected, "--output", *output)
 	}
 	command := exec.Command(*binary, args...)
 	command.Stdout = os.Stdout

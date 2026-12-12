@@ -57,7 +57,7 @@ func (r diagnosticRun) execute(ctx context.Context, cases []diagnosticCase) diag
 			break
 		}
 		if ctx.Err() != nil {
-			report.StopReason = "budget"
+			report.StopReason = diagnosticContextStop(ctx)
 			break
 		}
 		item, refused := r.executeCase(ctx, c)
@@ -67,7 +67,17 @@ func (r diagnosticRun) execute(ctx context.Context, cases []diagnosticCase) diag
 			break
 		}
 	}
+	if report.StopReason == "" && ctx.Err() != nil {
+		report.StopReason = diagnosticContextStop(ctx)
+	}
 	return report
+}
+
+func diagnosticContextStop(ctx context.Context) string {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return "cancelled"
+	}
+	return "budget"
 }
 func (r diagnosticRun) executeCase(parent context.Context, c diagnosticCase) (diagnosticResult, bool) {
 	o := c.Operation
