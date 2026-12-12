@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
@@ -293,6 +294,9 @@ func runBrowserSteps(ctx context.Context, steps []Step, sources map[string]Resul
 }
 
 func runBrowserStep(ctx context.Context, step Step, sources map[string]Result) (Result, error) {
+	if step.Action == "wait" {
+		return Result{}, waitUntil(ctx, time.Now().Add(time.Duration(*step.DurationMS)*time.Millisecond))
+	}
 	selector := chromedp.CSS(step.Selector)
 	if step.Action == "wait_for" {
 		return Result{}, chromedp.Do(ctx, chromedp.WaitVisible(selector))
