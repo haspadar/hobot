@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chromedp/cdproto/network"
 )
 
 func TestDiscoverySucceeded(t *testing.T) {
@@ -59,5 +61,37 @@ func TestDiscoverFetchMethodStopsAtPlain(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "Способ: browser") {
 		t.Fatalf("browser should not run when plain succeeds: %s", out.String())
+	}
+}
+
+func TestPortableHeaders(t *testing.T) {
+	headers := network.Headers{
+		"Host":                "example.com",
+		"Connection":          "keep-alive",
+		"Accept-Encoding":     "gzip, deflate",
+		"Cookie":              "session=abc",
+		"Authorization":       "Bearer secret",
+		"Proxy-Authorization": "Basic secret",
+		"Sec-Fetch-Dest":      "document",
+		"sec-ch-ua":           `"Chromium"`,
+		"User-Agent":          "Mozilla/5.0 Chrome",
+		"Accept":              "text/html",
+		"Accept-Language":     "de-DE,de",
+		"Referer":             "https://ref.example/",
+	}
+	want := map[string]string{
+		"User-Agent":      "Mozilla/5.0 Chrome",
+		"Accept":          "text/html",
+		"Accept-Language": "de-DE,de",
+		"Referer":         "https://ref.example/",
+	}
+	got := portableHeaders(headers)
+	if len(got) != len(want) {
+		t.Fatalf("portableHeaders = %v, want %v", got, want)
+	}
+	for name, value := range want {
+		if got[name] != value {
+			t.Fatalf("portableHeaders[%q] = %q, want %q", name, got[name], value)
+		}
 	}
 }

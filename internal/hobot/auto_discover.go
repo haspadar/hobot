@@ -12,13 +12,6 @@ import (
 	"time"
 )
 
-// discoveryAttempt — один шаг лестницы эскалации.
-type discoveryAttempt struct {
-	name      string
-	operation Operation
-	fetcher   Fetcher
-}
-
 // discoverySucceeded сообщает, отдал ли донор настоящее содержимое, а не отказ.
 func discoverySucceeded(result Result, err error, contains string) bool {
 	if err != nil {
@@ -77,33 +70,44 @@ func discoverFetchMethod(ctx context.Context, target, contains string, solver so
 	}
 
 	timeoutMS := int(timeout / time.Millisecond)
-	attempts := []discoveryAttempt{
-		{name: "plain", operation: Operation{Mode: "plain", Request: &Request{URL: target}, TimeoutMS: timeoutMS}, fetcher: &PlainFetcher{Transport: plainTransport}},
-		{name: "tls_fingerprint", operation: Operation{Mode: "plain", Request: &Request{URL: target}, TLSFingerprint: "chrome_154", TimeoutMS: timeoutMS}, fetcher: &PlainFetcher{Transport: fingerprintTransport}},
+	plainFetcher := &PlainFetcher{Transport: plainTransport}
+	fingerprintFetcher := &PlainFetcher{Transport: fingerprintTransport}
+
+	if operation, ok := tryDiscovery(ctx, plainFetcher, Operation{Mode: "plain", Request: &Request{URL: target}, TimeoutMS: timeoutMS}, timeout, contains); ok {
+		return writeDiscoveryReport(out, "plain", operation)
+	}
+	if operation, ok := tryDiscovery(ctx, fingerprintFetcher, Operation{Mode: "plain", Request: &Request{URL: target}, TLSFingerprint: "chrome_154", TimeoutMS: timeoutMS}, timeout, contains); ok {
+		return writeDiscoveryReport(out, "tls_fingerprint", operation)
+	}
+	captureCtx, cancel := context.WithTimeout(ctx, timeout)
+	headers, captureErr := browser.captureDocumentHeaders(captureCtx, target)
+	cancel()
+	if captureErr == nil && len(headers) > 0 {
+		if operation, ok := tryDiscovery(ctx, plainFetcher, Operation{Mode: "plain", Request: &Request{URL: target, Headers: headers}, TimeoutMS: timeoutMS}, timeout, contains); ok {
+			return writeDiscoveryReport(out, "plain+headers", operation)
+		}
 	}
 	if pass != nil {
-		attempts = append(attempts, discoveryAttempt{
-			name:      "tls_fingerprint+cloudflare",
-			operation: Operation{Mode: "plain", Request: &Request{URL: target, Cloudflare: true}, TLSFingerprint: "chrome_154", TimeoutMS: timeoutMS},
-			fetcher:   &cloudflaredFetcher{solver: pass, next: &PlainFetcher{Transport: fingerprintTransport}},
-		})
+		cloudflared := &cloudflaredFetcher{solver: pass, next: &PlainFetcher{Transport: fingerprintTransport}}
+		if operation, ok := tryDiscovery(ctx, cloudflared, Operation{Mode: "plain", Request: &Request{URL: target, Cloudflare: true}, TLSFingerprint: "chrome_154", TimeoutMS: timeoutMS}, timeout, contains); ok {
+			return writeDiscoveryReport(out, "tls_fingerprint+cloudflare", operation)
+		}
 	}
-	attempts = append(attempts, discoveryAttempt{name: "browser", operation: Operation{Mode: "browser", Request: &Request{URL: target}, TimeoutMS: timeoutMS}, fetcher: browser})
-
-	for _, attempt := range attempts {
-		operation := attempt.operation
-		if err := operation.validate(); err != nil {
-			continue
-		}
-		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
-		result, fetchErr := attempt.fetcher.Fetch(attemptCtx, operation)
-		cancel()
-		if !discoverySucceeded(result, fetchErr, contains) {
-			continue
-		}
-		return writeDiscoveryReport(out, attempt.name, operation)
+	if operation, ok := tryDiscovery(ctx, browser, Operation{Mode: "browser", Request: &Request{URL: target}, TimeoutMS: timeoutMS}, timeout, contains); ok {
+		return writeDiscoveryReport(out, "browser", operation)
 	}
 	return errors.New("ни один способ не дал настоящее содержимое")
+}
+
+// tryDiscovery проверяет один шаг лестницы и сообщает, дал ли он настоящее содержимое.
+func tryDiscovery(ctx context.Context, fetcher Fetcher, operation Operation, timeout time.Duration, contains string) (Operation, bool) {
+	if err := operation.validate(); err != nil {
+		return operation, false
+	}
+	attemptCtx, cancel := context.WithTimeout(ctx, timeout)
+	result, fetchErr := fetcher.Fetch(attemptCtx, operation)
+	cancel()
+	return operation, discoverySucceeded(result, fetchErr, contains)
 }
 
 func writeDiscoveryReport(out io.Writer, method string, operation Operation) error {
