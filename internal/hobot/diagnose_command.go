@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"syscall"
-	"time"
 )
 
 func diagnoseCommand(args []string, out, stderr io.Writer) error {
@@ -34,7 +33,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	selected := flags.String("select", "", "имя успешного случая для ручного экспорта Operation")
 	output := flags.String("output", "", "новый файл Operation; требует --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: явный список случаев для одного URL; 200 требует явной проверки содержимого\n--url: авто-подбор способа (plain → fingerprint → headers → cloudflare → browser); успех — непустой 2xx без challenge либо --contains\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge останавливают серию\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
+		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: явный список случаев для одного URL; 200 требует явной проверки содержимого\n--url: авто-подбор способа (plain → fingerprint → headers → локальный эталон FlareSolverr → browser); успех — непустой 2xx без challenge, с проверкой --contains при её наличии\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge останавливают серию\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
@@ -50,13 +49,19 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		return errors.New("--plan и --url взаимоисключающие")
 	}
 	if *discoverURL != "" {
-		if !validURL(*discoverURL) {
-			return errors.New("--url требует http(s) адрес")
+		if !validURL(*discoverURL) || sensitiveDiagnosticURL(*discoverURL) {
+			return errors.New("--url требует http(s) адрес без credentials и секретных параметров")
 		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		solverConfig := solverConfig{baseURL: *solver, timeout: c.Serve.SolverTimeout.Duration, attempts: c.Serve.SolverAttempts, backoff: c.Serve.SolverBackoff.Duration}
-		return discoverFetchMethod(ctx, *discoverURL, *contains, solverConfig, time.Duration(c.RequestDefaults.TimeoutMS)*time.Millisecond, out)
+		if *selected != "" || *output != "" || *curlEnabled {
+			return errors.New("--select, --output и --enable-curl применимы только с --plan")
+		}
+		if *solver != "" && (!*control || !diagnosticLoopback(*solver) || sensitiveDiagnosticURL(*solver) || !diagnosticLoopback(*discoverURL)) {
+			return errors.New("FlareSolverr требует --control-fixture и loopback URL источника и решателя")
+		}
+		return diagnoseURL(*discoverURL, *contains, *solver, c, out, *jsonOutput)
+	}
+	if *contains != "" {
+		return errors.New("--contains применим только с --url")
 	}
 	if (*selected == "") != (*output == "") {
 		return errors.New("--select и --output задаются вместе")
@@ -113,6 +118,25 @@ func diagnosticOutcome(report diagnosticReport, selecting bool) error {
 		if item.ClientStatus != "ok" || (!selecting && item.CheckStatus != "pass") {
 			return errors.New("диагностика содержит неуспешные случаи; см. отчёт")
 		}
+	}
+	return nil
+}
+
+func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer, asJSON bool) error {
+	browser := newDiagnosticBrowserFetcher("")
+	defer browser.Close()
+	fingerprints := newFingerprintPool()
+	defer fingerprints.close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	run := diagnosticRun{browser: browser, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration, attempts: c.Diagnose.MaxAttempts}
+	report := run.discover(ctx, rawURL, contains, c.RequestDefaults)
+	if err := writeDiscoveryReport(out, report, asJSON); err != nil {
+		return err
+	}
+	if report.StopReason != "" {
+		return errors.New("автоподбор завершился без результата; см. отчёт")
 	}
 	return nil
 }

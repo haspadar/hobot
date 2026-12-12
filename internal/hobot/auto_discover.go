@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 )
 
 // discoverySucceeded сообщает, отдал ли донор настоящее содержимое, а не отказ.
@@ -20,109 +19,169 @@ func discoverySucceeded(result Result, err error, contains string) bool {
 	if result.Status < 200 || result.Status >= 300 {
 		return false
 	}
-	if strings.EqualFold(strings.TrimSpace(result.Headers.Get("Cf-Mitigated")), "challenge") {
+	if discoveryRefused(result) {
 		return false
 	}
-	body := result.Body
-	if result.BodyEncoding == "base64" {
-		if decoded, decodeErr := base64.StdEncoding.DecodeString(body); decodeErr == nil {
-			body = string(decoded)
-		}
-	}
-	if challengeBody(body) || len(body) == 0 {
+	body := discoveryBody(result)
+	if len(body) == 0 {
 		return false
 	}
 	return contains == "" || strings.Contains(body, contains)
 }
 
+func discoveryBody(result Result) string {
+	if result.BodyEncoding == "base64" {
+		decoded, err := base64.StdEncoding.DecodeString(result.Body)
+		if err != nil {
+			return ""
+		}
+		return string(decoded)
+	}
+	return result.Body
+}
+
+func discoveryRefused(result Result) bool {
+	return result.Status == http.StatusUnauthorized || result.Status == http.StatusForbidden ||
+		strings.EqualFold(strings.TrimSpace(result.Headers.Get("Cf-Mitigated")), "challenge") ||
+		challengeBody(discoveryBody(result))
+}
+
 // challengeBody опознаёт частые страницы-заглушки Cloudflare и подобных защит.
 func challengeBody(body string) bool {
-	for _, marker := range []string{"_cf_chl_opt", "Attention Required", "Just a moment"} {
-		if strings.Contains(strings.ToLower(body), strings.ToLower(marker)) {
+	body = strings.ToLower(body)
+	for _, marker := range []string{"_cf_chl_opt", "attention required", "just a moment"} {
+		if strings.Contains(body, marker) {
 			return true
 		}
 	}
 	return false
 }
 
-// discoverFetchMethod прогоняет лестницу эскалации и возвращает первый сработавший способ.
-func discoverFetchMethod(ctx context.Context, target, contains string, solver solverConfig, timeout time.Duration, out io.Writer) error {
-	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		return errors.New("стандартный HTTP-транспорт недоступен")
-	}
-	plainTransport := defaultTransport.Clone()
-	defer plainTransport.CloseIdleConnections()
+type discoveryReport struct {
+	Method      string     `json:"method,omitempty"`
+	Operation   *Operation `json:"operation,omitempty"`
+	StopReason  string     `json:"stop_reason,omitempty"`
+	URLRedacted bool       `json:"url_redacted,omitempty"`
+}
 
-	pool := newFingerprintPool()
-	defer pool.close()
-	fingerprintTransport, err := pool.transport("chrome_154", nil)
+func (r diagnosticRun) discover(ctx context.Context, target, contains string, defaults requestDefaults) discoveryReport {
+	ctx, cancel := context.WithTimeout(ctx, r.budget)
+	defer cancel()
+
+	stages := []string{"plain", "tls_fingerprint", "plain+headers"}
+	if r.solver != "" {
+		stages = append(stages, "flaresolverr")
+	}
+	stages = append(stages, "browser")
+
+	for i, method := range stages {
+		if reason := discoveryStop(ctx); reason != "" {
+			return discoveryReport{StopReason: reason}
+		}
+		if i >= r.attempts {
+			return discoveryReport{StopReason: "attempt_limit"}
+		}
+		operation := Operation{Mode: "plain", Request: &Request{URL: target}}
+		transport := "plain"
+		switch method {
+		case "tls_fingerprint":
+			operation.TLSFingerprint = "chrome_154"
+		case "browser":
+			transport = "browser"
+			operation.Mode = "browser"
+		case "flaresolverr":
+			transport = "flaresolverr"
+		}
+		defaults.apply(&operation)
+		if operation.Mode == "plain" {
+			operation.Retry = optionalBool{set: true}
+			operation.idleTimeoutSet = true
+		}
+
+		report := r.discoverStage(ctx, method, transport, operation, contains)
+		if report.Method != "" || report.StopReason != "" {
+			return report
+		}
+	}
+	return discoveryReport{StopReason: "no_match"}
+}
+
+func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, contains string) discoveryReport {
+	trace := &diagnosticTrace{phase: "setup"}
+	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), operation.timeout())
+	defer cancel()
+
+	if method == "plain+headers" {
+		headers, err := r.browser.captureDocumentHeaders(attempt, operation.Request.URL)
+		if err != nil || len(headers) == 0 {
+			return discoveryReport{StopReason: discoveryStop(ctx)}
+		}
+		operation.Request.Headers = headers
+	}
+
+	result, err := r.fetch(attempt, diagnosticCase{Transport: transport, Operation: operation}, trace)
+	if trace.browserCleanup != nil {
+		trace.browserCleanup()
+	}
+	trace.mu.Lock()
+	refused, unsafe, childTarget := trace.refused, trace.unsafe, trace.childTarget
+	trace.mu.Unlock()
+	switch {
+	case refused || discoveryRefused(result):
+		return discoveryReport{StopReason: "refusal"}
+	case unsafe:
+		return discoveryReport{StopReason: "unsafe_method_blocked"}
+	case childTarget:
+		return discoveryReport{StopReason: "child_target_blocked"}
+	}
+	if reason := discoveryStop(ctx); reason != "" {
+		return discoveryReport{StopReason: reason}
+	}
+	if attempt.Err() != nil || !discoverySucceeded(result, err, contains) {
+		return discoveryReport{}
+	}
+	if transport == "flaresolverr" {
+		return discoveryReport{Method: method}
+	}
+	public := diagnosticPublicOperation(operation)
+	return discoveryReport{Method: method, Operation: &public, URLRedacted: public.Request.URL != operation.Request.URL}
+}
+
+func discoveryStop(ctx context.Context) string {
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return "budget"
+	case ctx.Err() != nil:
+		return "cancelled"
+	default:
+		return ""
+	}
+}
+
+func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) error {
+	if asJSON {
+		encoder := json.NewEncoder(out)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(report)
+	}
+	if report.StopReason != "" {
+		_, err := fmt.Fprintf(out, "Серия остановлена: %s\n", report.StopReason)
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "Способ: %s\n", report.Method); err != nil || report.Operation == nil {
+		return err
+	}
+	payload, err := json.MarshalIndent(report.Operation, "", "  ")
 	if err != nil {
 		return err
 	}
-
-	browser := newBrowserFetcher("", false, 1)
-	defer browser.Close()
-
-	var pass *cachedPass
-	if solver.baseURL != "" {
-		pass = newCachedPass(newRetryingSolver(newFlareSolverr(solver.baseURL, solver.timeout), solver.attempts, solver.backoff))
-	}
-
-	timeoutMS := int(timeout / time.Millisecond)
-	plainFetcher := &PlainFetcher{Transport: plainTransport}
-	fingerprintFetcher := &PlainFetcher{Transport: fingerprintTransport}
-
-	if operation, ok := tryDiscovery(ctx, plainFetcher, Operation{Mode: "plain", Request: &Request{URL: target}, TimeoutMS: timeoutMS}, timeout, contains); ok {
-		return writeDiscoveryReport(out, "plain", operation)
-	}
-	if operation, ok := tryDiscovery(ctx, fingerprintFetcher, Operation{Mode: "plain", Request: &Request{URL: target}, TLSFingerprint: "chrome_154", TimeoutMS: timeoutMS}, timeout, contains); ok {
-		return writeDiscoveryReport(out, "tls_fingerprint", operation)
-	}
-	captureCtx, cancel := context.WithTimeout(ctx, timeout)
-	headers, captureErr := browser.captureDocumentHeaders(captureCtx, target)
-	cancel()
-	if captureErr == nil && len(headers) > 0 {
-		if operation, ok := tryDiscovery(ctx, plainFetcher, Operation{Mode: "plain", Request: &Request{URL: target, Headers: headers}, TimeoutMS: timeoutMS}, timeout, contains); ok {
-			return writeDiscoveryReport(out, "plain+headers", operation)
-		}
-	}
-	if pass != nil {
-		cloudflared := &cloudflaredFetcher{solver: pass, next: &PlainFetcher{Transport: fingerprintTransport}}
-		if operation, ok := tryDiscovery(ctx, cloudflared, Operation{Mode: "plain", Request: &Request{URL: target, Cloudflare: true}, TLSFingerprint: "chrome_154", TimeoutMS: timeoutMS}, timeout, contains); ok {
-			return writeDiscoveryReport(out, "tls_fingerprint+cloudflare", operation)
-		}
-	}
-	if operation, ok := tryDiscovery(ctx, browser, Operation{Mode: "browser", Request: &Request{URL: target}, TimeoutMS: timeoutMS}, timeout, contains); ok {
-		return writeDiscoveryReport(out, "browser", operation)
-	}
-	return errors.New("ни один способ не дал настоящее содержимое")
-}
-
-// tryDiscovery проверяет один шаг лестницы и сообщает, дал ли он настоящее содержимое.
-func tryDiscovery(ctx context.Context, fetcher Fetcher, operation Operation, timeout time.Duration, contains string) (Operation, bool) {
-	if err := operation.validate(); err != nil {
-		return operation, false
-	}
-	attemptCtx, cancel := context.WithTimeout(ctx, timeout)
-	result, fetchErr := fetcher.Fetch(attemptCtx, operation)
-	cancel()
-	return operation, discoverySucceeded(result, fetchErr, contains)
-}
-
-func writeDiscoveryReport(out io.Writer, method string, operation Operation) error {
-	payload, err := json.MarshalIndent(operation, "", "  ")
-	if err != nil {
+	if _, err := fmt.Fprintf(out, "Операция:\n%s\n", payload); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(out, "Способ: %s\nОперация:\n%s\n", method, payload); err != nil {
+	if report.URLRedacted {
+		_, err := fmt.Fprintln(out, "Query и фрагмент URL скрыты")
 		return err
 	}
-	_, err = fmt.Fprintf(out, "Команда (hobot serve):\ncurl -sS http://127.0.0.1:3030/fetch -H 'Content-Type: application/json' -d '%s'\n", jsonEscape(string(payload)))
+	_, err = fmt.Fprintf(out, "Команда (hobot serve):\ncurl -sS http://127.0.0.1:3030/fetch -H 'Content-Type: application/json' -d '%s'\n", strings.ReplaceAll(string(payload), "'", `'\''`))
 	return err
-}
-
-func jsonEscape(raw string) string {
-	replacer := strings.NewReplacer("'", `'\''`)
-	return replacer.Replace(raw)
 }

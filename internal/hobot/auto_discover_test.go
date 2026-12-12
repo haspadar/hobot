@@ -3,11 +3,13 @@ package hobot
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,7 +55,7 @@ func TestDiscoverFetchMethodStopsAtPlain(t *testing.T) {
 	defer donor.Close()
 
 	var out bytes.Buffer
-	if err := discoverFetchMethod(context.Background(), donor.URL, "", solverConfig{}, 10*time.Second, &out); err != nil {
+	if err := diagnoseCommand([]string{"--url", donor.URL}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Способ: plain") {
@@ -83,7 +85,6 @@ func TestPortableHeaders(t *testing.T) {
 		"User-Agent":      "Mozilla/5.0 Chrome",
 		"Accept":          "text/html",
 		"Accept-Language": "de-DE,de",
-		"Referer":         "https://ref.example/",
 	}
 	got := portableHeaders(headers)
 	if len(got) != len(want) {
@@ -93,5 +94,119 @@ func TestPortableHeaders(t *testing.T) {
 		if got[name] != value {
 			t.Fatalf("portableHeaders[%q] = %q, want %q", name, got[name], value)
 		}
+	}
+}
+
+func TestDiscoverStopsWithoutAnotherRequest(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, header, stop string
+		status                   int
+	}{
+		{"unauthorized", "denied", "", "refusal", 401},
+		{"forbidden", "denied", "", "refusal", 403},
+		{"challenge header", "fixture", "challenge", "refusal", 200},
+		{"challenge marker", "_cf_chl_opt", "", "refusal", 200},
+		{"attempt limit", "fixture", "", "attempt_limit", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var hits atomic.Int32
+			donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				hits.Add(1)
+				w.Header().Set("Cf-Mitigated", tc.header)
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer donor.Close()
+			var out bytes.Buffer
+			err := diagnoseCommand([]string{"--url", donor.URL, "--max-attempts", "1", "--contains", "missing", "--json"}, &out, io.Discard)
+			var report discoveryReport
+			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != tc.stop || hits.Load() != 1 {
+				t.Fatalf("report=%s error=%v decode=%v hits=%d", &out, err, decodeErr, hits.Load())
+			}
+		})
+	}
+}
+
+func TestDiscoverHonorsBudget(t *testing.T) {
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+			_, _ = io.WriteString(w, "late fixture")
+		}
+	}))
+	defer donor.Close()
+	var out bytes.Buffer
+	err := diagnoseCommand([]string{"--url", donor.URL, "--budget", "50ms", "--json"}, &out, io.Discard)
+	var report discoveryReport
+	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != "budget" {
+		t.Fatalf("report=%s error=%v decode=%v", &out, err, decodeErr)
+	}
+}
+
+func TestDiscoverRedactsPublicURL(t *testing.T) {
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("q") == "find-me" {
+			_, _ = io.WriteString(w, "fixture")
+		}
+	}))
+	defer donor.Close()
+	for _, format := range [][]string{nil, {"--json"}} {
+		var out bytes.Buffer
+		if err := diagnoseCommand(append([]string{"--url", donor.URL + "?q=find-me#anchor"}, format...), &out, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "find-me") || strings.Contains(out.String(), "anchor") || strings.Contains(out.String(), "curl") {
+			t.Fatalf("report=%s", &out)
+		}
+		if len(format) > 0 {
+			var report discoveryReport
+			if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.URLRedacted || report.Operation == nil || report.Operation.Request.URL != donor.URL {
+				t.Fatalf("report=%s error=%v", &out, err)
+			}
+		}
+	}
+}
+
+func TestDiscoverValidatesBeforeFetching(t *testing.T) {
+	var hits atomic.Int32
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = io.WriteString(w, "fixture")
+	}))
+	defer donor.Close()
+	for _, args := range [][]string{
+		{"--url", donor.URL + "?token=hidden"},
+		{"--url", donor.URL, "--flare-solverr", donor.URL},
+		{"--url", donor.URL, "--flare-solverr", "http://example.invalid", "--control-fixture"},
+		{"--url", "http://example.invalid", "--flare-solverr", donor.URL, "--control-fixture"},
+		{"--url", donor.URL, "--select", "plain"},
+	} {
+		if err := diagnoseCommand(args, io.Discard, io.Discard); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("sent %d requests with invalid options", hits.Load())
+	}
+}
+
+func TestDiscoverCapturesHeadersWithoutSendingNavigation(t *testing.T) {
+	browser := newDiagnosticBrowserFetcher(browserExecutable(t))
+	defer browser.Close()
+	var hits atomic.Int32
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if strings.Contains(r.UserAgent(), "Chrome") {
+			_, _ = io.WriteString(w, "matching content")
+		}
+	}))
+	defer donor.Close()
+	fingerprints := newFingerprintPool()
+	defer fingerprints.close()
+	run := diagnosticRun{browser: browser, fingerprints: fingerprints, budget: 15 * time.Second, attempts: 3}
+	report := run.discover(context.Background(), donor.URL, "matching content", requestDefaults{TimeoutMS: 10000})
+	if report.Method != "plain+headers" || hits.Load() != 3 {
+		t.Fatalf("report=%+v hits=%d", report, hits.Load())
 	}
 }
