@@ -17,6 +17,7 @@ Use the [single-file configuration guide](examples/configuration/) for administr
 | An HTTP response or the final response of an HTTP chain | Use `mode: "plain"` with `request` or `requests` |
 | Values from a JSON endpoint | Use `plain` with named `json_value` results |
 | Page HTML | Use `browser` with an `html` result |
+| Optional content rendered after initial navigation | Add an explicit bounded [`wait` step](examples/browser-wait/); do not wait for an optional selector |
 | Text that appears after a click | Use `click`, `wait_for` and a `text` result |
 | JSON stored in the page DOM | Use `browser` and `json_value` with a CSS `selector` |
 | A response triggered by a click | Use `click` with `wait_for_response`, then `response_body` or `json_value` |
@@ -176,3 +177,11 @@ HOBOT_REQUIRE_CHROME=1 go test -count=1 -run 'TestPlainRetryOptionDelayed503|Tes
 ```
 
 The tests use local pages and JSON endpoints, including documents larger than 4 MiB. Header fixtures inspect actual network headers and page JavaScript; they do not call external sites.
+
+## Allow time for optional browser rendering
+
+```json
+{"mode":"browser","wait_until":"domcontentloaded","request":{"url":"http://127.0.0.1:8081/card"},"steps":[{"action":"wait","duration_ms":4000}],"result":{"type":"html"},"timeout_ms":40000}
+```
+
+`wait` delays the next step or extraction by 1..30000 milliseconds on the current page, without requiring an optional element to exist. It shares the overall budget, responds to cancellation and never causes scenario replay. Keep `wait_for` for required visible content. This opt-in step preserves navigation defaults, refusal handling, diagnostic export and discovery behavior. Run the [local late-section and empty-page fixture](examples/browser-wait/) to verify the contract

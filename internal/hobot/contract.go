@@ -82,7 +82,8 @@ type Request struct {
 }
 type Step struct {
 	Action          string         `json:"action"`
-	Selector        string         `json:"selector"`
+	Selector        string         `json:"selector,omitempty"`
+	DurationMS      *int           `json:"duration_ms,omitempty"`
 	WaitForResponse *ResponseMatch `json:"wait_for_response,omitempty"`
 }
 type ResponseMatch struct {
@@ -233,6 +234,15 @@ func (o Operation) validateBrowser() error {
 	}
 	names := map[string]bool{}
 	for _, step := range o.Steps {
+		if step.Action == "wait" {
+			if step.DurationMS == nil || *step.DurationMS < 1 || *step.DurationMS > 30000 || step.Selector != "" || step.WaitForResponse != nil {
+				return fmt.Errorf("wait requires duration_ms 1..30000 without selector or wait_for_response")
+			}
+			continue
+		}
+		if step.DurationMS != nil {
+			return fmt.Errorf("duration_ms requires wait action")
+		}
 		if step.Selector == "" || len(step.Selector) > 1024 {
 			return fmt.Errorf("invalid selector")
 		}
