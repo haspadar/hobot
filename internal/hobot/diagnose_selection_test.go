@@ -100,24 +100,23 @@ func TestDiagnoseSelectionCommand(t *testing.T) {
 }
 
 func TestDiagnoseSelectedBrowserAfterPlainMismatch(t *testing.T) {
-	_ = browserExecutable(t)
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = io.WriteString(w, `<!doctype html><main id="ready"></main><script>document.querySelector('#ready').textContent=['rendered','fixture'].join(' ')</script>`)
 	}))
 	defer target.Close()
 	data := fmt.Sprintf(`{"cases":[{"name":"plain","transport":"plain","operation":{"request":{"url":%q}},"check":{"status":200,"contains":"rendered fixture"}},{"name":"browser","transport":"browser","operation":{"mode":"browser","timeout_ms":30000,"request":{"url":%q},"result":{"type":"text","selector":"#ready"}},"check":{"status":200,"contains":"rendered fixture"}}]}`, target.URL, target.URL)
-	dir := t.TempDir()
-	plan, output := filepath.Join(dir, "plan.json"), filepath.Join(dir, "operation.json")
-	if err := os.WriteFile(plan, []byte(data), 0600); err != nil {
-		t.Fatal(err)
+	// Use the same explicitly resolved Chromium as the other browser fixtures;
+	// CLI executable auto-detection is independent of selection outcomes.
+	cases := diagnosticCases(t, data, proxyRoutes{})
+	run := diagnosticTestRun(t, proxyRoutes{})
+	run.browser = diagnosticWarmBrowser(t)
+	report := run.execute(context.Background(), cases)
+	if err := diagnosticOutcome(report, true); err != nil {
+		t.Fatalf("%v: %+v", err, report)
 	}
-	var stdout, stderr bytes.Buffer
-	if err := diagnoseCommand([]string{"--plan", plan, "--json", "--select", "browser", "--output", output}, &stdout, &stderr); err != nil {
-		t.Fatalf("%v: %s", err, &stdout)
-	}
-	var report diagnosticReport
-	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+	output := filepath.Join(t.TempDir(), "operation.json")
+	if err := exportDiagnostic(cases, report, "browser", output); err != nil {
 		t.Fatal(err)
 	}
 	if len(report.Cases) != 2 {
