@@ -1,6 +1,6 @@
 # Diagnose an authorized source
 
-Build the native CLI and run a complete example against a stable local page. Chromium must be installed. The example creates an ephemeral loopback server and adjusts the [plan](plan.json) to its port; no external source is contacted
+From the repository root, build the native CLI from `./cmd/hobot` (the root has no Go entry point) and run a complete example against a stable local page. Chromium must be installed. The example creates an ephemeral loopback server and adjusts the [plan](plan.json) to its port; no external source is contacted
 
 ```sh
 go build -o /tmp/hobot ./cmd/hobot
@@ -8,6 +8,14 @@ go run ./examples/diagnose -hobot /tmp/hobot -output /tmp/fixture-operation.json
 ```
 
 The new output file contains an ordinary `POST /fetch` Operation. Its loopback URL is illustrative: the example stops its fixture when finished. Use a new output path on each run; existing files are never overwritten
+
+To reproduce a successful browser selection with a failed plain content check on a JavaScript-only loopback page:
+
+```sh
+go run ./examples/diagnose -hobot /tmp/hobot -javascript -json -output /tmp/js-fixture-operation.json
+```
+
+This exits 0 and reports both HTTP 200 results: plain check `fail`, browser check `pass`. The exported browser Operation retains `#ready` and has mode 0600. The same command without `-output` requests the complete plan and exits 1 because plain failed its check
 
 For your own or explicitly authorized source, edit a copy of the plan and run:
 
@@ -49,7 +57,9 @@ A missing selector after successful navigation shows source 200, client timeout,
 
 Text and `--json` show the selected Operation configuration and transport defaults. They omit response bodies, response headers, cookies, proxy endpoints, raw error messages and URL query/fragment. The exported Operation retains the supplied public query; credential-like query keys are rejected before execution. Use only public URLs and ordinary header values in plans. The key-name filter cannot detect arbitrary secrets in a public-looking query, path, selector or allowed header: the plan author must exclude them before diagnostics and export. The file is published atomically only after a complete write, with mode 0600 and no overwrite. TLS validation stays enabled; no client impersonation or automatic UA substitution is performed. Chromium background networking, component updates and prediction features are disabled for diagnosis as a best-effort reduction, not a network sandbox; tests deny unrelated proxy CONNECT traffic. Chromium can replace navigation Accept while applying the configured value to page fetches
 
-Exit 0 means every requested case ran and passed. Exit 1 means an invalid plan, failed check/client, refusal or incomplete budget/attempt limit. JSON is still emitted for executed comparisons; errors go to stderr. A selected successful case can be exported even if a different comparison failed; the command then still exits 1. No case is automatically selected by status or speed
+Without `--select`, exit 0 means every requested case ran and passed; any failed check or client fails the full plan. With `--select NAME --output FILE`, exit 0 means the complete plan ran without client failures or stops, the selected plain/browser case passed, and its Operation was exported. Ordinary content/status check mismatches in other comparisons do not fail a successful selection
+
+Exit 1 still means an invalid plan, client failure, refusal, cancellation, exhausted budget or attempt limit, unsuccessful selection (missing, failed or nonportable case), or failed export. A stopped plan or client failure prevents export even if the selected case passed earlier. JSON retains every executed comparison, including failed checks; `stop_reason` distinguishes `refusal`, `cancelled`, `budget` and `attempt_limit`, while client/check fields and stderr describe other failures. Errors go to stderr. No case is automatically selected by status or speed
 
 ## Optional reference curl
 

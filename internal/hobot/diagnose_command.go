@@ -96,21 +96,27 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	if err := writeDiagnosticReport(out, report, *jsonOutput); err != nil {
 		return err
 	}
+	if err := diagnosticOutcome(report, *selected != ""); err != nil {
+		return err
+	}
 	if *selected != "" {
-		if err := exportDiagnostic(cases, report, *selected, *output); err != nil {
-			return err
-		}
-	}
-	for _, item := range report.Cases {
-		if item.ClientStatus != "ok" || item.CheckStatus != "pass" {
-			return errors.New("диагностика содержит неуспешные случаи; см. отчёт")
-		}
-	}
-	if report.StopReason != "" {
-		return errors.New("план выполнен частично; см. отчёт")
+		return exportDiagnostic(cases, report, *selected, *output)
 	}
 	return nil
 }
+
+func diagnosticOutcome(report diagnosticReport, selecting bool) error {
+	if report.StopReason != "" {
+		return fmt.Errorf("серия остановлена: %s; см. отчёт", report.StopReason)
+	}
+	for _, item := range report.Cases {
+		if item.ClientStatus != "ok" || (!selecting && item.CheckStatus != "pass") {
+			return errors.New("диагностика содержит неуспешные случаи; см. отчёт")
+		}
+	}
+	return nil
+}
+
 func diagnosticCapabilities(cases []diagnosticCase, curlEnabled bool, solver string, control bool) error {
 	for _, c := range cases {
 		if c.Transport == "curl" {
