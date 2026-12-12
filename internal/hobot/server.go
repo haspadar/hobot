@@ -198,7 +198,7 @@ type solverConfig struct {
 	backoff  time.Duration
 }
 
-func serve(ctx context.Context, address string, solver solverConfig, headed, allowWildcard bool, hostConcurrency, plainBase64Limit int, config proxyConfig) error {
+func serve(ctx context.Context, address string, solver solverConfig, headed, allowWildcard bool, hostConcurrency, plainBase64Limit int, circuit hostCircuitConfig, config proxyConfig) error {
 	routes, err := config.routes()
 	if err != nil {
 		return err
@@ -224,7 +224,7 @@ func serve(ctx context.Context, address string, solver solverConfig, headed, all
 	browser := newBrowserFetcher("", headed, browserConcurrency)
 	defer browser.Close()
 
-	policy := &hostPolicy{hosts: make(map[string]*hostState), concurrency: hostConcurrency}
+	policy := &hostPolicy{hosts: make(map[string]*hostState), concurrency: hostConcurrency, circuit: circuit}
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	plainHTTP := &PlainFetcher{Transport: transport, Base64Limit: plainBase64Limit}

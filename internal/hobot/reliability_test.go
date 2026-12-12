@@ -104,7 +104,7 @@ func TestHostPolicyOpensAndAcceptsOneRecoveryProbe(t *testing.T) {
 	policy := &hostPolicy{hosts: make(map[string]*hostState)}
 	hosts := map[string]struct{}{"archive.invalid": {}}
 	now := time.Now()
-	for range breakerFailures {
+	for range defaultHostCircuit.threshold {
 		lease, err := policy.acquire(hosts, "", now)
 		if err != nil {
 			t.Fatal(err)
@@ -114,7 +114,7 @@ func TestHostPolicyOpensAndAcceptsOneRecoveryProbe(t *testing.T) {
 	if _, err := policy.acquire(hosts, "", now); !errors.Is(err, errCircuitOpen) {
 		t.Fatalf("open circuit error=%v, want %v", err, errCircuitOpen)
 	}
-	later := time.Now().Add(breakerCooldown)
+	later := time.Now().Add(defaultHostCircuit.cooldown)
 	lease, err := policy.acquire(hosts, "", later)
 	if err != nil {
 		t.Fatal(err)
@@ -147,8 +147,8 @@ func TestChainUpdatesEachRecoveringHost(t *testing.T) {
 	start := time.Now().Add(-time.Second)
 	host := "127.0.0.1"
 	policy := &hostPolicy{hosts: map[string]*hostState{
-		host:        {breakers: map[string]*hostBreaker{"": {failures: breakerFailures, openUntil: start}}},
-		"localhost": {breakers: map[string]*hostBreaker{"": {failures: breakerFailures, openUntil: start}}},
+		host:        {breakers: map[string]*hostBreaker{"": {failures: defaultHostCircuit.threshold, openUntil: start}}},
+		"localhost": {breakers: map[string]*hostBreaker{"": {failures: defaultHostCircuit.threshold, openUntil: start}}},
 	}}
 	fetcher := hostLimitedFetcher{next: &PlainFetcher{}, policy: policy}
 	chain := Operation{Requests: []Request{{URL: upstream.URL}, {URL: other.String() + "/unavailable"}}}
@@ -167,7 +167,7 @@ func TestHostCircuitIsIsolatedByRoute(t *testing.T) {
 	policy := &hostPolicy{hosts: make(map[string]*hostState), concurrency: 1}
 	hosts := map[string]struct{}{"catalog.invalid": {}}
 	now := time.Now()
-	for range breakerFailures {
+	for range defaultHostCircuit.threshold {
 		lease, err := policy.acquire(hosts, "dead", now)
 		if err != nil {
 			t.Fatal(err)

@@ -50,17 +50,19 @@ type configuration struct {
 	Pools           map[string][]string   `json:"pools"`
 }
 type serveConfiguration struct {
-	Addr               string         `json:"addr"`
-	AllowWildcard      bool           `json:"allow_wildcard"`
-	Headed             bool           `json:"headed"`
-	BrowserConcurrency int            `json:"browser_concurrency"`
-	MaxConcurrency     int            `json:"max_concurrency"`
-	HostConcurrency    int            `json:"host_concurrency"`
-	PlainBase64Limit   int            `json:"plain_base64_limit"`
-	FlareSolverr       string         `json:"flare_solverr"`
-	SolverTimeout      configDuration `json:"flare_solverr_timeout"`
-	SolverAttempts     int            `json:"flare_solverr_attempts"`
-	SolverBackoff      configDuration `json:"flare_solverr_backoff"`
+	Addr                 string         `json:"addr"`
+	AllowWildcard        bool           `json:"allow_wildcard"`
+	Headed               bool           `json:"headed"`
+	BrowserConcurrency   int            `json:"browser_concurrency"`
+	MaxConcurrency       int            `json:"max_concurrency"`
+	HostConcurrency      int            `json:"host_concurrency"`
+	HostFailureThreshold int            `json:"host_failure_threshold"`
+	HostFailureCooldown  configDuration `json:"host_failure_cooldown"`
+	PlainBase64Limit     int            `json:"plain_base64_limit"`
+	FlareSolverr         string         `json:"flare_solverr"`
+	SolverTimeout        configDuration `json:"flare_solverr_timeout"`
+	SolverAttempts       int            `json:"flare_solverr_attempts"`
+	SolverBackoff        configDuration `json:"flare_solverr_backoff"`
 }
 type requestDefaults struct {
 	TimeoutMS     int `json:"timeout_ms"`
@@ -130,6 +132,12 @@ func (c configuration) validate() error {
 	s := c.Serve
 	if s.HostConcurrency < 1 {
 		return errors.New("host-concurrency must be a positive integer")
+	}
+	if s.HostFailureThreshold < 1 || s.HostFailureThreshold > 100 {
+		return errors.New("host-failure-threshold must be 1..100")
+	}
+	if s.HostFailureCooldown.Duration < time.Millisecond || s.HostFailureCooldown.Duration > 30*time.Minute {
+		return errors.New("host-failure-cooldown must be 1ms..30m")
 	}
 	if s.PlainBase64Limit < 1 || int64(s.PlainBase64Limit) == int64(^uint64(0)>>1) {
 		return errors.New("plain-base64-limit must be a positive integer below MaxInt64")
@@ -249,6 +257,8 @@ func addServeFlags(flags *flag.FlagSet, c *configuration) {
 	flags.IntVar(&s.BrowserConcurrency, "browser-concurrency", s.BrowserConcurrency, "максимум одновременных заданий Chromium")
 	flags.IntVar(&s.MaxConcurrency, "max-concurrency", s.MaxConcurrency, "максимум одновременных операций (0 — без общего лимита)")
 	flags.IntVar(&s.HostConcurrency, "host-concurrency", s.HostConcurrency, "максимум параллельных операций на исходный хост")
+	flags.IntVar(&s.HostFailureThreshold, "host-failure-threshold", s.HostFailureThreshold, "порог итоговых временных отказов на хост и выход (1..100)")
+	flags.DurationVar(&s.HostFailureCooldown.Duration, "host-failure-cooldown", s.HostFailureCooldown.Duration, "пауза circuit и окно старения серии (1ms..30m)")
 	flags.IntVar(&s.PlainBase64Limit, "plain-base64-limit", s.PlainBase64Limit, "максимум исходных байтов последнего ответа plain/base64")
 	flags.StringVar(&s.FlareSolverr, "flare-solverr", s.FlareSolverr, "адрес решателя Cloudflare (пусто — выключено)")
 	flags.DurationVar(&s.SolverTimeout.Duration, "flare-solverr-timeout", s.SolverTimeout.Duration, "сколько решателю даётся на одну попытку")
@@ -259,4 +269,8 @@ func addServeFlags(flags *flag.FlagSet, c *configuration) {
 
 func configurationError(command string) error {
 	return fmt.Errorf("лишние аргументы команды %s", command)
+}
+
+func (s serveConfiguration) hostCircuit() hostCircuitConfig {
+	return hostCircuitConfig{threshold: s.HostFailureThreshold, cooldown: s.HostFailureCooldown.Duration}
 }
