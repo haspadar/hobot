@@ -25,7 +25,7 @@ hobot diagnose --url https://example.com/ --contains 'Escort'   # require a body
 hobot diagnose --url https://example.com/ --flare-solverr http://127.0.0.1:8191  # allow the Cloudflare step
 ```
 
-The ladder is plain → tls_fingerprint(chrome_154) → plain with the browser's own headers → tls_fingerprint+cloudflare → browser; it stops at the first success and prints the method, a ready Operation and a `curl` command.
+The ladder is plain → tls_fingerprint(chrome_154) → plain with the browser's own headers → tls_fingerprint+cloudflare → browser; it stops at the first success and prints the method, a ready Operation and a `curl` command. Success is a heuristic, not a semantic check: a non-empty 2xx response without a recognized challenge marker counts, so `--contains` is recommended for a reliable marker. The headers and browser steps need Chromium, and the cloudflare step needs a running FlareSolverr at the given endpoint.
 
 ## Guide for agents
 

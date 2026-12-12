@@ -34,7 +34,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	selected := flags.String("select", "", "имя успешного случая для ручного экспорта Operation")
 	output := flags.String("output", "", "новый файл Operation; требует --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: явный список случаев для одного разрешённого URL\n--url: автоматический подбор способа (plain → fingerprint → headers → cloudflare → browser)\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge останавливают весь план, включая другие маршруты\n200 требует явной проверки содержимого; конфигурация выбирается вручную\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
+		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: явный список случаев для одного URL; 200 требует явной проверки содержимого\n--url: авто-подбор способа (plain → fingerprint → headers → cloudflare → browser); успех — непустой 2xx без challenge либо --contains\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge останавливают серию\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
