@@ -4,7 +4,7 @@
 
 Hobot is a self-hosted HTTP API for fetching pages, chaining HTTP requests with shared cookies, and running scripted Chromium workflows.
 
-Use [`hobot diagnose`](examples/diagnose/) to compare an explicit bounded plan against an authorized source, inspect transport/extraction failures, and export a manually selected Operation. Start with the executable loopback example
+Use [`hobot diagnose`](examples/diagnose/) to compare an explicit bounded plan against an authorized source, or `hobot diagnose --url <url>` to auto-discover the minimal working fetch method, inspect transport/extraction failures, and export a manually selected Operation. Start with the executable loopback example
 
 Use `plain` for HTTP requests and `browser` when you need JavaScript, page interaction, selected text, or a captured AJAX response.
 
@@ -121,6 +121,7 @@ Browse the [example catalog](examples/) for request files and commands:
 - [Fields from an HTTP JSON endpoint](examples/http-json/)
 - [Parallel operations through proxies](examples/proxy-routing/) and [binary downloads](examples/binary-download/)
 - [FlareSolverr integration](examples/cloudflare/)
+- [Browser TLS fingerprint](README.md#browser-tls-fingerprint) and [automatic method discovery](examples/diagnose/) by URL
 
 ## HTTP API
 

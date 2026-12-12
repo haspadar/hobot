@@ -17,6 +17,16 @@ hobot diagnose --plan plan.json --json
 hobot diagnose --plan plan.json --select browser-text --output operation.json
 ```
 
+To discover the minimal working method for one URL without a plan:
+
+```sh
+hobot diagnose --url https://example.com/            # heuristic: 2xx, non-empty, no challenge
+hobot diagnose --url https://example.com/ --contains 'Escort'   # require a body marker
+hobot diagnose --url https://example.com/ --flare-solverr http://127.0.0.1:8191  # allow the Cloudflare step
+```
+
+The ladder is plain → tls_fingerprint(chrome_154) → plain with the browser's own headers → tls_fingerprint+cloudflare → browser; it stops at the first success and prints the method, a ready Operation and a `curl` command.
+
 ## Guide for agents
 
 1. Establish authorization and the data required: HTML, original binary bytes, HTTP JSON, rendered DOM or an Ajax response. Use a local fixture while designing steps and checks
