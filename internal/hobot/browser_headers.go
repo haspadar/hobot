@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
@@ -37,10 +38,15 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 	if _, err := chromedp.Call(work, network.Enable, network.EnableParams{}); err != nil {
 		return nil, err
 	}
+	frameTree, err := chromedp.Call(work, page.GetFrameTree, cdp.Empty{})
+	if err != nil {
+		return nil, err
+	}
+	mainFrame := frameTree.FrameTree.Frame.ID
 	captured := make(chan network.Headers, 1)
 	if err := chromedp.Listen(work, func(event any) {
 		request, ok := event.(*network.EventRequestWillBeSent)
-		if !ok || request.Type != network.ResourceTypeDocument || request.Request == nil {
+		if !ok || request.Type != network.ResourceTypeDocument || request.Request == nil || request.FrameID != mainFrame {
 			return
 		}
 		select {
@@ -64,13 +70,15 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 }
 
 // portableHeaders keeps the headers a plain client can reuse, dropping the
-// session-specific and transport-managed ones.
+// session-specific, transport-managed and credential-bearing ones.
 func portableHeaders(headers network.Headers) map[string]string {
 	result := make(map[string]string)
 	for name, value := range headers {
 		lower := strings.ToLower(name)
 		switch lower {
-		case "host", "connection", "content-length", "transfer-encoding", "accept-encoding", "cookie":
+		case "host", "connection", "proxy-connection", "keep-alive", "content-length",
+			"transfer-encoding", "accept-encoding", "te", "trailer", "upgrade",
+			"cookie", "authorization", "proxy-authorization":
 			continue
 		}
 		if strings.HasPrefix(lower, "sec-") {

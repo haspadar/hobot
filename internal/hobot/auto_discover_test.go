@@ -66,16 +66,18 @@ func TestDiscoverFetchMethodStopsAtPlain(t *testing.T) {
 
 func TestPortableHeaders(t *testing.T) {
 	headers := network.Headers{
-		"Host":            "example.com",
-		"Connection":      "keep-alive",
-		"Accept-Encoding": "gzip, deflate",
-		"Cookie":          "session=abc",
-		"Sec-Fetch-Dest":  "document",
-		"sec-ch-ua":       `"Chromium"`,
-		"User-Agent":      "Mozilla/5.0 Chrome",
-		"Accept":          "text/html",
-		"Accept-Language": "de-DE,de",
-		"Referer":         "https://ref.example/",
+		"Host":                "example.com",
+		"Connection":          "keep-alive",
+		"Accept-Encoding":     "gzip, deflate",
+		"Cookie":              "session=abc",
+		"Authorization":       "Bearer secret",
+		"Proxy-Authorization": "Basic secret",
+		"Sec-Fetch-Dest":      "document",
+		"sec-ch-ua":           `"Chromium"`,
+		"User-Agent":          "Mozilla/5.0 Chrome",
+		"Accept":              "text/html",
+		"Accept-Language":     "de-DE,de",
+		"Referer":             "https://ref.example/",
 	}
 	want := map[string]string{
 		"User-Agent":      "Mozilla/5.0 Chrome",
