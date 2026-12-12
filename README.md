@@ -133,7 +133,7 @@ Send one JSON document with `Content-Type: application/json` to `POST /fetch`. U
 | `wait_until` | Browser initial GET readiness: `load` (default) or `domcontentloaded` |
 | `request` | One request; required for `browser`, mutually exclusive with `requests` |
 | `requests` | Ordered requests for `plain` mode |
-| `steps` | Browser `click` or `wait_for` actions, each with a CSS `selector`; `click` may include `wait_for_response` |
+| `steps` | Browser `click` or `wait_for` actions with a CSS `selector`, or `wait` with `duration_ms`; `click` may include `wait_for_response` |
 | `result` | One result: `html` (default), visible `text`, or a captured `response_body` |
 | `results` | Named selections. Plain mode supports `json_value`; browser mode also supports HTML, text and captured bodies |
 | `proxy` | Optional name of a configured proxy or rotating pool for the whole operation |
@@ -178,6 +178,14 @@ policies remain forbidden
 
 Run the [loopback hanging-image example](examples/browser-readiness/) to compare
 both readiness values and verify one initial GET per operation
+
+### Explicit browser delay
+
+Use `{"action":"wait","duration_ms":4000}` in browser `steps` to allow optional asynchronous content time to render before subsequent steps or extraction. `duration_ms` is a required integer from 1 through 30000; `wait` does not accept a selector or `wait_for_response`. Other actions do not accept `duration_ms`. Each delay counts toward the sixteen-step limit
+
+A delay runs once on the current page after initial navigation, within the same `timeout_ms` or policy `overall_timeout_ms`, and caller cancellation interrupts it. It does not extend the budget or restart navigation. With a retry policy, `attempt_timeout_ms` still caps only initial navigation; wait and extraction failures never replay the scenario. Existing initial 401/403/Cf-Mitigated and diagnostic challenge handling runs before steps
+
+Omitting this step preserves current behavior. `wait_for` still waits for a visible element; use it for required content. A fixed delay allows empty optional sections and does not guarantee application readiness. Explicit diagnose plans and step sets can include `wait`; export preserves it. Automatic discovery does not insert it. See the [executable loopback example](examples/browser-wait/)
 
 ### Binary HTTP responses
 
