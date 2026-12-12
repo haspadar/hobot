@@ -14,7 +14,7 @@ import (
 func initialResponse(ctx context.Context, o Operation, reload bool) (*network.Response, error) {
 	if o.WaitUntil != "domcontentloaded" {
 		if reload {
-			return chromedp.RunResponse(ctx, chromedp.Reload())
+			return chromedp.RunResponse(ctx, reloadInitialDocument(o.Requests[0].URL))
 		}
 		return chromedp.RunResponse(ctx, chromedp.Navigate(o.Requests[0].URL))
 	}
@@ -35,7 +35,7 @@ func domContentResponse(ctx context.Context, address string, reload bool) (*netw
 		return nil, err
 	}
 	if reload {
-		_, err = chromedp.Call(ctx, page.Reload, page.ReloadParams{LoaderID: frame.LoaderID})
+		err = chromedp.Do(ctx, reloadInitialDocument(address))
 	} else {
 		var reply page.NavigateResult
 		reply, err = chromedp.Call(ctx, page.Navigate, page.NavigateParams{URL: address})
