@@ -35,6 +35,7 @@ func testBrowserInitialNavigationPolicy(t *testing.T, waitUntil string) {
 	}{
 		{name: "recover then click", status: 503, policy: `"retry_policy":{"attempts":3,"backoff_ms":1}`, result: `"steps":[{"action":"click","selector":"#go","wait_for_response":{"method":"POST","url":"%s/action","save_as":"action"}}],"result":{"type":"response_body","from":"action"}`, wantNavigations: 2, wantClicks: 1, wantStatus: 503},
 		{name: "no default replay", status: 503, wantNavigations: 1, wantStatus: 503},
+		{name: "unauthorized", status: 401, policy: policyJSON, wantNavigations: 1, wantStatus: 401},
 		{name: "forbidden", status: 403, policy: policyJSON, wantNavigations: 1, wantStatus: 403},
 		{name: "challenge", status: 503, header: "Cf-Mitigated", value: "challenge", policy: `"retry_policy":{"attempts":3,"backoff_ms":1}`, wantNavigations: 1, wantStatus: 503},
 		{name: "empty challenge header", status: 503, header: "Cf-Mitigated", policy: `"retry_policy":{"attempts":3,"backoff_ms":1}`, wantNavigations: 1, wantStatus: 503},
