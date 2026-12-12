@@ -25,21 +25,23 @@ hobot diagnose --plan plan.json --json
 hobot diagnose --plan plan.json --select browser-text --output operation.json
 ```
 
-To discover the minimal working method for one URL without a plan:
+To discover a working method for one URL without writing a plan:
 
 ```sh
-hobot diagnose --url https://example.com/            # heuristic: 2xx, non-empty, no challenge
-hobot diagnose --url https://example.com/ --contains 'Escort'   # require a body marker
-hobot diagnose --url https://example.com/ --flare-solverr http://127.0.0.1:8191  # allow the Cloudflare step
+hobot diagnose --url http://127.0.0.1:8083/ --contains 'catalog' --budget 10s --max-attempts 3 --json
 ```
 
-The ladder is plain → tls_fingerprint(chrome_154) → plain with the browser's own headers → tls_fingerprint+cloudflare → browser; it stops at the first success and prints the method, a ready Operation and a `curl` command. Success is a heuristic, not a semantic check: a non-empty 2xx response without a recognized challenge marker counts, so `--contains` is recommended for a reliable marker. The headers and browser steps need Chromium, and the cloudflare step needs a running FlareSolverr at the given endpoint.
+Discovery tries plain HTTP, a plain TLS fingerprint, plain HTTP with captured Chromium navigation headers, an optional FlareSolverr reference, and Chromium. It stops at the first matching non-empty 2xx response or immediately on 401/403 or a recognized challenge. The settings for the overall budget, attempt limit and per-attempt timeout apply. Capturing headers requires Chromium. It pauses the navigation before sending it, and the capture and plain replay share one attempt and deadline.
+
+Text and JSON reports show the selected method and its Operation, with the query and fragment removed. Text output includes a replay command for an unredacted Operation. A redacted report sets `url_redacted` in JSON. For file export, use a plan with `--select` and `--output`.
+
+To include a FlareSolverr reference, supply `--flare-solverr http://127.0.0.1:8191 --control-fixture` with a loopback source. This checks the solver response on the fixture and yields a reference result without an Operation.
 
 ## Guide for agents
 
 1. Establish authorization and the data required: HTML, original binary bytes, HTTP JSON, rendered DOM or an Ajax response. Use a local fixture while designing steps and checks
 2. Start with one `plain` case. For original bytes use `body_encoding: "base64"`; checks operate on decoded bytes. For HTTP JSON use the normal named `json_value` results and JSON Pointer
-3. If a plain case is refused but the data is still plain HTML or JSON, add a fingerprinted plain case before the browser case: reuse the same plain operation with `tls_fingerprint` (for example `chrome_154`). A source that checks only TLS/HTTP/2 fingerprints is then served without launching Chromium
+3. To compare socket fingerprints for plain HTML or JSON, place a fingerprinted plain case before the browser case: reuse the same plain operation with `tls_fingerprint` (for example `chrome_154`). A source that checks only TLS/HTTP/2 fingerprints is then served without launching Chromium
 4. Add a `browser` case when JavaScript or DOM extraction is still required. Reuse an explicit `step_set` for `wait_for`, `click` and GET/HEAD `wait_for_response`. Choose `text`, `html`, `response_body` or named results through the normal Operation contract
 5. Add only individual comparisons you need. `header_sets` share ordinary Accept, Accept-Language and User-Agent values. Inline headers and a named set cannot be combined. A case may reference a concrete `proxy` name from `--config` (or legacy `--proxy-config`); pools and implicit environment proxies are excluded. Routes are parameters, not automatic escalation
 6. Inspect source status, client status/phase, response chain and content check separately. A 200 page can be an unrelated page. `check` requires status plus `contains`, `content_type`, positive `min_bytes` or named `result` + `equals`. JSON equality is structural and preserves integer/decimal precision without expanding exponent powers. Exponents with more than 20 significant digits compare conservatively by their original numeric notation; equivalent alternative notation can fail rather than produce a false pass. `contains` and `min_bytes` check the single body; named outputs use `equals`

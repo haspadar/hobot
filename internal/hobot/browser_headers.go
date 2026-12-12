@@ -2,17 +2,19 @@ package hobot
 
 import (
 	"context"
-	"fmt"
-	"strings"
+	"errors"
+	"github.com/chromedp/cdproto/fetch"
+	"net/http"
+	"sync"
 
-	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
-// captureDocumentHeaders navigates a headless browser to the URL and returns the
-// portable request headers of the initial main-document navigation.
+// captureDocumentHeaders pauses the initial navigation before transmission and
+// closes the tab without sending it.
 func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL string) (map[string]string, error) {
 	select {
 	case f.slot <- struct{}{}:
@@ -24,7 +26,9 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 	if err != nil {
 		return nil, err
 	}
-	tab, closeTab := chromedp.NewContext(browser)
+	tab, closeTab := chromedp.NewContext(browser, chromedp.WithNewBrowserContext(func(params *target.CreateBrowserContextParams) {
+		params.ProxyServer = "direct://"
+	}))
 	defer closeTab()
 	work, cancel := context.WithCancel(tab)
 	if deadline, ok := ctx.Deadline(); ok {
@@ -35,56 +39,70 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 	stopCancellation := context.AfterFunc(ctx, cancel)
 	defer stopCancellation()
 
-	if _, err := chromedp.Call(work, network.Enable, network.EnableParams{}); err != nil {
-		return nil, err
-	}
-	frameTree, err := chromedp.Call(work, page.GetFrameTree, cdp.Empty{})
-	if err != nil {
-		return nil, err
-	}
-	mainFrame := frameTree.FrameTree.Frame.ID
-	captured := make(chan network.Headers, 1)
+	captured := make(chan *fetch.EventRequestPaused, 1)
 	if err := chromedp.Listen(work, func(event any) {
-		request, ok := event.(*network.EventRequestWillBeSent)
-		if !ok || request.Type != network.ResourceTypeDocument || request.Request == nil || request.FrameID != mainFrame {
+		request, ok := event.(*fetch.EventRequestPaused)
+		if !ok || request.ResourceType != network.ResourceTypeDocument || request.Request == nil {
 			return
 		}
 		select {
-		case captured <- request.Request.Headers:
+		case captured <- request:
 		default:
 		}
 	}); err != nil {
 		return nil, err
 	}
-	// Send the navigation without waiting for the full load: the document request
-	// fires early, and a challenge page may never reach its load event.
-	if _, err := chromedp.Call(work, page.Navigate, page.NavigateParams{URL: rawURL}); err != nil {
+	if _, err := chromedp.Call(work, fetch.Enable, fetch.EnableParams{}); err != nil {
 		return nil, err
 	}
-	select {
-	case headers := <-captured:
-		return portableHeaders(headers), nil
-	case <-work.Done():
-		return nil, work.Err()
+	// Page.navigate may wait for the intercepted request. Let cancellation
+	// release the command without ever continuing that request.
+	navigated := make(chan error, 1)
+	var navigation sync.WaitGroup
+	navigation.Go(func() {
+		response, err := chromedp.Call(work, page.Navigate, page.NavigateParams{URL: rawURL})
+		if err == nil && response.ErrorText != "" {
+			err = errors.New("не удалось начать навигацию")
+		}
+		navigated <- err
+	})
+	var pending <-chan error = navigated
+	defer func() {
+		cancel()
+		navigation.Wait()
+	}()
+	for {
+		select {
+		case request := <-captured:
+			// A detached DevTools session can release a pause. Explicitly
+			// abort the request before cancelling navigation or closing the tab.
+			if _, err := chromedp.Call(work, fetch.FailRequest, fetch.FailRequestParams{
+				RequestID: request.RequestID, ErrorReason: network.ErrorReasonAborted,
+			}); err != nil {
+				return nil, err
+			}
+			return portableHeaders(request.Request.Headers), nil
+		case err := <-pending:
+			pending = nil
+			if err != nil {
+				return nil, err
+			}
+		case <-work.Done():
+			return nil, work.Err()
+		}
 	}
 }
 
-// portableHeaders keeps the headers a plain client can reuse, dropping the
-// session-specific, transport-managed and credential-bearing ones.
+// Use the same negotiation headers allowed in an explicit diagnostic plan.
 func portableHeaders(headers network.Headers) map[string]string {
 	result := make(map[string]string)
 	for name, value := range headers {
-		lower := strings.ToLower(name)
-		switch lower {
-		case "host", "connection", "proxy-connection", "keep-alive", "content-length",
-			"transfer-encoding", "accept-encoding", "te", "trailer", "upgrade",
-			"cookie", "authorization", "proxy-authorization":
-			continue
+		if text, ok := value.(string); ok {
+			switch name := http.CanonicalHeaderKey(name); name {
+			case "Accept", "Accept-Language", "User-Agent":
+				result[name] = text
+			}
 		}
-		if strings.HasPrefix(lower, "sec-") {
-			continue
-		}
-		result[name] = fmt.Sprint(value)
 	}
 	return result
 }
