@@ -125,7 +125,8 @@ func TestBrowserBase64BoundariesAndFailures(t *testing.T) {
 			defer donor.Close()
 			timeout := 30000
 			if tc.hang {
-				timeout = 200
+				// Allow the tab to initialize before the upstream stalls.
+				timeout = 3000
 			}
 			response := postOperation(t, &FetchHandler{Browser: browser}, fmt.Sprintf(`{"mode":"browser","body_encoding":"base64","timeout_ms":%d,"request":{"url":%q}}`, timeout, donor.URL))
 			if response.Code != tc.code || calls.Load() != 1 {
@@ -406,11 +407,16 @@ func TestBrowserBase64KeepsOnlyInitialMainChain(t *testing.T) {
 	browser := NewBrowserFetcher(browserExecutable(t), false)
 	defer browser.Close()
 	for _, html := range []string{
+		`<p>Header refresh</p>`,
 		`<iframe src="/child"></iframe><img src="/image"><img src="/">`,
 		`<meta http-equiv="refresh" content="0;url=/replace"><p>Original</p>`,
 		`<iframe src="` + other.URL + `/child"></iframe><img src="` + other.URL + `/image">`,
 	} {
 		t.Run(html, func(t *testing.T) {
+			var refresh string
+			if html == "<p>Header refresh</p>" {
+				refresh = "0; url=/header-refresh"
+			}
 			var main, extra atomic.Int32
 			donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/favicon.ico" {
@@ -425,13 +431,16 @@ func TestBrowserBase64KeepsOnlyInitialMainChain(t *testing.T) {
 				main.Add(1)
 				w.Header().Set("Content-Type", "text/html")
 				w.Header().Set("X-Fixture", "original")
+				if refresh != "" {
+					w.Header().Set("Refresh", refresh)
+				}
 				_, _ = w.Write([]byte(html))
 			}))
 			defer donor.Close()
 			response := postOperation(t, &FetchHandler{Browser: browser}, fmt.Sprintf(`{"mode":"browser","body_encoding":"base64","timeout_ms":30000,"request":{"url":%q}}`, donor.URL))
 			result := decodeResult(t, response)
 			decoded, err := base64.StdEncoding.DecodeString(result.Body)
-			if err != nil || string(decoded) != html || result.Headers.Get("X-Fixture") != "original" || main.Load() != 1 || extra.Load() != 0 || foreign.Load() != 0 {
+			if err != nil || string(decoded) != html || result.Headers.Get("X-Fixture") != "original" || result.Headers.Get("Refresh") != refresh || result.Headers.Get("Content-Security-Policy") != "" || main.Load() != 1 || extra.Load() != 0 || foreign.Load() != 0 {
 				t.Fatalf("body=%s error=%v main=%d extra=%d foreign=%d", decoded, err, main.Load(), extra.Load(), foreign.Load())
 			}
 		})

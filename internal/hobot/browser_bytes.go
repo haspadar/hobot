@@ -77,6 +77,7 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 	var body []byte
 	started := false
 	capturedBody := false
+	retiring := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -105,6 +106,11 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 		case event := <-events:
 			switch response := event.(type) {
 			case *fetch.EventRequestPaused:
+				// StopLoading invalidates queued interception IDs. Do not release any
+				// request while the old document is being discarded.
+				if retiring {
+					continue
+				}
 				if response.ResponseStatusCode == 0 && response.ResponseErrorReason == "" {
 					primary := response.FrameID == mainFrame && response.ResourceType == network.ResourceTypeDocument && response.Request.Method == http.MethodGet
 					allowed := primary && (!started || (redirect != "" && response.RedirectedRequestID == redirect))
@@ -167,14 +173,32 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 				if id != "" && response.RequestID == id {
 					return Result{}, fmt.Errorf("browser GET failed: %s", response.ErrorText)
 				}
+			case *page.EventFrameNavigated:
+				if retiring && response.Frame.ID == mainFrame && response.Frame.URL == "about:blank" {
+					result.Body = base64.StdEncoding.EncodeToString(body)
+					result.BodyEncoding = "base64"
+					return result, nil
+				}
 			case *network.EventLoadingFinished:
 				if id != "" && response.RequestID == id {
 					if !capturedBody {
 						return Result{}, errors.New("browser response completed before byte capture")
 					}
-					result.Body = base64.StdEncoding.EncodeToString(body)
-					result.BodyEncoding = "base64"
-					return result, nil
+					// Retire the document while interception is still active. Closing a tab
+					// directly can detach CDP and release pending renderer requests.
+					if _, err := chromedp.Call(ctx, page.StopLoading, cdp.Empty{}); err != nil {
+						return Result{}, err
+					}
+					blank, err := chromedp.Call(ctx, page.Navigate, page.NavigateParams{URL: "about:blank"})
+					if err != nil {
+						return Result{}, err
+					}
+					if blank.ErrorText != "" {
+						return Result{}, fmt.Errorf("retire browser document: %s", blank.ErrorText)
+					}
+					// Navigate can return before the old renderer has gone. Continue
+					// holding subrequests until the blank document commits.
+					retiring = true
 				}
 			}
 		}
@@ -221,7 +245,7 @@ func browserByteRedirect(result Result) bool {
 func browserByteEventSink(events chan<- any, cancel context.CancelCauseFunc) func(any) {
 	return func(event any) {
 		switch event.(type) {
-		case *fetch.EventRequestPaused, *network.EventLoadingFinished, *network.EventLoadingFailed:
+		case *page.EventFrameNavigated, *fetch.EventRequestPaused, *network.EventLoadingFinished, *network.EventLoadingFailed:
 			// Blocking a CDP listener would block command replies. Cleanup closes the
 			// owned target before detaching, even when this bounded queue overflows.
 			select {
