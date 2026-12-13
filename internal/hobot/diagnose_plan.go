@@ -171,8 +171,8 @@ func (p diagnosticPlan) prepareCase(c diagnosticCase, routes proxyRoutes, defaul
 			return c, errors.New("браузер не поддерживает proxy credentials")
 		}
 	case "flaresolverr":
-		if o.Mode != "plain" || o.Requests[0].Method != "GET" || o.Proxy != "" || len(o.Request.Headers) > 0 || o.Results != nil || o.BodyEncoding != "" || o.IdleTimeoutMS != 0 {
-			return c, errors.New("решатель поддерживает только GET HTML на собственном маршруте без headers/results/encoding/idle")
+		if o.Mode != "plain" || o.Requests[0].Method != "GET" || o.Proxy != "" || len(o.Request.Headers) > 0 || o.Results != nil || o.BodyEncoding != "" || o.IdleTimeoutMS != 0 || o.DelayBeforeMS != 0 {
+			return c, errors.New("решатель поддерживает только GET HTML на собственном маршруте без headers/results/encoding/idle/delay")
 		}
 	default:
 		return c, errors.New("неизвестный transport: plain, browser, curl или flaresolverr")

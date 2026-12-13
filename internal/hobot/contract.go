@@ -23,6 +23,7 @@ const (
 )
 
 type Operation struct {
+	DelayBeforeMS    int          `json:"delay_before_ms,omitempty"`
 	RetryPolicy      *RetryPolicy `json:"retry_policy,omitempty"`
 	OverallTimeoutMS int          `json:"overall_timeout_ms,omitempty"`
 	AttemptTimeoutMS int          `json:"attempt_timeout_ms,omitempty"`
@@ -139,6 +140,9 @@ func (r *Request) validate() error {
 func (o *Operation) validate() error {
 	if o.Mode == "" {
 		o.Mode = "plain"
+	}
+	if err := validatePlainDelay(o.DelayBeforeMS, o.Mode); err != nil {
+		return err
 	}
 	if o.TLSFingerprint != "" && o.Mode != "plain" {
 		return fmt.Errorf("tls_fingerprint requires plain mode")

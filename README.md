@@ -179,7 +179,22 @@ policies remain forbidden
 Run the [loopback hanging-image example](examples/browser-readiness/) to compare
 both readiness values and verify one initial GET per operation
 
-### Explicit browser delay
+### Delay before a plain operation
+
+Set top-level `delay_before_ms` to an integer 0..30000 (for example 800 or 4000). Omission or zero preserves existing defaults. Null, other types and out-of-range values return API HTTP 400; positive values require plain mode
+
+```json
+{"mode":"plain","delay_before_ms":4000,"timeout_ms":10000,"retry":false,
+ "request":{"url":"https://media.example.invalid/photo.jpg"}}
+```
+
+The full pause runs once before the first request, including the client's first operation, before host admission and any attempt timeout. It consumes the existing overall `timeout_ms` or opt-in `overall_timeout_ms` budget and stops on context cancellation; idle timeout does not run during it. A shorter total is accepted but can expire before contacting the source (service HTTP 504). In a `requests` chain the pause runs once before the chain; retries and redirects do not repay it. For a pause before every media request, use separate serial operations. New operations pay the delay again
+
+Parallel calls wait independently and can start together after the pause; this option is not a shared interval between requests. While waiting it acquires no host lease, reserves no host pacing slot and changes no circuit state. Global operation capacity still includes waiting calls. After the pause all current server host limits and retry rules still apply. `retry:false` or an explicit one-attempt policy separately disables retries; this option changes no refusal handling or routes
+
+The direct CLI equivalent is `go run ./cmd/hobot fetch --delay-before-ms=4000 --timeout-ms=10000 <url>`. Its existing GET timeout includes the pause and body; interrupts cancel it. See the [executable loopback recipe and Go embedding contract](examples/plain-delay/) for HTTP, CLI, library scope and all limits
+
+## Explicit browser delay
 
 Use `{"action":"wait","duration_ms":4000}` in browser `steps` to allow optional asynchronous content time to render before subsequent steps or extraction. `duration_ms` is a required integer from 1 through 30000; `wait` does not accept a selector or `wait_for_response`. Other actions do not accept `duration_ms`. Each delay counts toward the sixteen-step limit
 

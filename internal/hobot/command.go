@@ -51,6 +51,7 @@ func fetchCommand(args []string, out io.Writer) error {
 	c := shippedConfiguration()
 	flags := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	options := addConfigurationFlags(flags)
+	delay := flags.Int("delay-before-ms", 0, "пауза перед GET, мс (0..30000)")
 	flags.IntVar(&c.Fetch.TimeoutMS, "timeout-ms", c.Fetch.TimeoutMS, "тайм-аут прямого GET, мс")
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
 		return err
@@ -61,8 +62,20 @@ func fetchCommand(args []string, out io.Writer) error {
 	if flags.NArg() != 1 {
 		return fmt.Errorf("использование: hobot fetch [параметры] <url>")
 	}
-	client := http.Client{Timeout: time.Duration(c.Fetch.TimeoutMS) * time.Millisecond}
-	response, err := client.Get(flags.Arg(0))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(c.Fetch.TimeoutMS)*time.Millisecond)
+	defer cancel()
+	operation := Operation{DelayBeforeMS: *delay}
+	if err := consumePlainDelay(ctx, &operation); err != nil {
+		return err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, flags.Arg(0), nil)
+	if err != nil {
+		return err
+	}
+	client := http.Client{}
+	response, err := client.Do(request)
 	if err != nil {
 		return err
 	}

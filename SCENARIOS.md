@@ -185,3 +185,7 @@ The tests use local pages and JSON endpoints, including documents larger than 4 
 ```
 
 `wait` delays the next step or extraction by 1..30000 milliseconds on the current page, without requiring an optional element to exist. It shares the overall budget, responds to cancellation and never causes scenario replay. Keep `wait_for` for required visible content. This opt-in step preserves navigation defaults, refusal handling, diagnostic export and discovery behavior. Run the [local late-section and empty-page fixture](examples/browser-wait/) to verify the contract
+
+## Delay before plain HTTP
+
+Use the [plain delay recipe](examples/plain-delay/) for cancellable `delay_before_ms` before a whole operation. Submit separate serial operations for a delay before each media fetch; chains and retry attempts do not add another pause. The example runs library, HTTP and CLI calls entirely on loopback

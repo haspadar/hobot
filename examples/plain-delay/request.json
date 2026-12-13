@@ -1,0 +1,8 @@
+{
+  "mode": "plain",
+  "delay_before_ms": 4000,
+  "timeout_ms": 10000,
+  "retry": false,
+  "body_encoding": "base64",
+  "request": {"url": "https://media.example.invalid/photo.jpg"}
+}

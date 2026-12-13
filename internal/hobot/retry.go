@@ -15,6 +15,9 @@ const retryDelay = 250 * time.Millisecond
 type retryFetcher struct{ next Fetcher }
 
 func (f retryFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
+	if err := consumePlainDelay(ctx, &o); err != nil {
+		return Result{}, err
+	}
 	if o.RetryPolicy != nil && o.Mode != "browser" {
 		if o.RetryPolicy.RedirectHosts != nil {
 			state := newRedirectRetryState(ctx)
