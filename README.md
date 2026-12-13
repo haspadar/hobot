@@ -323,6 +323,7 @@ Hobot executes the complete retry loop. Send one operation with one bodyless GET
 | `retry_policy.attempts` | Required integer 1..10, includes the first attempt | Replaces the legacy retry count |
 | `retry_policy.backoff_ms` | Required integer 1..30000 | First retry delay |
 | `retry_policy.max_backoff_ms` | Integer backoff_ms..30000; default 30000 | Ceiling on doubled delays, no jitter |
+| `retry_policy.retry_after_5xx` | Boolean, default false; true requires one bodyless plain GET/HEAD without Cloudflare | Enables bounded Retry-After waiting only for selected 5xx, including allowlisted redirects |
 | `retry_policy.redirect_hosts` | Optional nonempty unique list of exact hostnames including the initial host | Opts safe plain reads into allowlisted redirect retries |
 | `retry_policy.statuses` | Unique array of HTTP 429 or 500..599; default [502,503,504] | Explicit [500] enables HTTP 500; [429] enables bounded rate-limit waiting; [] disables status retries (error selection below remains independent) |
 | `timeout_ms` | Existing integer 1..300000; omission/zero selects the effective request default (shipped 10000) | Overall operation deadline, including all retries |
@@ -344,13 +345,38 @@ Precedence: the caller's cancellation always stops work; the overall deadline bo
 
 Three full 120-second attempts and 500/1000ms delays need 361500ms before admission and processing overhead. Reserve that overhead explicitly, as in the 365000ms example; the former 300000ms total cannot hold that schedule. The server extends the response write deadline for this operation only, with a five-second response margin. The 30-minute overall ceiling bounds opt-in operations; proxy/client HTTP timeouts must also allow the chosen budget.
 
-By default on plain GET/HEAD, a policy retries configured 5xx and temporary transport failures (including attempt/idle timeouts, premature EOF, reset, refusal and temporary DNS errors). Explicit `errors` can narrow or disable those failures. HTTP 429 requires explicit inclusion in `statuses`; omission and legacy `retry` never retry it. Completed 403, unlisted statuses, Cf-Mitigated, errors after a terminal HTTP refusal, and failures on a different redirected host without redirect_hosts remain terminal. For every status other than opted-in 429, Retry-After still prevents replay. No proxy rotation, challenge replay or browser scenario replay is added. POST requires the separate guarantee below.
+By default on plain GET/HEAD, a policy retries configured 5xx and temporary transport failures (including attempt/idle timeouts, premature EOF, reset, refusal and temporary DNS errors). Explicit `errors` can narrow or disable those failures. HTTP 429 requires explicit inclusion in `statuses`; omission and legacy `retry` never retry it. Completed 403, unlisted statuses, Cf-Mitigated, errors after a terminal HTTP refusal, and failures on a different redirected host without redirect_hosts remain terminal. Retry-After prevents replay except for opted-in 429 or selected 5xx with the safe-read retry_after_5xx option below. No proxy rotation, challenge replay or browser scenario replay is added. POST requires the separate guarantee below.
 
 For opted-in 429, Hobot waits for the greater of exponential backoff and Retry-After: a nonnegative integer in seconds or an HTTP date. A past date or zero still respects backoff and host pacing. `max_backoff_ms` caps only exponential backoff: it never shortens a server-requested pause. If the pause exceeds the fixed local limit of 30 seconds or cannot fit the remaining overall deadline, Hobot returns the original 429 with its headers and body. Missing Retry-After uses at least one second; malformed, empty or multiple Retry-After values fail closed with the original 429. Cancellation interrupts waiting. Attempt timeouts cover attempts, while the overall deadline covers admission, waiting and attempts.
 
 One route, retained host leases and a shared attempt count cover the entire operation. Without redirect_hosts, the operation retains its original single host lease. Policies explicitly including 429 also pass every additional attempt through the shared per-host pacer; they retain the slot throughout waiting. Existing policies without 429 or redirect_hosts retain their pacing and circuit accounting. Exhaustion returns the last outcome without an extra implicit retry. Run `go run ./examples/retry-policy -rate-limit` against a native local server for a single API call that receives 429, waits at least one second, then recovers to 200.
 
 Delays are `min(backoff_ms * 2^retry_index, max_backoff_ms)`. If a next delay cannot fit before the overall deadline, Hobot returns the last outcome immediately. Cancellation/overall expiry during a running attempt or a scheduled delay returns a service error. Count exhaustion returns the final upstream response (API 200 with its `status`, headers and existing body/result format), or the final transport error (API 502; timeouts 504), with no extra implicit attempt. See the [runnable local 500/500/200 example](examples/retry-policy/).
+
+### Explicit Retry-After waiting on 5xx
+
+Set `retry_policy.retry_after_5xx: true` for one safe bodyless plain GET/HEAD to
+retry selected 500..599 responses that carry Retry-After. The boolean defaults
+to false; omission/false preserve existing behavior. Null, incorrect types and
+true on browser, POST (even read_only_post), chains or Cloudflare are rejected.
+`statuses` remains independent and defaults to [502,503,504]; the flag does not
+select extra codes. It may combine with `redirect_hosts` and retains every
+redirect and origin-isolation restriction
+
+Exactly one valid Retry-After value accepts nonnegative integer seconds or an
+HTTP date. Hobot waits for max(exponential backoff, server pause); max_backoff_ms
+never shortens the server pause. Zero or a past date still respects backoff.
+Empty, malformed or repeated values, a pause above the fixed 30-second limit,
+or a delay that cannot fit the remaining overall deadline return the original
+upstream status, headers and body. Missing Retry-After retains ordinary selected
+5xx behavior. A response body error, 401/403, an unselected status or any
+Cf-Mitigated header remains terminal for this opt-in
+
+One operation retains its original URL, selected route, attempt count and
+overall budget. Cancellation interrupts waiting. Attempt deadlines cover
+attempts; the overall deadline covers admission, waiting and all attempts.
+Use the [executable loopback redirect → 503 → 200 recipe](examples/retry-after-5xx/)
+for the exact API contract and agent instructions
 
 ### Explicit read-only POST and failure selection
 
@@ -442,7 +468,7 @@ Caller headers and Host overrides are stripped on origin changes, and cookies
 are partitioned by scheme, hostname and effective port across attempts. No
 source credentials reach another origin, including sibling-domain cookies.
 403 and any Cf-Mitigated response remain terminal. Explicit 429 selection and
-Retry-After retain their existing bounds; Retry-After on 5xx prevents replay.
+Retry-After retain their existing bounds; Retry-After on selected 5xx requires the explicit retry_after_5xx option above.
 See the [generic request and local regressions](examples/redirect-retries/).
 
 ### Cloudflare bypass
