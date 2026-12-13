@@ -1,6 +1,8 @@
 package hobot
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -150,5 +152,29 @@ func TestRefusalIdleTimeoutKeepsDefaultRetry(t *testing.T) {
 	result := decodeResult(t, response)
 	if response.Code != 200 || result.Status != 403 || result.Body != "refused" || calls.Load() != 2 || result.BodyError != nil {
 		t.Fatalf("calls=%d response=%s", calls.Load(), response.Body)
+	}
+}
+
+func TestOversizedInterruptedRefusalKeepsServiceError(t *testing.T) {
+	var encoded bytes.Buffer
+	writer := gzip.NewWriter(&encoded)
+	if _, err := writer.Write([]byte("abcdef")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The missing gzip trailer returns the final decoded bytes and unexpected EOF together.
+	truncated := encoded.Bytes()[:encoded.Len()-8]
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", fmt.Sprint(len(truncated)))
+		w.WriteHeader(403)
+		_, _ = w.Write(truncated)
+	}))
+	defer origin.Close()
+	response := postOperation(t, &FetchHandler{Plain: &PlainFetcher{Base64Limit: 5}}, fmt.Sprintf(`{"retry":false,"body_encoding":"base64","request":{"url":%q}}`, origin.URL))
+	if response.Code != 502 || response.Body.String() != "{\"error\":\"unexpected EOF\"}\n" {
+		t.Fatalf("API=%d response=%s", response.Code, response.Body)
 	}
 }

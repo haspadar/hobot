@@ -136,7 +136,7 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 		closeErr := response.Body.Close()
 		recordRecovery(ctx, result.recovery, r, result, readErr)
 		if readErr != nil {
-			if ctx.Err() == nil && response.StatusCode >= 400 && response.StatusCode <= 599 &&
+			if ctx.Err() == nil && len(body) <= limit && response.StatusCode >= 400 && response.StatusCode <= 599 &&
 				(errors.Is(readErr, io.ErrUnexpectedEOF) || errors.Is(readErr, syscall.ECONNRESET)) {
 				result.BodyError = &BodyError{Code: "incomplete_body", Message: readErr.Error()}
 			}
