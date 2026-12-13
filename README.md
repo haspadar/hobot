@@ -194,7 +194,7 @@ Parallel calls wait independently and can start together after the pause; this o
 
 The direct CLI equivalent is `go run ./cmd/hobot fetch --delay-before-ms=4000 --timeout-ms=10000 <url>`. Its existing GET timeout includes the pause and body; interrupts cancel it. See the [executable loopback recipe and Go embedding contract](examples/plain-delay/) for HTTP, CLI, library scope and all limits
 
-## Explicit browser delay
+### Explicit browser delay
 
 Use `{"action":"wait","duration_ms":4000}` in browser `steps` to allow optional asynchronous content time to render before subsequent steps or extraction. `duration_ms` is a required integer from 1 through 30000; `wait` does not accept a selector or `wait_for_response`. Other actions do not accept `duration_ms`. Each delay counts toward the sixteen-step limit
 
