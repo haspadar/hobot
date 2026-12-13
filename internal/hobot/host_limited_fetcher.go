@@ -17,6 +17,9 @@ type hostLimitedFetcher struct {
 }
 
 func (f hostLimitedFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
+	if err := consumePlainDelay(ctx, &o); err != nil {
+		return Result{}, err
+	}
 	hosts, err := operationHosts(o)
 	if err != nil {
 		return Result{}, err

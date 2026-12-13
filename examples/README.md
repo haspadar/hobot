@@ -8,6 +8,7 @@ Start Hobot with the [quick start](../README.md#quick-start-with-docker). Run re
 | [Configure defaults and verify caller overrides locally](configuration/) | Executable loopback fixture and partial override |
 | [Diagnose an authorized source and export an Operation](diagnose/) | [Plan](diagnose/plan.json), executable local fixture |
 | [Use a proxy pool or choose a specific exit](proxy-routing/) | [JSON](proxy-routing/request.json) |
+| [Pause before ordinary HTTP without Chromium](plain-delay/) | [JSON](plain-delay/request.json), executable library/HTTP/CLI fixture |
 | [Send an ordered HTTP chain](http-chain/) | [JSON](http-chain/request.json) |
 | [Set HTTP headers for a target request](request-headers/) | [JSON](request-headers/request.json) |
 | [Execute a bounded retry policy with a local 500/500/200 fixture](retry-policy/) | Go example |

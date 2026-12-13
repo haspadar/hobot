@@ -27,6 +27,9 @@ type PlainFetcher struct {
 }
 
 func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
+	if err := consumePlainDelay(ctx, &o); err != nil {
+		return Result{}, err
+	}
 	jar, err := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
 	if err != nil {
 		return Result{}, err
