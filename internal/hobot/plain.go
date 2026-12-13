@@ -50,6 +50,11 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 			single.DisableKeepAlives = true
 			single.Protocols = new(http.Protocols)
 			single.Protocols.SetHTTP1(true)
+			// Clone may initialize HTTP/2 on the source transport and retain its
+			// ALPN advertisement even though this clone only speaks HTTP/1.
+			if single.TLSClientConfig != nil {
+				single.TLSClientConfig.NextProtos = []string{"http/1.1"}
+			}
 			defer single.CloseIdleConnections()
 			transport = single
 		}
