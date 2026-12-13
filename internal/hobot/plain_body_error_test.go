@@ -132,3 +132,23 @@ func TestRefusalBodyErrorClasses(t *testing.T) {
 		})
 	}
 }
+
+func TestRefusalIdleTimeoutKeepsDefaultRetry(t *testing.T) {
+	var calls atomic.Int32
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempt := calls.Add(1)
+		w.WriteHeader(403)
+		if attempt == 1 {
+			_ = http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte("refused"))
+	}))
+	defer origin.Close()
+	response := postOperation(t, &FetchHandler{Plain: retryFetcher{next: &PlainFetcher{}}}, fmt.Sprintf(`{"idle_timeout_ms":50,"request":{"url":%q}}`, origin.URL))
+	result := decodeResult(t, response)
+	if response.Code != 200 || result.Status != 403 || result.Body != "refused" || calls.Load() != 2 || result.BodyError != nil {
+		t.Fatalf("calls=%d response=%s", calls.Load(), response.Body)
+	}
+}
