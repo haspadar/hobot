@@ -169,6 +169,8 @@ See [the example](examples/ajax-capture/).
 - A final HTTP JSON source may be up to 16 MiB. Distinct embedded JSON sources may total up to 16 MiB. Saved Ajax bodies remain limited to 4 MiB in total. Encoded result values are limited to 4 MiB in total
 - An invalid request or pointer syntax returns HTTP 400. Invalid source JSON, duplicate keys, or a missing path returns a service error with the result name, without partial named values. A present JSON `null` is a valid result
 - An upstream error status, block page, or response without content during initial browser navigation skips the scenario steps and retains the single-result response shape. Check the service HTTP code and the upstream `status` before reading `results`
+- An interrupted plain 4xx/5xx may return `body_error.code: "incomplete_body"` with empty `body`; classify the upstream status but do not consume the body. See the [local diagnostic](examples/incomplete-refusal/)
+
 
 ## Check the scenarios locally
 

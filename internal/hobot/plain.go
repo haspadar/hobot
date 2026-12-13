@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/haspadar/hobot/internal/jsonpointer"
@@ -134,6 +136,10 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 		closeErr := response.Body.Close()
 		recordRecovery(ctx, result.recovery, r, result, readErr)
 		if readErr != nil {
+			if ctx.Err() == nil && response.StatusCode >= 400 && response.StatusCode <= 599 &&
+				(errors.Is(readErr, io.ErrUnexpectedEOF) || errors.Is(readErr, syscall.ECONNRESET)) {
+				result.BodyError = &BodyError{Code: "incomplete_body", Message: readErr.Error()}
+			}
 			return result, readErr
 		}
 		if closeErr != nil {

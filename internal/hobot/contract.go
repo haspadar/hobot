@@ -98,11 +98,19 @@ type ResultSelection struct {
 	From     string  `json:"from,omitempty"`
 	Pointer  *string `json:"pointer,omitempty"`
 }
+
+// BodyError describes an interrupted upstream refusal; Body contains no partial bytes.
+type BodyError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 type Result struct {
 	Status       int                        `json:"status"`
 	Headers      http.Header                `json:"headers"`
 	Body         string                     `json:"body"`
 	BodyEncoding string                     `json:"body_encoding,omitempty"`
+	BodyError    *BodyError                 `json:"body_error,omitempty"`
 	Results      map[string]json.RawMessage `json:"results,omitempty"`
 	upstreamURL  string
 	recovery     map[string]fetchOutcome

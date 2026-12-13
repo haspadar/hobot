@@ -68,6 +68,11 @@ func waitUntil(ctx context.Context, at time.Time) error {
 
 func temporaryFailure(result Result, err error) bool {
 	if err != nil {
+		// Received terminal refusals must not become temporary through body failures.
+		if result.Status >= 400 && result.Status != http.StatusBadGateway &&
+			result.Status != http.StatusServiceUnavailable && result.Status != http.StatusGatewayTimeout {
+			return false
+		}
 		var networkError net.Error
 		return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
 			errors.Is(err, syscall.ECONNREFUSED) || (errors.As(err, &networkError) && networkError.Timeout())
