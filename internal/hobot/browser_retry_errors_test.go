@@ -202,7 +202,7 @@ func testBrowserExplicitTransportFailures(t *testing.T, waitUntil string) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, err := browse(ctx, operation)
+			result, err := browse(ctx, operation, 0)
 			if attempts.Load() != test.want {
 				t.Fatalf("attempts=%d want=%d result=%+v err=%v", attempts.Load(), test.want, result, err)
 			}

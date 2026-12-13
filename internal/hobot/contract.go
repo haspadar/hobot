@@ -165,8 +165,8 @@ func (o *Operation) validate() error {
 		if o.BodyEncoding != "base64" {
 			return fmt.Errorf("body_encoding must be base64")
 		}
-		if o.Mode != "plain" || o.Results != nil {
-			return fmt.Errorf("body_encoding requires a single-result plain operation")
+		if (o.Mode != "plain" && o.Mode != "browser") || o.Results != nil {
+			return fmt.Errorf("body_encoding requires a single-result plain or browser operation")
 		}
 	}
 	if o.TimeoutMS == 0 {
@@ -222,6 +222,9 @@ func (o *Operation) validate() error {
 	return nil
 }
 func (o Operation) validateBrowser() error {
+	if o.BodyEncoding == "base64" && (len(o.Steps) != 0 || o.Result != nil || o.Results != nil || o.WaitUntil != "" || o.RetryPolicy != nil) {
+		return fmt.Errorf("browser base64 does not accept steps, result, results, wait_until or retry_policy")
+	}
 	if o.Request == nil || len(o.Requests) != 1 || o.Requests[0].Method != "GET" || len(o.Requests[0].Body) > 0 {
 		return fmt.Errorf("browser requires a single GET request without body")
 	}

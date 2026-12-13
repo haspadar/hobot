@@ -9,6 +9,7 @@
     "host_failure_threshold": 3,
     "host_failure_cooldown": "30s",
     "plain_base64_limit": 104857600,
+    "browser_base64_limit": 104857600,
     "flare_solverr": "",
     "flare_solverr_timeout": "60s",
     "flare_solverr_attempts": 3,

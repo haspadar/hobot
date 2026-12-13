@@ -222,6 +222,7 @@ func serve(ctx context.Context, address string, solver solverConfig, headed, all
 		browserConcurrency = *config.BrowserConcurrency
 	}
 	browser := newBrowserFetcher("", headed, browserConcurrency)
+	browser.Base64Limit = config.browserBase64Limit
 	defer browser.Close()
 
 	policy := &hostPolicy{hosts: make(map[string]*hostState), concurrency: hostConcurrency, circuit: circuit}

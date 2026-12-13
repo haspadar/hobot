@@ -16,6 +16,7 @@ Use the [single-file configuration guide](examples/configuration/) for administr
 | --- | --- |
 | An HTTP response or the final response of an HTTP chain | Use `mode: "plain"` with `request` or `requests` |
 | Values from a JSON endpoint | Use `plain` with named `json_value` results |
+| Original successful browser response bytes | Use [`browser` with `body_encoding: "base64"`](examples/browser-bytes/) for one GET without steps or selection |
 | Page HTML | Use `browser` with an `html` result |
 | Optional content rendered after initial navigation | Add an explicit bounded [`wait` step](examples/browser-wait/); do not wait for an optional selector |
 | Text that appears after a click | Use `click`, `wait_for` and a `text` result |

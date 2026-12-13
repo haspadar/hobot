@@ -13,6 +13,7 @@ import (
 )
 
 type proxyConfig struct {
+	browserBase64Limit int
 	requestDefaults    *requestDefaults
 	BrowserConcurrency *int                `json:"browser_concurrency"`
 	MaxConcurrency     int                 `json:"max_concurrency"`
