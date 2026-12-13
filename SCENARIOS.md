@@ -94,9 +94,30 @@ Send one API operation; Hobot performs all upstream attempts:
 }
 ```
 
-The attempts include the first; delays are 500ms and 1000ms, capped by max_backoff_ms (default 30000). Statuses default to [502,503,504]; use [] for transport failures only. The total includes admission, attempts and delays; 361500ms covers three full 120-second attempts plus delays before overhead. The 365000ms total reserves some overhead and the separate 30-second idle timer detects upstream silence. Earlier cancellation or any shorter deadline can prevent later attempts. No extra implicit retry follows exhaustion, no exit changes during retries, and 403/challenge refusals are terminal. Retry-After remains terminal except for explicit 429 opt-in. See [field constraints and precedence](README.md#explicit-plain-retry-policy) and the [runnable local upstream fixture](examples/retry-policy/).
+The attempts include the first; delays are 500ms and 1000ms, capped by max_backoff_ms (default 30000). Statuses default to [502,503,504]; use [] for transport failures only. The total includes admission, attempts and delays; 361500ms covers three full 120-second attempts plus delays before overhead. The 365000ms total reserves some overhead and the separate 30-second idle timer detects upstream silence. Earlier cancellation or any shorter deadline can prevent later attempts. No extra implicit retry follows exhaustion, no exit changes during retries, and 403/challenge refusals are terminal. Retry-After remains terminal except for explicit 429 opt-in or selected 5xx with retry_after_5xx on safe plain GET/HEAD. See [field constraints and precedence](README.md#explicit-plain-retry-policy) and the [runnable local upstream fixture](examples/retry-policy/).
 
 To opt into rate-limit retries on the same route, set `"retry_policy":{"attempts":2,"backoff_ms":500,"statuses":[429]}`. One API call can then receive 429 and recover to 200. Hobot waits for max(backoff, Retry-After), accepting delta seconds or HTTP dates. It never truncates the server pause to max_backoff_ms. A pause beyond 30 seconds or the remaining overall deadline returns the original 429. Without the header, it waits at least one second; malformed, empty or multiple values return the original 429. Cancellation interrupts the wait. Every extra attempt uses the shared host pacer, one host lease and the selected proxy. This does not enable challenge/403 retries or change other statuses with Retry-After. Run `go run ./examples/retry-policy -rate-limit` to verify the delay and recovery locally.
+
+## Wait for Retry-After on safe plain 5xx
+
+Use `retry_policy.retry_after_5xx:true` only for a single bodyless plain GET/HEAD
+without Cloudflare. The default is false. Select the intended 5xx in `statuses`
+and keep the entire retry inside one Operation, with the same proxy route and
+overall deadline. The flag may combine with `redirect_hosts`; it does not permit
+foreign hosts outside the allowlist. It rejects POST (including read_only_post),
+browser and request chains
+
+```json
+{"request":{"url":"https://source.example.invalid/start"},"retry_policy":{"attempts":2,"backoff_ms":100,"max_backoff_ms":100,"statuses":[503],"retry_after_5xx":true,"redirect_hosts":["source.example.invalid","catalog.example.invalid"]},"attempt_timeout_ms":1000,"overall_timeout_ms":5000}
+```
+
+A single valid Retry-After integer seconds or HTTP date waits at least backoff
+and the server pause, without truncation to max_backoff_ms. Malformed, empty or
+multiple values, pauses beyond 30 seconds or insufficient overall budget return
+the upstream response without retry. Missing headers retain ordinary selected
+5xx behavior. Unselected statuses, incomplete bodies, 401/403 and challenge remain
+terminal. Run the [executable local redirect → 503 → 200 fixture](examples/retry-after-5xx/)
+with one API call and no external sources
 
 ## Repeat a guaranteed read-only POST
 

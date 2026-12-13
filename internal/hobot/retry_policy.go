@@ -25,6 +25,7 @@ type RetryPolicy struct {
 	Statuses      []int    `json:"statuses"`
 	RedirectHosts []string `json:"redirect_hosts,omitempty"`
 	ReadOnlyPost  bool     `json:"read_only_post,omitempty"`
+	RetryAfter5xx bool     `json:"retry_after_5xx,omitempty"`
 	Errors        []string `json:"errors,omitzero"`
 }
 
@@ -95,6 +96,9 @@ func (o Operation) validateRetryPolicy() error {
 	}
 	if p.ReadOnlyPost && !readOnlyPostOperation(o) {
 		return fmt.Errorf("read_only_post requires one plain POST")
+	}
+	if p.RetryAfter5xx && !safeRetryOperation(o) {
+		return fmt.Errorf("retry_after_5xx requires one plain GET/HEAD without body")
 	}
 	seenErrors := map[string]bool{}
 	for _, kind := range p.Errors {
@@ -225,12 +229,16 @@ func (f retryFetcher) fetchAttempt(ctx context.Context, o Operation) (Result, er
 
 func policyFailure(o Operation, result Result, err error) bool {
 	if !retryHostAllowed(o, result, err) || result.Headers.Get("Cf-Mitigated") != "" ||
-		(readOnlyPostOperation(o) && len(result.Headers.Values("Cf-Mitigated")) != 0) ||
-		(o.RetryPolicy.RedirectHosts != nil && len(result.Headers.Values("Cf-Mitigated")) != 0) {
+		((readOnlyPostOperation(o) || o.RetryPolicy.RedirectHosts != nil || o.RetryPolicy.RetryAfter5xx) &&
+			len(result.Headers.Values("Cf-Mitigated")) != 0) {
 		return false
 	}
 	if result.Status == http.StatusTooManyRequests {
 		return err == nil && len(result.Headers.Values("Cf-Mitigated")) == 0 && slices.Contains(o.RetryPolicy.Statuses, result.Status)
+	}
+	if o.RetryPolicy.RetryAfter5xx && len(result.Headers.Values("Retry-After")) != 0 {
+		return safeRetryOperation(o) && err == nil && result.Status >= 500 && result.Status <= 599 &&
+			slices.Contains(o.RetryPolicy.Statuses, result.Status)
 	}
 	if result.Headers.Get("Retry-After") != "" {
 		return false
@@ -304,10 +312,11 @@ const missingRetryAfterWait = time.Second
 
 func policyDelay(p RetryPolicy, result Result, retry int, now time.Time) (time.Duration, bool) {
 	delay := p.delay(retry)
-	if result.Status != http.StatusTooManyRequests {
+	values := result.Headers.Values("Retry-After")
+	retryAfter5xx := p.RetryAfter5xx && result.Status >= 500 && result.Status <= 599 && len(values) != 0
+	if result.Status != http.StatusTooManyRequests && !retryAfter5xx {
 		return delay, true
 	}
-	values := result.Headers.Values("Retry-After")
 	if len(values) == 0 {
 		return max(delay, missingRetryAfterWait), true
 	}

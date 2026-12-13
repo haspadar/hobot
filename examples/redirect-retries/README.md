@@ -24,7 +24,9 @@ are isolated by scheme, hostname and effective port, including parent-domain
 cookies, and survive retry attempts. A foreign origin receives none of the
 source's credentials. HTTP 403 and any Cf-Mitigated response remain terminal.
 429 requires explicit status selection and retains the bounded Retry-After
-rules; Retry-After on 5xx still prevents retry.
+rules; Retry-After on selected 5xx requires the explicit
+[retry_after_5xx safe-read option](../retry-after-5xx/). Omission/false keep the
+existing 5xx exclusion. The option never enables POST, browser or challenge retries
 
 The local regression creates its own HTTP servers and requires no donor or
 external site:
