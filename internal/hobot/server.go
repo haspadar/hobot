@@ -81,7 +81,7 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := fetcher.Fetch(ctx, operation)
-	if err != nil {
+	if err != nil && (result.BodyError == nil || ctx.Err() != nil) {
 		writeError(w, fetchErrorStatus(ctx, err), err.Error())
 		return
 	}

@@ -4,6 +4,7 @@ Start Hobot with the [quick start](../README.md#quick-start-with-docker). Run re
 
 | Scenario | Request |
 | --- | --- |
+| [Preserve refusal status after an interrupted HTTP body](incomplete-refusal/) | Executable loopback diagnostic |
 | [Configure the shared safety circuit and distinguish phase budgets](host-circuit/) | Executable loopback fixture and partial override |
 | [Configure defaults and verify caller overrides locally](configuration/) | Executable loopback fixture and partial override |
 | [Diagnose an authorized source and export an Operation](diagnose/) | [Plan](diagnose/plan.json), executable local fixture |
