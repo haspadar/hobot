@@ -172,7 +172,8 @@ func assertNoHostLeases(t *testing.T, p *hostPolicy) {
 
 func TestRedirectRetryCredentialsAndCookies(t *testing.T) {
 	var mu sync.Mutex
-	var arrivals []time.Time
+	var admissions []time.Time
+	p := &hostPolicy{hosts: make(map[string]*hostState), concurrency: 1}
 	var sourceCalls, targetCalls int
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -187,7 +188,18 @@ func TestRedirectRetryCredentialsAndCookies(t *testing.T) {
 			return
 		}
 		targetCalls++
-		arrivals = append(arrivals, time.Now())
+		p.mu.Lock()
+		state := p.hosts[r.URL.Hostname()]
+		var admitted time.Time
+		if state != nil {
+			admitted = state.nextStart
+		}
+		p.mu.Unlock()
+		if state == nil || admitted.IsZero() {
+			t.Error("target host has no admission timestamp")
+			return
+		}
+		admissions = append(admissions, admitted)
 		for _, name := range []string{"Authorization", "X-Api-Key", "X-Trace", "Origin", "Referer"} {
 			if r.Header.Get(name) != "" {
 				t.Errorf("cross-origin credential %s=%q", name, r.Header.Get(name))
@@ -214,14 +226,13 @@ func TestRedirectRetryCredentialsAndCookies(t *testing.T) {
 	}
 	transport := &http.Transport{Proxy: http.ProxyURL(endpoint)}
 	defer transport.CloseIdleConnections()
-	p := &hostPolicy{hosts: make(map[string]*hostState), concurrency: 1}
 	result := decodeResult(t, postOperation(t, redirectHandler(p, transport), `{"request":{"url":"http://a.fixture.invalid/start","headers":{"Authorization":"Bearer source","X-Api-Key":"source","Cookie":"caller=private","X-Trace":"source","Origin":"http://a.fixture.invalid","Referer":"http://a.fixture.invalid/start"}},"retry_policy":{"attempts":2,"backoff_ms":1,"redirect_hosts":["a.fixture.invalid","b.fixture.invalid"]}}`))
 	mu.Lock()
-	if result.Status != 200 || result.Body != "recovered" || sourceCalls != 2 || targetCalls != 2 || len(arrivals) != 2 {
+	if result.Status != 200 || result.Body != "recovered" || sourceCalls != 2 || targetCalls != 2 || len(admissions) != 2 {
 		t.Fatalf("source=%d target=%d result=%+v", sourceCalls, targetCalls, result)
 	}
-	if gap := arrivals[1].Sub(arrivals[0]); gap < hostInterval {
-		t.Errorf("target pacing gap=%v", gap)
+	if gap := admissions[1].Sub(admissions[0]); gap < hostInterval {
+		t.Errorf("target admission gap=%v", gap)
 	}
 	mu.Unlock()
 	assertNoHostLeases(t, p)

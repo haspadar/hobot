@@ -1,0 +1,5 @@
+{
+  "mode": "browser",
+  "body_encoding": "base64",
+  "request": {"url": "https://source.example.invalid/pixel.png"}
+}

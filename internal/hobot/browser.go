@@ -20,13 +20,16 @@ import (
 var errBrowserBusy = errors.New("browser is busy")
 
 type BrowserFetcher struct {
-	quiet     bool
-	allocator context.Context
-	close     context.CancelFunc
-	slot      chan struct{}
-	startup   chan struct{}
-	browser   context.Context
-	stop      context.CancelFunc
+	// Base64Limit bounds captured source bytes in base64 mode. Zero uses defaults.json.
+	// It must be configured before Fetch and remain immutable while in use.
+	Base64Limit int
+	quiet       bool
+	allocator   context.Context
+	close       context.CancelFunc
+	slot        chan struct{}
+	startup     chan struct{}
+	browser     context.Context
+	stop        context.CancelFunc
 }
 
 func NewBrowserFetcher(executable string, headed bool) *BrowserFetcher {
@@ -89,7 +92,7 @@ func (f *BrowserFetcher) fetch(ctx context.Context, operation Operation, proxy s
 	stopCancellation := context.AfterFunc(ctx, cancel)
 	defer stopCancellation()
 
-	return browse(diagnosticBrowserContext(work, ctx), operation)
+	return browse(diagnosticBrowserContext(work, ctx), operation, f.base64Limit())
 }
 
 func (f *BrowserFetcher) browserContext(ctx context.Context) (context.Context, error) {
@@ -148,14 +151,22 @@ func (f *BrowserFetcher) start(ctx context.Context) error {
 	return nil
 }
 
-func browse(ctx context.Context, operation Operation) (Result, error) {
+func browse(ctx context.Context, operation Operation, base64Limit int) (Result, error) {
 	request := operation.Requests[0]
-	if err := enableNetwork(ctx, request.Headers); err != nil {
+	buffer := int64(maxOutput)
+	if operation.BodyEncoding == "base64" {
+		buffer = int64(base64Limit)
+	}
+	if err := enableNetworkBuffer(ctx, request.Headers, buffer); err != nil {
 		return Result{}, err
 	}
 	if err := diagnosticBrowser(ctx); err != nil {
 		return Result{}, err
 	}
+	if operation.BodyEncoding == "base64" {
+		return browseBytes(ctx, request.URL, base64Limit)
+	}
+
 	diagnosticPhase(ctx, "navigation")
 	document, result, err := navigateInitially(ctx, operation)
 	if err != nil {
@@ -248,9 +259,11 @@ func (w *documentWatcher) latest(fallback Result) Result {
 	return browserResponse(response)
 }
 
-func enableNetwork(ctx context.Context, headers map[string]string) error {
-	buffer := int64(maxOutput)
-	totalBuffer := buffer * 2
+func enableNetworkBuffer(ctx context.Context, headers map[string]string, buffer int64) error {
+	totalBuffer := buffer
+	if buffer <= int64(^uint64(0)>>1)/2 {
+		totalBuffer = buffer * 2
+	}
 	_, err := chromedp.Call(ctx, network.Enable, network.EnableParams{
 		MaxResourceBufferSize: &buffer,
 		MaxTotalBufferSize:    &totalBuffer,
@@ -329,4 +342,11 @@ func browserResponse(response *network.Response) Result {
 		}
 	}
 	return Result{Status: int(response.Status), Headers: headers, upstreamURL: response.URL}
+}
+
+func (f *BrowserFetcher) base64Limit() int {
+	if f.Base64Limit > 0 {
+		return f.Base64Limit
+	}
+	return shippedConfiguration().Serve.BrowserBase64Limit
 }

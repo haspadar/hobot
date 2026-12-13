@@ -122,6 +122,9 @@ func (p diagnosticPlan) prepareCase(c diagnosticCase, routes proxyRoutes, defaul
 	if err := o.validate(); err != nil {
 		return c, errors.New("операция отклонена общей валидацией Operation")
 	}
+	if o.Mode == "browser" && o.BodyEncoding != "" {
+		return c, errors.New("browser base64 не поддерживается диагностическими планами")
+	}
 	if len(o.Request.Body) > 0 || o.Request.Cloudflare || o.RetryPolicy != nil || o.Retry.set && o.Retry.value {
 		return c, errors.New("body, cloudflare и повторы запрещены")
 	}

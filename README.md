@@ -138,7 +138,7 @@ Send one JSON document with `Content-Type: application/json` to `POST /fetch`. U
 | `results` | Named selections. Plain mode supports `json_value`; browser mode also supports HTML, text and captured bodies |
 | `proxy` | Optional name of a configured proxy or rotating pool for the whole operation |
 | `tls_fingerprint` | Optional browser profile name from the tls-client catalog (e.g. `chrome_154`, `firefox_148`, `safari_27_2`) that emulates that browser's TLS ClientHello (JA3/JA4) and HTTP/2 fingerprint for plain mode |
-| `body_encoding` | Optional `base64` for a single-result plain operation; encodes the final response bytes in `body` and adds the same field to the response |
+| `body_encoding` | Optional `base64` for a single-result plain operation or a [single browser GET](#binary-browser-responses); encodes response bytes in `body` and adds the same field to encoded responses |
 | `timeout_ms` | Operation timeout in milliseconds; uses the effective request default (shipped 10000) and accepts 1–300000 |
 | `idle_timeout_ms` | Plain upstream inactivity limit in milliseconds; integer 0–300000, zero disables it; omission/null uses the effective plain default (shipped zero) |
 
@@ -149,7 +149,7 @@ A single-result fetch returns JSON with the upstream `status`, `headers` (header
 For plain HTTP 400..599 whose body ends with premature EOF or a connection reset, the service preserves the refusal as API HTTP 200 with upstream `status` and `headers`, empty `body`, and `body_error: {"code":"incomplete_body","message":"unexpected EOF"}` (the message depends on the transport). Partial bytes, `body_encoding` and named `results` are absent; a chain stops at that response. Check `status` first to classify the refusal, then `body_error` before using its body. Internal read errors remain available to the existing retry policy: terminal 401/403/404/429/500 are not replayed by default, while eligible 502/503/504 may retry. Explicit policies retain their existing status/error selections. An interrupted 2xx remains a service error (normally HTTP 502), never a successful truncated download. Cancellation, deadlines, idle timeouts and size limits retain their service-error contract. Complete responses have no `body_error`. See the [executable local diagnostic](examples/incomplete-refusal/)
 
 
-Limits: request JSON 1 MiB; ordinary response body or extracted results 4 MiB; final plain/base64 source body 100 MiB by default (server configurable); HTTP and embedded JSON sources up to 16 MiB when extracting values; browser scenario 16 steps; CSS selector 1024 characters; saved response name 64 characters. Chromium defaults to one simultaneous scenario. Browser requests beyond its configured capacity receive HTTP 503.
+Limits: request JSON 1 MiB; ordinary response body or extracted results 4 MiB; final plain/base64 source body and browser/base64 output 100 MiB each by default (server configurable); HTTP and embedded JSON sources up to 16 MiB when extracting values; browser scenario 16 steps; CSS selector 1024 characters; saved response name 64 characters. Chromium defaults to one simultaneous scenario. Browser requests beyond its configured capacity receive HTTP 503.
 
 ### Initial browser readiness
 
@@ -217,7 +217,15 @@ Configure the byte limit with `go run ./cmd/hobot serve --plain-base64-limit 104
 
 Base64 uses `4 * ceil(bytes / 3)` characters, about 4/3 of the source size: 100 MiB becomes 139810136 characters (about 133.33 MiB), plus the JSON envelope. Size client response buffers and reverse-proxy limits accordingly. Bodies are buffered before encoding and JSON serialization, so peak process memory is higher than source plus encoded size, including transient read/encoding buffers and garbage collection. Twenty simultaneous 100 MiB bodies alone total 1.95 GiB raw plus 2.60 GiB encoded; temporary copies and JSON buffers can take the process well above 4.56 GiB. The existing per-host default of 20 is not a global memory budget: other hosts have independent slots, and serialization may outlive a host slot. Use the existing `--host-concurrency` / `HOBOT_HOST_CONCURRENCY` and caller concurrency controls to fit available memory; the 100 MiB default does not guarantee twenty maximum-sized downloads fit a small machine.
 
-Omitting the option or setting it to an empty string preserves the existing text response and omits the response marker. Unsupported encodings and combinations with browser mode or named `results` return HTTP 400.
+Omitting the option or setting it to an empty string preserves the existing text response and omits the response marker. Unsupported encodings and combinations with named `results` return HTTP 400. Browser base64 has its own restrictions below.
+
+### Binary browser responses
+
+Set `mode: "browser"` and `body_encoding: "base64"` with one bodyless GET in `request`, omitting `steps`, `result`, `results`, `wait_until` and `retry_policy`. The result carries original successful response bytes after Chromium content decompression, before charset conversion or DOM serialization. The server-owned output limit defaults to 100 MiB (104857600 bytes), configured by `serve.browser_base64_limit` in `--config` or explicit `serve --browser-base64-limit BYTES`. It must be a positive integer below MaxInt64. Chromium/CDP buffer the body before this check, so it is not a memory or network-read ceiling. Network buffers are configured from the limit, but Fetch interception can buffer more independently. Plain base64 and the ordinary 4 MiB DOM limit remain independent
+
+Ordinary redirects follow browser behavior. Non-2xx final responses or any Cf-Mitigated response return upstream status/headers with empty body and no body_encoding. Challenge redirects are not followed. Only the first main-frame request chain is allowed. Iframe, image, meta-refresh and other new page requests are blocked before sending; source scripts are disabled. A network success is required: truncated success, unavailable CDP bodies and downloads that abort navigation produce service errors without partial bytes, fallback or another GET. Existing browser headers, proxy and host limits remain effective. Both API HTTP and upstream status must be checked before decoding
+
+See the [executable loopback recipe](examples/browser-bytes/) for PNG, invalid UTF-8, refusals, size limits and interrupted responses. Ordinary browser and plain operation behavior is unchanged
 
 ### Independent overall and idle limits
 

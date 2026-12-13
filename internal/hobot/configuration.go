@@ -58,6 +58,7 @@ type serveConfiguration struct {
 	HostConcurrency      int            `json:"host_concurrency"`
 	HostFailureThreshold int            `json:"host_failure_threshold"`
 	HostFailureCooldown  configDuration `json:"host_failure_cooldown"`
+	BrowserBase64Limit   int            `json:"browser_base64_limit"`
 	PlainBase64Limit     int            `json:"plain_base64_limit"`
 	FlareSolverr         string         `json:"flare_solverr"`
 	SolverTimeout        configDuration `json:"flare_solverr_timeout"`
@@ -126,7 +127,7 @@ func checkConfigObject(data []byte) error {
 }
 
 func (c configuration) proxyConfig() proxyConfig {
-	return proxyConfig{BrowserConcurrency: &c.Serve.BrowserConcurrency, MaxConcurrency: c.Serve.MaxConcurrency, Proxies: c.Proxies, Pools: c.Pools, requestDefaults: &c.RequestDefaults}
+	return proxyConfig{BrowserConcurrency: &c.Serve.BrowserConcurrency, MaxConcurrency: c.Serve.MaxConcurrency, Proxies: c.Proxies, Pools: c.Pools, requestDefaults: &c.RequestDefaults, browserBase64Limit: c.Serve.BrowserBase64Limit}
 }
 func (c configuration) validate() error {
 	s := c.Serve
@@ -138,6 +139,9 @@ func (c configuration) validate() error {
 	}
 	if s.HostFailureCooldown.Duration < time.Millisecond || s.HostFailureCooldown.Duration > 30*time.Minute {
 		return errors.New("host-failure-cooldown must be 1ms..30m")
+	}
+	if s.BrowserBase64Limit < 1 || int64(s.BrowserBase64Limit) == int64(^uint64(0)>>1) {
+		return errors.New("browser-base64-limit must be a positive integer below MaxInt64")
 	}
 	if s.PlainBase64Limit < 1 || int64(s.PlainBase64Limit) == int64(^uint64(0)>>1) {
 		return errors.New("plain-base64-limit must be a positive integer below MaxInt64")
@@ -259,6 +263,7 @@ func addServeFlags(flags *flag.FlagSet, c *configuration) {
 	flags.IntVar(&s.HostConcurrency, "host-concurrency", s.HostConcurrency, "максимум параллельных операций на исходный хост")
 	flags.IntVar(&s.HostFailureThreshold, "host-failure-threshold", s.HostFailureThreshold, "порог итоговых временных отказов на хост и выход (1..100)")
 	flags.DurationVar(&s.HostFailureCooldown.Duration, "host-failure-cooldown", s.HostFailureCooldown.Duration, "пауза circuit и окно старения серии (1ms..30m)")
+	flags.IntVar(&s.BrowserBase64Limit, "browser-base64-limit", s.BrowserBase64Limit, "максимум исходных байтов ответа browser/base64")
 	flags.IntVar(&s.PlainBase64Limit, "plain-base64-limit", s.PlainBase64Limit, "максимум исходных байтов последнего ответа plain/base64")
 	flags.StringVar(&s.FlareSolverr, "flare-solverr", s.FlareSolverr, "адрес решателя Cloudflare (пусто — выключено)")
 	flags.DurationVar(&s.SolverTimeout.Duration, "flare-solverr-timeout", s.SolverTimeout.Duration, "сколько решателю даётся на одну попытку")

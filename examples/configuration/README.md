@@ -28,6 +28,8 @@ No external source is contacted and no refusal is retried. The example uses `ret
 
 Precedence is shipped file → partial `--config` → explicit flags → Operation fields for request defaults. `serve` also accepts legacy Compose variables `HOBOT_HOST_CONCURRENCY` and `HOBOT_PLAIN_BASE64_LIMIT` between the file and flags; empty variables do nothing. Unknown fields, duplicates, null and invalid types in config fail startup. Durations are strings such as `"30s"`. Zero and false in config and flags are explicit values and are validated for their setting
 
+The independent `serve.plain_base64_limit` and `serve.browser_base64_limit` both default to 100 MiB. `--browser-base64-limit` overrides the browser binary output limit; ordinary DOM results retain their 4 MiB limit. See [browser byte capture and memory constraints](../browser-bytes/)
+
 Add `proxies` and `pools` to the same override file when needed. The old `--proxy-config` retains its existing schema and concurrency flags; it cannot be combined with `--config`. This is a compatibility path, not a second required file
 
 `--print-config` validates and prints the full merged configuration without starting a service, browser or HTTP request. Proxy values and the solver endpoint are replaced with `[configured]`; route names and pool membership remain visible. Sections for other commands are informational and do not imply those features run in the current command. The output is a safe report, not a loadable replacement for the private config. No remote endpoint exposes the config

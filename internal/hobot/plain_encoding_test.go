@@ -126,8 +126,8 @@ func TestFetchRejectsInvalidBodyEncoding(t *testing.T) {
 	cases := map[string]string{
 		"caller limit":     `{"plain_base64_limit":104857601,"request":{"url":"http://127.0.0.1/"}}`,
 		"unknown encoding": `{"body_encoding":"hex","request":{"url":"http://127.0.0.1/"}}`,
-		"browser":          `{"mode":"browser","body_encoding":"base64","request":{"url":"http://127.0.0.1/"}}`,
-		"named results":    `{"body_encoding":"base64","request":{"url":"http://127.0.0.1/"},"results":{"item":{"type":"json_value","pointer":""}}}`,
+
+		"named results": `{"body_encoding":"base64","request":{"url":"http://127.0.0.1/"},"results":{"item":{"type":"json_value","pointer":""}}}`,
 	}
 	for name, payload := range cases {
 		t.Run(name, func(t *testing.T) {

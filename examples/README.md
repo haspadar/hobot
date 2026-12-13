@@ -16,6 +16,7 @@ Start Hobot with the [quick start](../README.md#quick-start-with-docker). Run re
 | [Wait for Retry-After on selected safe-read 5xx](retry-after-5xx/) | Executable loopback redirect fixture |
 | [Retry guaranteed read-only POST or pre-response browser failures](explicit-retry/) | Two executable loopback fixtures |
 | [Control plain retries per operation](retry-control/) | [JSON](retry-control/request.json) |
+| [Capture original successful response bytes through Chromium](browser-bytes/) | [JSON](browser-bytes/request.json), executable loopback fixture |
 | [Download files and validate both HTTP statuses](binary-download/) | [JSON](binary-download/request.json) |
 | [Request a pass through a configured FlareSolverr](cloudflare/) | [JSON](cloudflare/request.json) |
 | [Extract fields from an HTTP JSON response](http-json/) | [JSON](http-json/request.json) |
