@@ -20,7 +20,7 @@ Use the [single-file configuration guide](examples/configuration/) for administr
 | Original successful browser response bytes | Use [`browser` with `body_encoding: "base64"`](examples/browser-bytes/) for one GET without steps or selection |
 | Page HTML | Use `browser` with an `html` result |
 | Optional content rendered after initial navigation | Add an explicit bounded [`wait` step](examples/browser-wait/); do not wait for an optional selector |
-| Text that appears after a click | Use `click`, `wait_for` and a `text` result |
+| Text that appears after a click in the current page | Use `click`, `wait_for` and a `text` result. Browser mode stays in one target: a `window.open` popup cannot be read, but a DOM modal overlay can |
 | JSON stored in the page DOM | Use `browser` and `json_value` with a CSS `selector` |
 | A response triggered by a click | Use `click` with `wait_for_response`, then `response_body` or `json_value` |
 
