@@ -15,6 +15,7 @@ Use the [single-file configuration guide](examples/configuration/) for administr
 | Data you need | Scenario |
 | --- | --- |
 | An HTTP response or the final response of an HTTP chain | Use `mode: "plain"` with `request` or `requests` |
+| Structured fields or lists from HTML | Use `html_value` with a relative CSS schema; use `/extract` for supplied HTML |
 | Values from a JSON endpoint | Use `plain` with named `json_value` results |
 | Original successful browser response bytes | Use [`browser` with `body_encoding: "base64"`](examples/browser-bytes/) for one GET without steps or selection |
 | Page HTML | Use `browser` with an `html` result |
@@ -179,6 +180,7 @@ See [the example](examples/ajax-capture/).
 | Type | Additional fields | Value |
 | --- | --- | --- |
 | `html` | None | Final page HTML |
+| `html_value` in either mode | `schema` | Structured value from final HTML, parsed once in Go |
 | `text` | `selector` | Visible element text |
 | `response_body` | `from` | Saved HTTP response body as a string |
 | `json_value` in plain mode | `pointer` | Value in the final HTTP response |
@@ -186,7 +188,7 @@ See [the example](examples/ajax-capture/).
 
 `from` must match a step's `save_as`. A [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901.html) is an exact path. For example, `/items/0/price` selects the first item's price, and `""` selects the whole document. Escape `/` as `~1` and `~` as `~0` in keys.
 
-- Send `result` or `results`. A named result object has 1–8 entries. Plain mode supports only `json_value` entries
+- Send `result` or `results`. A named result object has 1–8 entries. Plain mode supports `json_value` and `html_value` entries
 - Names are limited to 64 bytes; selectors and JSON Pointers to 1024 bytes. One deadline covers the steps and extraction
 - A final HTTP JSON source may be up to 16 MiB. Distinct embedded JSON sources may total up to 16 MiB. Saved Ajax bodies remain limited to 4 MiB in total. Encoded result values are limited to 4 MiB in total
 - An invalid request or pointer syntax returns HTTP 400. Invalid source JSON, duplicate keys, or a missing path returns a service error with the result name, without partial named values. A present JSON `null` is a valid result
@@ -213,3 +215,24 @@ The tests use local pages and JSON endpoints, including documents larger than 4 
 ## Delay before plain HTTP
 
 Use the [plain delay recipe](examples/plain-delay/) for cancellable `delay_before_ms` before a whole operation. Submit separate serial operations for a delay before each media fetch; chains and retry attempts do not add another pause. The example runs library, HTTP and CLI calls entirely on loopback
+
+## Extract structured HTML without returning the source again
+
+Use the [complete schema contract](README.md#structured-html-extraction) and [executable synthetic recipe](examples/html-extraction/). Plain fetch and final browser DOM after `steps` use identical Go extraction semantics
+
+```json
+{"request":{"url":"http://127.0.0.1:8081/products"},"results":{"products":{"type":"html_value","schema":{"selector":".product","all":true,"type":"object","fields":{"name":{"selector":"h2"},"price":{"selector":".price","type":"int"},"url":{"selector":"a","type":"attr","attribute":"href"},"photo":{"selector":"img","type":"attr","attribute":"src"}}}}}}
+```
+
+For browser rendering, add `"mode":"browser"` and appropriate `steps` to that operation. For existing HTML, call `POST /extract` with `{"html":"...","results":{...same named selections...}}`; omit request, mode and steps entirely. Do not fetch a URL just to process a supplied document
+
+- Use `all:true` for sets and `type:"object"` plus `fields` for records; each field selector is relative to its record
+- Omit a selector to read the current record itself, for example its `href` attribute
+- Missing optional single values are null, absent sets are [], present empty strings remain empty; `required:true` turns absence into an error
+- `int` is strict signed decimal int64; remove donor-specific units or normalize prices in the caller, outside Hobot
+- URLs and attributes stay literal; the extractor never follows links, loads images or runs script content
+- Do not use pseudo-classes or CSS escapes; use class, ID, type, attribute selectors, combinators and comma groups within the documented bounds
+- `html_value` is named-only, without `pointer`, `from` or a selection-level selector; put selectors inside schema
+- Structured-only success omits body; inspect `results`, and check service HTTP code and upstream status before reading fetched values
+- Offline success contains only results; bad input/schema is 400, oversized source/request is 413, extraction failure is 422, capacity refusal is 503
+- One invalid required field or integer aborts every named result; do not consume partial values

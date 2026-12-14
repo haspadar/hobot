@@ -139,7 +139,7 @@ Send one JSON document with `Content-Type: application/json` to `POST /fetch`. U
 | `requests` | Ordered requests for `plain` mode |
 | `steps` | Browser `click` or `wait_for` actions with a CSS `selector`, or `wait` with `duration_ms`; `click` may include `wait_for_response` |
 | `result` | One result: `html` (default), visible `text`, or a captured `response_body` |
-| `results` | Named selections. Plain mode supports `json_value`; browser mode also supports HTML, text and captured bodies |
+| `results` | Named selections. Both modes support `json_value` and `html_value`; browser mode also supports HTML, text and captured bodies |
 | `proxy` | Optional name of a configured proxy or rotating pool for the whole operation |
 | `tls_fingerprint` | Optional browser profile name from the tls-client catalog (e.g. `chrome_154`, `firefox_148`, `safari_27_2`) that emulates that browser's TLS ClientHello (JA3/JA4) and HTTP/2 fingerprint for plain mode |
 | `body_encoding` | Optional `base64` for a single-result plain operation or a [single browser GET](#binary-browser-responses); encodes response bytes in `body` and adds the same field to encoded responses |
@@ -503,6 +503,70 @@ Three flags tune the solving:
 
 A solve can take its full per-attempt timeout and retries need room, so a Cloudflare request should set a generous `timeout_ms` (up to 300000). Concurrent callers for one host share a solve bounded to five minutes; each caller waits with its own deadline, and its cancellation does not cancel the shared work. Only temporary solver failures (network errors, attempt timeouts, HTTP 429/5xx and challenge failures) are retried. Malformed replies, incomplete passes and other HTTP errors fail immediately.
 
+### Structured HTML extraction
+
+Use named `results` with `type: "html_value"` to extract JSON from the final plain response or the final browser DOM after `steps`. The same schema works with supplied HTML through `POST /extract`, without fetching a URL or starting Chromium. Omitting result selection preserves the existing raw-body behavior
+
+```json
+{
+  "request": {"url": "http://127.0.0.1:8081/products"},
+  "results": {
+    "products": {
+      "type": "html_value",
+      "schema": {
+        "selector": ".product",
+        "all": true,
+        "type": "object",
+        "fields": {
+          "name": {"selector": "h2"},
+          "price": {"selector": ".price", "type": "int"},
+          "url": {"selector": "a", "type": "attr", "attribute": "href"},
+          "photo": {"selector": "img", "type": "attr", "attribute": "src"}
+        }
+      }
+    }
+  }
+}
+```
+
+A successful fetch returns `{"status":200,"headers":{...},"results":{"products":[{"name":"Pear","price":17,"url":"/pear","photo":"pear.jpg"}]}}`. There is no `body` or implicit second copy of the HTML. `html_value` requires a named selection; `result`, `pointer`, selection-level `selector`, `from` and `body_encoding` cannot combine with it. Other named result types can be requested explicitly alongside it, sharing the existing aggregate output limit
+
+For offline extraction, replace the operation envelope with `{"html":"<article class=product>...</article>","results":{...}}` and post to `/extract` using `Content-Type: application/json`. Success is `{"results":{...}}`, without an invented upstream status or headers. Only `html` and 1–8 named `html_value` results are accepted. This endpoint uses no fetcher, proxy, solver or browser. It works in the normal server, whose Chromium process still starts only on a browser request
+
+| Schema option | Meaning |
+| --- | --- |
+| `selector` | CSS descendants relative to the current element; omitted or empty uses the current element (the document at the root) |
+| `all` | Default false: first match or null; true: every match in document order as an array |
+| `type` | `text` (default), `attr`, `int` or `object` |
+| `fields` | Required nonempty named schemas for `object`, evaluated relative to each matched element |
+| `attribute` | Required for `attr`; optional for `int` to convert an attribute instead of text |
+| `required` | Default false; true makes a missing element, empty match set or missing attribute an error |
+
+Text concatenates descendant text nodes, decodes HTML entities, collapses Unicode whitespace and trims edges. It skips script/style/template subtrees; it does not calculate browser visibility or add separators for block elements or `<br>`. Attributes are entity-decoded literal strings, including whitespace and relative URLs; no URL resolution, fetching or normalization occurs. A present empty string stays `""`, even with `required:true`. Missing optional attributes become null, including individual entries in `all` arrays
+
+`int` trims surrounding whitespace and accepts only a signed base-ten int64 (optional `+`/`-`, leading zeros allowed). Empty strings, separators, units, decimals and overflow are errors; they never silently become zero or null. `object` accepts only `fields`, with no attribute; scalar types reject fields. One failure aborts all named results, with a result name and field/index path where applicable
+
+Supported CSS includes type, universal, class, ID and attribute selectors, descendant/child/adjacent/general sibling combinators, and comma groups. Selectors stay within their current scope, exclude the scope itself unless empty, preserve document order and deduplicate group matches. Pseudo-classes, pseudo-elements and CSS escapes are rejected. This deliberately bounded subset has the same behavior in plain, browser and offline extraction
+
+| Bound | Limit |
+| --- | --- |
+| HTML source, after plain decompression or browser DOM snapshot | 4 MiB UTF-8 bytes |
+| Offline JSON request | 8 MiB including escaped HTML and schemas |
+| HTML tokens and resulting DOM nodes | 50,000 each |
+| DOM depth | 256 |
+| Schema nodes and depth | 128 nodes and 8 levels per named schema |
+| Field/result names | 1–64 bytes |
+| Selectors | 256 bytes, 16 compounds per group, 8 groups |
+| Attribute names | 128 bytes |
+| Extraction work | 2,000,000 traversal/matching units shared across schemas for one document |
+| Values | 4 MiB conservative intermediate budget per schema and 4 MiB encoded JSON across all named results |
+
+All HTML schemas for one source share one parsed HTML5 tree. Malformed markup uses HTML5 recovery within these bounds. Extraction observes context cancellation; offline evaluation has a fixed 30-second ceiling and uses configured global operation slots before reading input. Scripts and resource URLs are inert in the Go extractor. Ordinary browser navigation and caller steps retain their existing JavaScript behavior; schemas never contain executable code
+
+Invalid JSON, unknown fields, invalid schemas or unsupported selectors return service HTTP 400. Offline oversized JSON/source returns 413, and invalid HTML structure, work/output limits or missing/invalid extracted values return 422 with `error` and no partial results. A full global slot limit returns 503. Fetched extraction failures keep the existing service-error mapping (normally 502, deadline 504); network status/headers and retry/refusal policy are unchanged. In particular a plain HEAD/non-2xx/no-content response or initial browser refusal/no-content response retains the existing response shape instead of synthesizing structured values. Always check the API HTTP code and, for `/fetch`, upstream `status`
+
+Run the [executable synthetic recipe](examples/html-extraction/) for offline Go, offline HTTP, plain HTTP and optional final browser DOM extraction. No external targets are needed
+
 ## Network access
 
 The default bind is `127.0.0.1:3030`. The API has no authentication. To listen on another interface, replace the documentation-only address below with a trusted interface's IP:
@@ -548,3 +612,5 @@ CI also checks reachable Go vulnerabilities with `govulncheck` and scans new com
 `FetchHandler` validates each operation and applies its deadline. The `Fetcher` interface connects it to the plain HTTP and Chromium implementations. Contract tests use a fake fetcher; browser integration tests exercise Chromium. Hobot builds from `./cmd/hobot`. Its CLI entry point stays in `cmd/hobot/main.go`, fetch and diagnostic implementation lives in `internal/hobot`, and the independent JSON Pointer parser lives in `internal/jsonpointer`. Keep tests alongside their package and runnable Go recipes in `examples/<recipe>/`.
 
 `go run ./cmd/check-go-layout`, also run by `make check`, checks tracked and non-ignored untracked Go files and reports files outside those source locations. The checker itself lives in `cmd/check-go-layout` and reads package declarations regardless of build tags. Command and example directories use `package main`. Implementation packages under `internal/` use named, importable packages.
+
+The shared bounded HTML schema evaluator lives in [`internal/htmlextract`](internal/htmlextract/); transport adapters and the offline HTTP endpoint use the same parsed-document API

@@ -10,6 +10,7 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
+	"github.com/haspadar/hobot/internal/htmlextract"
 	"github.com/haspadar/hobot/internal/jsonpointer"
 )
 
@@ -23,8 +24,22 @@ type browserJSONDocuments struct {
 
 func readBrowserNamedResults(ctx context.Context, document Result, selections namedSelections, sources map[string]Result) (Result, error) {
 	documents := browserJSONDocuments{captured: sources, parsed: make(map[browserJSONSource]jsonpointer.Document)}
+	var htmlDocument *htmlextract.Document
+	var htmlErr error
+	if hasHTMLSelections(selections) {
+		var source string
+		source, htmlErr = readBrowserNode(ctx, "html", "html", htmlextract.MaxSource)
+		if htmlErr == nil {
+			htmlDocument, htmlErr = htmlextract.Parse(ctx, source)
+		}
+	}
 	return readNamedResults(ctx, document, selections, func(selection ResultSelection) (json.RawMessage, error) {
 		switch selection.Type {
+		case "html_value":
+			if htmlErr != nil {
+				return nil, htmlErr
+			}
+			return htmlDocument.Read(ctx, *selection.Schema)
 		case "json_value":
 			return documents.read(ctx, selection)
 		case "response_body":

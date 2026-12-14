@@ -31,7 +31,7 @@ type FetchHandler struct {
 
 func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.URL.Path != "/fetch" {
+	if r.URL.Path != "/fetch" && r.URL.Path != "/extract" {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -43,6 +43,11 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "application/json required")
+		return
+	}
+
+	if r.URL.Path == "/extract" {
+		h.serveExtraction(w, r)
 		return
 	}
 

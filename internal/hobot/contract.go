@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/haspadar/hobot/internal/htmlextract"
 	"github.com/haspadar/hobot/internal/jsonpointer"
 	"golang.org/x/net/http/httpguts"
 )
@@ -93,10 +94,11 @@ type ResponseMatch struct {
 	SaveAs string `json:"save_as"`
 }
 type ResultSelection struct {
-	Type     string  `json:"type,omitempty"`
-	Selector string  `json:"selector,omitempty"`
-	From     string  `json:"from,omitempty"`
-	Pointer  *string `json:"pointer,omitempty"`
+	Schema   *htmlextract.Schema `json:"schema,omitempty"`
+	Type     string              `json:"type,omitempty"`
+	Selector string              `json:"selector,omitempty"`
+	From     string              `json:"from,omitempty"`
+	Pointer  *string             `json:"pointer,omitempty"`
 }
 
 // BodyError describes an interrupted upstream refusal; Body contains no partial bytes.
@@ -303,14 +305,17 @@ func (o Operation) singleResult() ResultSelection {
 }
 
 func (s ResultSelection) validate(sources map[string]bool, named bool, mode string) error {
-	if mode == "plain" && s.Type != "json_value" {
-		return fmt.Errorf("plain results only accept json_value")
+	if mode == "plain" && s.Type != "json_value" && s.Type != "html_value" {
+		return fmt.Errorf("plain results only accept json_value or html_value")
 	}
 	if s.Type == "" && named {
 		return fmt.Errorf("result type is required")
 	}
 	if s.Type != "json_value" && s.Pointer != nil {
 		return fmt.Errorf("pointer requires json_value")
+	}
+	if s.Type != "html_value" && s.Schema != nil {
+		return fmt.Errorf("schema requires html_value")
 	}
 	switch s.Type {
 	case "", "html":
@@ -325,6 +330,11 @@ func (s ResultSelection) validate(sources map[string]bool, named bool, mode stri
 		if !sources[s.From] || s.Selector != "" {
 			return fmt.Errorf("response_body requires a saved response")
 		}
+	case "html_value":
+		if !named || s.Schema == nil || s.Selector != "" || s.From != "" {
+			return fmt.Errorf("html_value requires a named result and schema without selector or from")
+		}
+		return htmlextract.Validate(*s.Schema)
 	case "json_value":
 		if !named || s.Pointer == nil || !jsonpointer.Valid(*s.Pointer) {
 			return fmt.Errorf("json_value requires a named result and a valid pointer")

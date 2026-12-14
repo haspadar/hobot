@@ -1,0 +1,16 @@
+{
+  "products": {
+    "type": "html_value",
+    "schema": {
+      "selector": ".product",
+      "all": true,
+      "type": "object",
+      "fields": {
+        "name": {"selector": "h2", "required": true},
+        "price": {"selector": ".price", "type": "int", "required": true},
+        "url": {"selector": "a", "type": "attr", "attribute": "href"},
+        "photo": {"selector": "img", "type": "attr", "attribute": "src"}
+      }
+    }
+  }
+}

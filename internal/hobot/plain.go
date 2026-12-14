@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/haspadar/hobot/internal/htmlextract"
 	"github.com/haspadar/hobot/internal/jsonpointer"
 	"golang.org/x/net/publicsuffix"
 )
@@ -136,6 +137,9 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 		}
 		if extract {
 			limit = maxJSONSource
+			if onlyHTMLSelections(o.Results) {
+				limit = htmlextract.MaxSource
+			}
 		}
 		body, readErr := readPlainBody(response, limit, extract)
 		closeErr := response.Body.Close()
@@ -155,8 +159,23 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 		}
 		if extract {
 			diagnosticPhase(ctx, "extraction")
-			parsed, parseErr := jsonpointer.Parse(ctx, string(body))
+			var parsed jsonpointer.Document
+			var parseErr error
+			if !onlyHTMLSelections(o.Results) {
+				parsed, parseErr = jsonpointer.Parse(ctx, string(body))
+			}
+			var htmlDocument *htmlextract.Document
+			var htmlErr error
+			if hasHTMLSelections(o.Results) {
+				htmlDocument, htmlErr = htmlextract.Parse(ctx, string(body))
+			}
 			return readNamedResults(ctx, result, o.Results, func(selection ResultSelection) (json.RawMessage, error) {
+				if selection.Type == "html_value" {
+					if htmlErr != nil {
+						return nil, htmlErr
+					}
+					return htmlDocument.Read(ctx, *selection.Schema)
+				}
 				if parseErr != nil {
 					return nil, parseErr
 				}
@@ -199,7 +218,7 @@ func readPlainBody(response *http.Response, limit int, extract bool) ([]byte, er
 			defer func() { _ = reader.Close() }()
 			body = reader
 		default:
-			return nil, fmt.Errorf("unsupported content encoding for JSON extraction")
+			return nil, fmt.Errorf("unsupported content encoding for structured extraction")
 		}
 	}
 	return io.ReadAll(io.LimitReader(body, int64(limit)+1))
