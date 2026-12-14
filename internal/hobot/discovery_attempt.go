@@ -36,6 +36,8 @@ func discoveryOutcome(result Result, err error, ctx context.Context, contains st
 
 func discoveryOutcomeText(outcome string) string {
 	switch outcome {
+	case "proxy_unavailable":
+		return "соединение с прокси недоступно"
 	case "success":
 		return "успех: подходящее содержимое"
 	case "empty_body":

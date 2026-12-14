@@ -39,12 +39,13 @@ type diagnosticResult struct {
 	CheckReason        string          `json:"check_reason,omitempty"`
 }
 type diagnosticRun struct {
-	routes       proxyRoutes
-	browser      *BrowserFetcher
-	solver       string
-	budget       time.Duration
-	attempts     int
-	fingerprints *fingerprintPool
+	routes          proxyRoutes
+	discoveryRoutes []string
+	browser         *BrowserFetcher
+	solver          string
+	budget          time.Duration
+	attempts        int
+	fingerprints    *fingerprintPool
 }
 
 func (r diagnosticRun) execute(ctx context.Context, cases []diagnosticCase) diagnosticReport {
@@ -166,6 +167,15 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 	if err := o.validate(); err != nil {
 		return Result{}, err
 	}
+	if o.Proxy != "" {
+		endpoint := r.routes.endpoints[o.Proxy]
+		if endpoint == nil {
+			return Result{}, errors.New("unknown diagnostic proxy")
+		}
+		if c.Transport == "flaresolverr" || (c.Transport == "browser" && endpoint.User != nil) {
+			return Result{}, errors.New("transport cannot honor diagnostic proxy")
+		}
+	}
 	if c.Transport == "browser" {
 		if endpoint := r.routes.endpoints[o.Proxy]; endpoint != nil {
 			proxy := endpoint.Scheme + "://" + endpoint.Host
@@ -188,6 +198,7 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 	defer transport.CloseIdleConnections()
 	if endpoint := r.routes.endpoints[o.Proxy]; endpoint != nil {
 		transport.Proxy = http.ProxyURL(endpoint)
+		transport.DialContext = diagnosticProxyDial(endpoint)
 	}
 	var next http.RoundTripper = transport
 	if c.Transport == "curl" {
