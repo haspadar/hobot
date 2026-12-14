@@ -120,7 +120,15 @@ func (r diagnosticRun) executeCase(parent context.Context, c diagnosticCase) (di
 		item.ReferenceEndpoint = diagnosticURL(r.solver)
 		item.Defaults = "FlareSolverr: собственные TLS/headers/UA/маршрут; цепочка редиректов недоступна"
 	}
-	refused = refused || result.Status == 401 || result.Status == 403 || strings.EqualFold(result.Headers.Get("Cf-Mitigated"), "challenge") || trace.challenge(result.Body)
+	// A challenge marker in the returned body is a refusal for every transport.
+	refused = refused || trace.challenge(result.Body)
+	// For browser, status/header refusal is decided by the document alone
+	// (trace.refused, recorded only for the main frame): a selected response_body
+	// sub-request returning 401/403 must not stop the series when the document
+	// itself succeeded.
+	if c.Transport != "browser" {
+		refused = refused || result.Status == 401 || result.Status == 403 || strings.EqualFold(result.Headers.Get("Cf-Mitigated"), "challenge")
+	}
 	if err != nil {
 		item.ClientStatus = "error"
 		item.ErrorKind = item.Phase + "_failure"
