@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/andybalholm/cascadia"
+	"github.com/antchfx/xpath"
 )
 
 const (
@@ -17,9 +18,10 @@ const (
 	maxWork   = 2000000
 )
 
-// Schema selects descendants relative to its parent; an empty selector uses the parent.
+// Schema selects elements inside its parent with CSS or XPath; empty paths use the parent.
 // All returns an array. Missing optional singles become null, while required values fail.
 type Schema struct {
+	XPath     string            `json:"xpath,omitempty"`
 	Selector  string            `json:"selector,omitempty"`
 	All       bool              `json:"all,omitempty"`
 	Type      string            `json:"type,omitempty"`
@@ -29,6 +31,7 @@ type Schema struct {
 }
 
 type compiled struct {
+	xpath           *xpath.Expr
 	selector        []chain
 	all, required   bool
 	kind, attribute string
@@ -48,6 +51,13 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 	if depth > 8 || *count > 128 {
 		return nil, fmt.Errorf("schema exceeds depth 8 or 128 nodes")
 	}
+	if s.Selector != "" && s.XPath != "" {
+		return nil, fmt.Errorf("selector and xpath are mutually exclusive")
+	}
+	expression, err := compileXPath(s.XPath)
+	if err != nil {
+		return nil, err
+	}
 	selectors, err := compileSelector(s.Selector)
 	if err != nil {
 		return nil, err
@@ -56,7 +66,7 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 	if kind == "" {
 		kind = "text"
 	}
-	c := &compiled{selector: selectors, all: s.All, required: s.Required, kind: kind, attribute: s.Attribute}
+	c := &compiled{xpath: expression, selector: selectors, all: s.All, required: s.Required, kind: kind, attribute: s.Attribute}
 	switch kind {
 	case "object":
 		if len(s.Fields) == 0 || s.Attribute != "" {

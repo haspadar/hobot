@@ -1,0 +1,34 @@
+{
+  "html": "<!doctype html>\n<main>\n<article class=\"product\"><h2>Pear</h2><div><b>Price</b><i>17</i></div><a href=\"/pear\">Buy</a><img src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\"></article>\n<article class=\"product\"><h2>Fig</h2><div><b>Price</b><i>23</i></div><a href=\"/fig\">Buy</a></article>\n</main>\n",
+  "results": {
+    "products": {
+      "type": "html_value",
+      "schema": {
+        "selector": ".product",
+        "all": true,
+        "type": "object",
+        "fields": {
+          "name": {
+            "xpath": ".//h2",
+            "required": true
+          },
+          "price": {
+            "xpath": ".//b[normalize-space(.)=\"Price\"]/../i",
+            "type": "int",
+            "required": true
+          },
+          "url": {
+            "selector": "a",
+            "type": "attr",
+            "attribute": "href"
+          },
+          "photo": {
+            "selector": "img",
+            "type": "attr",
+            "attribute": "src"
+          }
+        }
+      }
+    }
+  }
+}

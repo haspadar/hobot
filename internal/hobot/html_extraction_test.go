@@ -16,7 +16,7 @@ import (
 )
 
 const productsHTML = `<article class="product"><h2>Pear</h2><span class="price">17</span><a href="/pear">Buy</a><img src="pear.jpg"></article>`
-const productsResults = `{"products":{"type":"html_value","schema":{"selector":".product","all":true,"type":"object","fields":{"name":{"selector":"h2"},"price":{"selector":".price","type":"int"},"url":{"selector":"a","type":"attr","attribute":"href"},"photo":{"selector":"img","type":"attr","attribute":"src"}}}}}`
+const productsResults = `{"products":{"type":"html_value","schema":{"selector":".product","all":true,"type":"object","fields":{"name":{"xpath":".//h2"},"price":{"xpath":".//span[contains(@class,\"price\")]","type":"int"},"url":{"selector":"a","type":"attr","attribute":"href"},"photo":{"selector":"img","type":"attr","attribute":"src"}}}}}`
 const productsValue = `[{"name":"Pear","photo":"pear.jpg","price":17,"url":"/pear"}]`
 
 func extractRequest(t *testing.T, handler http.Handler, wire string) *httptest.ResponseRecorder {
@@ -91,6 +91,9 @@ func TestHTMLExtractionRejectsInvalidRequestsBeforeFetching(t *testing.T) {
 		`"results":{"x":{"type":"text","schema":{}}}`,
 		`"results":{"x":{"type":"html_value","schema":{"selector":"p:first-child"}}}`,
 		`"results":{"x":{"type":"html_value","schema":{"unknown":true}}}`,
+		`"results":{"x":{"type":"html_value","schema":{"xpath":"//["}}}`,
+		`"results":{"x":{"type":"html_value","schema":{"selector":"p","xpath":"//p"}}}`,
+		`"results":{"x":{"type":"html_value","schema":{"xpath":"//p[document(\"https://example.invalid\")]"}}}`,
 		`"body_encoding":"base64","results":` + productsResults,
 	} {
 		response := postOperation(t, &FetchHandler{Plain: &PlainFetcher{}}, fmt.Sprintf(`{"request":{"url":%q},%s}`, donor.URL, extra))
@@ -115,6 +118,8 @@ func TestOfflineErrorsAndNoPartialValues(t *testing.T) {
 		{`{"html":"","results":{"x":{"type":"html_value","schema":{"selector":"["}}}}`, 400, "selector"},
 		{`{"html":"","results":{"x":{"type":"html_value","schema":{}}},"request":{"url":"http://127.0.0.1"}}`, 400, "unknown field"},
 		{`{"html":""} {}`, 400, "one JSON"},
+		{`{"html":"","results":{"x":{"type":"html_value","schema":{"xpath":"//["}}}}`, 400, "xpath"},
+		{`{"html":"","results":{"x":{"type":"html_value","schema":{"selector":"p","xpath":"//p"}}}}`, 400, "mutually exclusive"},
 		{`{"html":"<p>bad</p>","results":{"a":{"type":"html_value","schema":{}},"z":{"type":"html_value","schema":{"selector":"p","type":"int"}}}}`, 422, `$.`},
 	} {
 		t.Run(tt.wire, func(t *testing.T) {
@@ -170,7 +175,7 @@ func TestBrowserExtractsFinalHTMLAfterSteps(t *testing.T) {
 	defer donor.Close()
 	browser := NewBrowserFetcher(executable, false)
 	defer browser.Close()
-	response := postOperation(t, &FetchHandler{Browser: browser}, fmt.Sprintf(`{"mode":"browser","timeout_ms":30000,"request":{"url":%q},"steps":[{"action":"click","selector":"button"},{"action":"wait_for","selector":"main p"}],"results":{"names":{"type":"html_value","schema":{"selector":"main p","all":true}},"again":{"type":"html_value","schema":{"selector":"main p"}}}}`, donor.URL))
+	response := postOperation(t, &FetchHandler{Browser: browser}, fmt.Sprintf(`{"mode":"browser","timeout_ms":30000,"request":{"url":%q},"steps":[{"action":"click","selector":"button"},{"action":"wait_for","selector":"main p"}],"results":{"names":{"type":"html_value","schema":{"selector":"main p","all":true}},"again":{"type":"html_value","schema":{"xpath":"//main/p"}}}}`, donor.URL))
 	result := decodeResult(t, response)
 	if result.Body != "" || string(result.Results["names"]) != `["Fig"]` || string(result.Results["again"]) != `"Fig"` || bytes.Contains(response.Body.Bytes(), []byte(`"body"`)) {
 		t.Fatalf("result=%+v wire=%s", result, response.Body)

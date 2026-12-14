@@ -19,7 +19,7 @@ Start Hobot with the [quick start](../README.md#quick-start-with-docker). Run re
 | [Capture original successful response bytes through Chromium](browser-bytes/) | [JSON](browser-bytes/request.json), executable loopback fixture |
 | [Download files and validate both HTTP statuses](binary-download/) | [JSON](binary-download/request.json) |
 | [Request a pass through a configured FlareSolverr](cloudflare/) | [JSON](cloudflare/request.json) |
-| [Extract structured HTML offline or after plain/browser fetch](html-extraction/) | Executable synthetic fixture and JSON schema |
+| [Extract structured HTML with CSS and XPath offline or after plain/browser fetch](html-extraction/) | Executable mixed CSS/XPath fixture, HTTP request and expected JSON |
 | [Extract fields from an HTTP JSON response](http-json/) | [JSON](http-json/request.json) |
 | [Extract JSON values from a page element](embedded-json/) | [JSON](embedded-json/request.json) |
 | [Allow time for optional asynchronous sections](browser-wait/) | Executable loopback fixture with a valid empty page |

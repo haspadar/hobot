@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/andybalholm/cascadia v1.3.3
+	github.com/antchfx/xpath v1.3.9
 	github.com/bogdanfinn/fhttp v0.7.3
 	github.com/bogdanfinn/tls-client v1.18.1
 	github.com/chromedp/cdproto v0.161.4

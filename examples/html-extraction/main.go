@@ -21,6 +21,9 @@ import (
 //go:embed products.html
 var source string
 
+//go:embed expected.json
+var expectedEnvelope []byte
+
 //go:embed results.json
 var selections json.RawMessage
 
@@ -46,21 +49,17 @@ func run(withBrowser bool) error {
 	if err != nil {
 		return err
 	}
-	expected, err := document.Read(ctx, parsed["products"].Schema)
+	var fixture struct{ Results map[string]json.RawMessage }
+	if err := json.Unmarshal(expectedEnvelope, &fixture); err != nil {
+		return err
+	}
+	expected := fixture.Results["products"]
+	actual, err := document.Read(ctx, parsed["products"].Schema)
 	if err != nil {
 		return err
 	}
-	var products []struct {
-		Name  string
-		Price int
-		URL   string
-		Photo *string
-	}
-	if err := json.Unmarshal(expected, &products); err != nil {
-		return err
-	}
-	if len(products) != 2 || products[0].Name != "Pear" || products[0].Price != 17 || products[0].URL != "/pear" || products[1].Name != "Fig" || products[1].Photo != nil {
-		return fmt.Errorf("unexpected Go result: %s", expected)
+	if !equalJSON(actual, expected) {
+		return fmt.Errorf("unexpected Go result: %s", actual)
 	}
 	// The offline handler intentionally has no configured fetchers.
 	offline := httptest.NewServer(&hobot.FetchHandler{})
@@ -122,8 +121,16 @@ func check(ctx context.Context, url string, operation any, expected json.RawMess
 	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
 		return err
 	}
-	if response.StatusCode != 200 || result.Body != nil || !bytes.Equal(result.Results["products"], expected) {
+	if response.StatusCode != 200 || result.Body != nil || !equalJSON(result.Results["products"], expected) {
 		return fmt.Errorf("HTTP=%d result=%+v", response.StatusCode, result)
 	}
 	return nil
+}
+
+func equalJSON(a, b []byte) bool {
+	var first, second bytes.Buffer
+	if json.Compact(&first, a) != nil || json.Compact(&second, b) != nil {
+		return false
+	}
+	return bytes.Equal(first.Bytes(), second.Bytes())
 }
