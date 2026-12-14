@@ -72,6 +72,28 @@ func TestDiagnoseBrowserStopsChallengeBeforeSteps(t *testing.T) {
 	}
 }
 
+func TestDiagnoseBrowserIgnoresSubresourceRefusal(t *testing.T) {
+	var forbidden atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/forbidden.js" {
+			forbidden.Add(1)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, `<!doctype html><html><head><script src="/forbidden.js"></script></head><body><main>fixture</main></body></html>`)
+	}))
+	defer target.Close()
+	browser := diagnosticWarmBrowser(t)
+	run := diagnosticTestRun(t, proxyRoutes{})
+	run.browser = browser
+	cases := diagnosticCases(t, `{"cases":[{"name":"doc","transport":"browser","operation":{"mode":"browser","request":{"url":"`+target.URL+`"}},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
+	report := run.execute(context.Background(), cases)
+	if forbidden.Load() == 0 || report.StopReason == "refusal" || report.Cases[0].ClientStatus == "refusal" || report.Cases[0].CheckStatus != "pass" {
+		t.Fatalf("forbidden=%d %+v", forbidden.Load(), report)
+	}
+}
+
 func TestDiagnoseBrowserBlocksPopupBeforeItsScript(t *testing.T) {
 	var posts atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -31,8 +31,6 @@ func diagnosticBrowser(ctx context.Context) error {
 			result := browserResponse(e.Response)
 			if e.Type == network.ResourceTypeDocument {
 				trace.response(e.Response.URL, result.Status, result.Headers)
-			} else if result.Status == 401 || result.Status == 403 || result.Headers.Get("Cf-Mitigated") == "challenge" {
-				trace.response(e.Response.URL, result.Status, result.Headers)
 			}
 		case *fetch.EventRequestPaused:
 			// CDP listeners must not synchronously call CDP. Work is bounded by the tab
