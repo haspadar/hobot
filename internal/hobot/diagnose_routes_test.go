@@ -33,8 +33,14 @@ func TestDiagnoseProxyDiscovery(t *testing.T) {
 		name, body string
 		status     int
 		stop       string
+		outcome    string
 	}{
-		{"success", "ready", 200, ""}, {"mismatch", "other", 200, "attempt_limit"}, {"forbidden", "no", 403, "refusal"}, {"unauthorized", "no", 401, "refusal"}, {"challenge", "just a moment", 200, "refusal"}, {"server error", "failed", 503, "attempt_limit"},
+		{"success", "ready", 200, "", "success"},
+		{"mismatch", "other", 200, "attempt_limit", "content_mismatch"},
+		{"forbidden", "no", 403, "attempt_limit", "refusal"},
+		{"unauthorized", "no", 401, "attempt_limit", "refusal"},
+		{"challenge", "just a moment", 200, "attempt_limit", "refusal"},
+		{"server error", "failed", 503, "attempt_limit", "source_status"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var direct atomic.Int32
@@ -62,7 +68,7 @@ func TestDiagnoseProxyDiscovery(t *testing.T) {
 			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
 				t.Fatal(decodeErr)
 			}
-			if len(report.Attempts) != 2 || report.Attempts[0].Outcome != "proxy_unavailable" || report.Attempts[1].Route != "proxy:b" || report.StopReason != tc.stop || direct.Load() != 0 || strings.Contains(out.String(), "secret") {
+			if len(report.Attempts) != 2 || report.Attempts[0].Outcome != "proxy_unavailable" || report.Attempts[1].Route != "proxy:b" || report.Attempts[1].Outcome != tc.outcome || report.StopReason != tc.stop || direct.Load() != 0 || strings.Contains(out.String(), "secret") {
 				t.Fatalf("report=%s error=%v direct=%d", out.String(), err, direct.Load())
 			}
 			if tc.stop == "" && (err != nil || report.Operation == nil || report.Operation.Proxy != "b") {
@@ -164,7 +170,7 @@ func TestDiagnoseUserConfiguration(t *testing.T) {
 	}
 }
 
-func TestDiagnoseProxyDisconnectDoesNotSwitch(t *testing.T) {
+func TestDiagnoseMidRequestDisconnectContinuesNextRoute(t *testing.T) {
 	var next atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hijacker, ok := w.(http.Hijacker)
@@ -193,7 +199,9 @@ func TestDiagnoseProxyDisconnectDoesNotSwitch(t *testing.T) {
 	if e := json.Unmarshal(out.Bytes(), &report); e != nil {
 		t.Fatal(e)
 	}
-	if err == nil || next.Load() != 0 || len(report.Attempts) != 2 || report.Attempts[1].Route != "proxy:a" {
+	// A mid-request disconnect is a local error, not a proxy dial failure: it is
+	// recorded, and discovery still advances to the next route within the ladder.
+	if err != nil || next.Load() != 1 || len(report.Attempts) != 2 || report.Attempts[0].Outcome != "error" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "proxy:b" || report.Method != "plain" || strings.Contains(out.String(), "secret") {
 		t.Fatalf("report=%s error=%v next=%d", out.String(), err, next.Load())
 	}
 }
