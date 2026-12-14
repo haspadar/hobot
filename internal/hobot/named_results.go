@@ -28,6 +28,29 @@ func readNamedResults(ctx context.Context, document Result, selections map[strin
 	if err := ctx.Err(); err != nil {
 		return document, err
 	}
+	document.Body = ""
+	document.BodyEncoding = ""
 	document.Results = values
 	return document, nil
+}
+
+func hasHTMLSelections(selections namedSelections) bool {
+	for _, selection := range selections {
+		if selection.Type == "html_value" {
+			return true
+		}
+	}
+	return false
+}
+
+func onlyHTMLSelections(selections namedSelections) bool {
+	if len(selections) == 0 {
+		return false
+	}
+	for _, selection := range selections {
+		if selection.Type != "html_value" {
+			return false
+		}
+	}
+	return true
 }
