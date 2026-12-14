@@ -125,3 +125,33 @@ A `"transport":"flaresolverr"` case requires both `--flare-solverr http://127.0.
 One `request.get` is sent to `/v1`. The returned `solution.status`, optional headers and rendered `solution.response` are checked without requesting a pass or fetching the source again. The solver owns its browser, TLS, UA, redirects, subrequests and any internal retries; the CLI cannot enforce read-only behavior or observe those internal attempts. A loopback initial URL does not prove that the solver stayed local after a redirect or script request. Use an imitation or an isolated controlled fixture that cannot redirect or request external resources. An external final `solution.url` is rejected, but that is an after-the-fact check, not a network sandbox. Diagnose never follows that returned URL or starts an external fallback. The local deadline bounds waiting; it does not prove that the external service stopped its work
 
 A solver may return rendered HTML rather than original bytes. Cookies and UA from its solution are neither reused nor exported. A response without a clearance cookie is valid for this control comparison, unlike Hobot's regular pass acquisition, which requires a complete clearance and UA. The solver case cannot produce a portable Operation. It never runs after a refusal from another case
+
+## Persistent diagnostic routes
+
+`diagnose` reads `os.UserConfigDir()/hobot/diagnose.json` automatically. On macOS this is `~/Library/Application Support/hobot/diagnose.json`; on Linux it is `$XDG_CONFIG_HOME/hobot/diagnose.json`, or `~/.config/hobot/diagnose.json`. No files are discovered in the working directory. A missing user file keeps previous behavior; unreadable or invalid configuration fails before requests. An explicit `--config` or `--proxy-config` replaces the user file, and explicit CLI settings override loaded settings
+
+Create a private JSON file once, referencing the existing shared proxy file by absolute path:
+
+```json
+{
+  "diagnose": {
+    "proxy_config": "/absolute/path/proxies.json",
+    "proxy_limit": 5,
+    "direct_last": true
+  }
+}
+```
+
+The referenced file uses the existing proxy configuration format (for example `{"proxies":{"exit-a":"http://127.0.0.1:8080"}}`) and is read on every invocation. It cannot be combined with inline `proxies` or `pools`. Alternatively put `proxies` directly in the user configuration and omit `diagnose.proxy_config`. Protect both files: proxy URLs may contain credentials
+
+Then run without configuration flags:
+
+```sh
+hobot diagnose --url http://127.0.0.1:8083/ --contains 'catalog' --json
+```
+
+`proxy_limit` selects up to N distinct endpoint URLs from the current `proxies`, sorted by alias; duplicate endpoint URLs use their first alias. The range is 0–256; zero preserves direct discovery without automatic route selection. `direct_last` requires a positive limit and explicitly permits direct as the final route. With a positive limit and no proxies, discovery fails unless direct is permitted. Named pools are not selected
+
+A route change is permitted only after a failed socket connection to the proxy itself, before any source response. Tunnel, TLS, source and body errors do not establish this condition. Once the source responds, the route stays fixed even for empty content, mismatches and HTTP errors. 401/403/challenge stop immediately. A successful plain response stops discovery. Shared budget and attempt limits cover all routes and methods
+
+Proxy discovery omits header capture and the solver reference because those methods do not support the selected route. Browser cases with proxy credentials are omitted; unsupported or unknown explicit proxies fail closed. No direct request substitutes for an unsupported proxy. Reports show only attempted methods with `proxy:<alias>` (never endpoint credentials); the winning Operation retains `proxy` for reuse by a server with the same named route. `proxy_unavailable` identifies connection failures and exhaustion without a permitted direct route. Serve behavior is unchanged

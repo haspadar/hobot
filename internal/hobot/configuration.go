@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -72,6 +73,9 @@ type requestDefaults struct {
 type diagnoseConfiguration struct {
 	Budget      configDuration `json:"budget"`
 	MaxAttempts int            `json:"max_attempts"`
+	ProxyConfig string         `json:"proxy_config,omitempty"`
+	ProxyLimit  int            `json:"proxy_limit,omitempty"`
+	DirectLast  bool           `json:"direct_last,omitempty"`
 }
 type fetchConfiguration struct {
 	TimeoutMS int `json:"timeout_ms"`
@@ -164,6 +168,12 @@ func (c configuration) validate() error {
 	if c.Diagnose.Budget.Duration < time.Millisecond || c.Diagnose.Budget.Duration > 30*time.Minute || c.Diagnose.MaxAttempts < 1 || c.Diagnose.MaxAttempts > maxDiagnosticAttempts {
 		return fmt.Errorf("diagnose budget must be 1ms..30m, max_attempts 1..%d", maxDiagnosticAttempts)
 	}
+	if c.Diagnose.ProxyLimit < 0 || c.Diagnose.ProxyLimit > maxDiagnosticAttempts {
+		return errors.New("diagnose proxy_limit must be 0..256")
+	}
+	if c.Diagnose.DirectLast && c.Diagnose.ProxyLimit == 0 {
+		return errors.New("diagnose direct_last requires positive proxy_limit")
+	}
 	_, err := c.proxyConfig().routes()
 	return err
 }
@@ -198,7 +208,20 @@ func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, op
 	if options.path != "" && options.legacy != "" {
 		return errors.New("use --config or --proxy-config, not both")
 	}
-	loaded, err := loadConfiguration(options.path)
+	path := options.path
+	if flags.Name() == "diagnose" && path == "" && options.legacy == "" {
+		dir, dirErr := os.UserConfigDir()
+		if dirErr != nil || !filepath.IsAbs(dir) {
+			return errors.New("cannot locate diagnose user config directory")
+		}
+		path = filepath.Join(dir, "hobot", "diagnose.json")
+		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
+			path = ""
+		} else if statErr != nil {
+			return errors.New("cannot access diagnose user config")
+		}
+	}
+	loaded, err := loadConfiguration(path)
 	if err != nil {
 		return err
 	}
@@ -212,6 +235,19 @@ func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, op
 		if legacy.BrowserConcurrency != nil {
 			loaded.Serve.BrowserConcurrency = *legacy.BrowserConcurrency
 		}
+	}
+	if flags.Name() == "diagnose" && loaded.Diagnose.ProxyConfig != "" {
+		if !filepath.IsAbs(loaded.Diagnose.ProxyConfig) {
+			return errors.New("diagnose proxy_config must be an absolute path")
+		}
+		if len(loaded.Proxies) != 0 || len(loaded.Pools) != 0 || options.legacy != "" {
+			return errors.New("diagnose proxy_config conflicts with inline proxies or pools")
+		}
+		proxy, proxyErr := loadProxyConfig(loaded.Diagnose.ProxyConfig)
+		if proxyErr != nil {
+			return errors.New("cannot load diagnose proxy_config")
+		}
+		loaded.Proxies, loaded.Pools = proxy.Proxies, proxy.Pools
 	}
 	if flags.Name() == "serve" {
 		for name, target := range map[string]*int{"HOBOT_HOST_CONCURRENCY": &loaded.Serve.HostConcurrency, "HOBOT_PLAIN_BASE64_LIMIT": &loaded.Serve.PlainBase64Limit} {

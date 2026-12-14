@@ -36,6 +36,8 @@ Shipped configurable defaults live in [`defaults.json`](internal/hobot/defaults.
 hobot serve --config examples/configuration/override.json --timeout-ms 4000 --print-config
 ```
 
+Diagnose also reads a trusted per-user configuration without flags; see [persistent diagnostic routes](examples/diagnose/#persistent-diagnostic-routes). Serve does not read it
+
 `--print-config` shows effective settings with proxy and solver endpoints redacted, without making requests. Help takes its defaults from the bundled file. The compatibility flag `--proxy-config` remains available separately from `--config`
 
 ## First request

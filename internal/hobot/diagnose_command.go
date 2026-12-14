@@ -130,7 +130,15 @@ func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	run := diagnosticRun{browser: browser, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration, attempts: c.Diagnose.MaxAttempts}
+	routes, err := c.proxyConfig().routes()
+	if err != nil {
+		return errors.New("некорректный proxy-config")
+	}
+	selectedRoutes, err := diagnosticRoutes(c.Diagnose, routes)
+	if err != nil {
+		return err
+	}
+	run := diagnosticRun{routes: routes, discoveryRoutes: selectedRoutes, browser: browser, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration, attempts: c.Diagnose.MaxAttempts}
 	report := run.discover(ctx, rawURL, contains, c.RequestDefaults)
 	if err := writeDiscoveryReport(out, report, asJSON); err != nil {
 		return err

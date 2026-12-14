@@ -58,11 +58,12 @@ func challengeBody(body string) bool {
 }
 
 type discoveryReport struct {
-	Attempts    []discoveryAttempt `json:"attempts"`
-	Method      string             `json:"method,omitempty"`
-	Operation   *Operation         `json:"operation,omitempty"`
-	StopReason  string             `json:"stop_reason,omitempty"`
-	URLRedacted bool               `json:"url_redacted,omitempty"`
+	Attempts         []discoveryAttempt `json:"attempts"`
+	Method           string             `json:"method,omitempty"`
+	Operation        *Operation         `json:"operation,omitempty"`
+	StopReason       string             `json:"stop_reason,omitempty"`
+	proxyUnavailable bool
+	URLRedacted      bool `json:"url_redacted,omitempty"`
 }
 
 func (r diagnosticRun) discover(ctx context.Context, target, contains string, defaults requestDefaults) discoveryReport {
@@ -76,14 +77,24 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 	stages = append(stages, "browser")
 
 	attempts := make([]discoveryAttempt, 0, len(stages))
-	for i, method := range stages {
+	routeIndex := 0
+	route := ""
+	if len(r.discoveryRoutes) > 0 {
+		route = r.discoveryRoutes[0]
+	}
+	for i := 0; i < len(stages); {
+		method := stages[i]
+		if route != "" && (method == "plain+headers" || method == "flaresolverr" || method == "browser" && r.routes.endpoints[route].User != nil) {
+			i++
+			continue
+		}
 		if reason := discoveryStop(ctx); reason != "" {
 			return discoveryReport{Attempts: attempts, StopReason: reason}
 		}
-		if i >= r.attempts {
+		if len(attempts) >= r.attempts {
 			return discoveryReport{Attempts: attempts, StopReason: "attempt_limit"}
 		}
-		operation := Operation{Mode: "plain", Request: &Request{URL: target}}
+		operation := Operation{Mode: "plain", Proxy: route, Request: &Request{URL: target}}
 		transport := "plain"
 		switch method {
 		case "tls_fingerprint":
@@ -103,6 +114,16 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 		report := r.discoverStage(ctx, method, transport, operation, contains)
 		attempts = append(attempts, report.Attempts...)
 		report.Attempts = attempts
+		if method == "plain" && report.proxyUnavailable {
+			routeIndex++
+			if routeIndex >= len(r.discoveryRoutes) {
+				report.StopReason = "proxy_unavailable"
+				return report
+			}
+			route = r.discoveryRoutes[routeIndex]
+			continue
+		}
+		i++
 		if report.Method != "" || report.StopReason != "" {
 			return report
 		}
@@ -112,6 +133,9 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 
 func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, contains string) (report discoveryReport) {
 	item := discoveryAttempt{Method: method, Route: "direct", Outcome: "error"}
+	if operation.Proxy != "" {
+		item.Route = "proxy:" + operation.Proxy
+	}
 	if transport == "flaresolverr" {
 		item.Route = "solver-owned"
 	}
@@ -144,6 +168,10 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		item.SourceStatus = result.Status
 	}
 	item.Outcome = discoveryOutcome(result, err, attempt, contains)
+	if operation.Proxy != "" && item.SourceStatus == 0 && errors.Is(err, errDiagnosticProxyUnavailable) && attempt.Err() == nil {
+		item.Outcome = "proxy_unavailable"
+		return discoveryReport{proxyUnavailable: true}
+	}
 	switch {
 	case refused || discoveryRefused(result):
 		item.Outcome = "refusal"

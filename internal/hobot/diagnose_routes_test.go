@@ -1,0 +1,199 @@
+package hobot
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func TestDiagnoseRouteSelection(t *testing.T) {
+	routes, err := (proxyConfig{Proxies: map[string]string{"z": "http://127.0.0.1:2", "a": "http://127.0.0.1:1", "b": "http://127.0.0.1:1"}}).routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := diagnosticRoutes(diagnoseConfiguration{ProxyLimit: 2, DirectLast: true}, routes)
+	if err != nil || !reflect.DeepEqual(got, []string{"a", "z", ""}) {
+		t.Fatalf("routes=%v error=%v", got, err)
+	}
+}
+
+func TestDiagnoseProxyDiscovery(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		stop       string
+	}{
+		{"success", "ready", 200, ""}, {"mismatch", "other", 200, "attempt_limit"}, {"forbidden", "no", 403, "refusal"}, {"unauthorized", "no", 401, "refusal"}, {"challenge", "just a moment", 200, "refusal"}, {"server error", "failed", 503, "attempt_limit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var direct atomic.Int32
+			source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { direct.Add(1); _, _ = io.WriteString(w, "direct") }))
+			defer source.Close()
+			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer proxy.Close()
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			dead := "http://" + listener.Addr().String()
+			_ = listener.Close()
+			c := shippedConfiguration()
+			c.Proxies = map[string]string{"a": dead, "b": strings.Replace(proxy.URL, "http://", "http://user:secret@", 1)}
+			c.Diagnose.ProxyLimit = 2
+			c.Diagnose.DirectLast = true
+			c.Diagnose.MaxAttempts = 2
+			var out bytes.Buffer
+			err = diagnoseURL(source.URL, "ready", "", c, &out, true)
+			var report discoveryReport
+			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
+				t.Fatal(decodeErr)
+			}
+			if len(report.Attempts) != 2 || report.Attempts[0].Outcome != "proxy_unavailable" || report.Attempts[1].Route != "proxy:b" || report.StopReason != tc.stop || direct.Load() != 0 || strings.Contains(out.String(), "secret") {
+				t.Fatalf("report=%s error=%v direct=%d", out.String(), err, direct.Load())
+			}
+			if tc.stop == "" && (err != nil || report.Operation == nil || report.Operation.Proxy != "b") {
+				t.Fatalf("report=%s error=%v", out.String(), err)
+			}
+		})
+	}
+}
+
+func TestDiagnoseDirectLast(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	dead := proxy.URL
+	proxy.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ready") }))
+	defer source.Close()
+	for _, direct := range []bool{false, true} {
+		t.Run(fmt.Sprint(direct), func(t *testing.T) {
+			c := shippedConfiguration()
+			c.Proxies = map[string]string{"a": dead}
+			c.Diagnose.ProxyLimit = 1
+			c.Diagnose.DirectLast = direct
+			var out bytes.Buffer
+			err := diagnoseURL(source.URL, "ready", "", c, &out, true)
+			var report discoveryReport
+			if e := json.Unmarshal(out.Bytes(), &report); e != nil {
+				t.Fatal(e)
+			}
+			if direct {
+				if err != nil || len(report.Attempts) != 2 || report.Attempts[1].Route != "direct" {
+					t.Fatalf("%s %v", out.String(), err)
+				}
+			} else if err == nil || len(report.Attempts) != 1 || report.StopReason != "proxy_unavailable" {
+				t.Fatalf("%s %v", out.String(), err)
+			}
+		})
+	}
+}
+
+func TestDiagnoseUnsupportedProxyNeverDirect(t *testing.T) {
+	var hits atomic.Int32
+	source := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer source.Close()
+	routes, _ := (proxyConfig{Proxies: map[string]string{"auth": "http://user:secret@127.0.0.1:1"}}).routes()
+	for _, tc := range []struct{ transport, proxy string }{{"plain", "missing"}, {"browser", "auth"}, {"flaresolverr", "auth"}} {
+		r := diagnosticRun{routes: routes}
+		_, err := r.fetch(context.Background(), diagnosticCase{Transport: tc.transport, Operation: Operation{Mode: "plain", Proxy: tc.proxy, Request: &Request{URL: source.URL}}}, &diagnosticTrace{})
+		if err == nil || hits.Load() != 0 {
+			t.Fatalf("%+v error=%v hits=%d", tc, err, hits.Load())
+		}
+	}
+}
+
+func TestDiagnoseUserConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	userPath := filepath.Join(configDir, "hobot", "diagnose.json")
+	if err = os.MkdirAll(filepath.Dir(userPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	proxyPath := filepath.Join(dir, "proxies.json")
+	write := func(path, data string) {
+		t.Helper()
+		if e := os.WriteFile(path, []byte(data), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	write(userPath, fmt.Sprintf(`{"diagnose":{"proxy_config":%q,"proxy_limit":5,"direct_last":true}}`, proxyPath))
+	for _, alias := range []string{"first", "updated"} {
+		write(proxyPath, fmt.Sprintf(`{"proxies":{%q:"http://127.0.0.1:1"}}`, alias))
+		var out bytes.Buffer
+		if e := diagnoseCommand([]string{"--print-config"}, &out, io.Discard); e != nil {
+			t.Fatal(e)
+		}
+		if !strings.Contains(out.String(), alias) {
+			t.Fatalf("%s", out.String())
+		}
+	}
+	write(userPath, `invalid`)
+	explicit := filepath.Join(dir, "explicit.json")
+	write(explicit, `{}`)
+	for _, flag := range []string{"--config", "--proxy-config"} {
+		if e := diagnoseCommand([]string{flag, explicit, "--print-config"}, io.Discard, io.Discard); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if e := diagnoseCommand([]string{"--print-config"}, io.Discard, io.Discard); e == nil {
+		t.Fatal("invalid user config accepted")
+	}
+	for _, data := range []string{`{"diagnose":{"proxy_config":"relative"}}`, fmt.Sprintf(`{"diagnose":{"proxy_config":%q},"proxies":{"a":"http://127.0.0.1:1"}}`, proxyPath)} {
+		write(userPath, data)
+		if e := diagnoseCommand([]string{"--print-config"}, io.Discard, io.Discard); e == nil {
+			t.Fatal("invalid proxy reference accepted")
+		}
+	}
+}
+
+func TestDiagnoseProxyDisconnectDoesNotSwitch(t *testing.T) {
+	var next atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("hijacking unavailable")
+			return
+		}
+		conn, _, err := hijacker.Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = conn.Close()
+	}))
+	defer proxy.Close()
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { next.Add(1); _, _ = io.WriteString(w, "ready") }))
+	defer other.Close()
+	c := shippedConfiguration()
+	c.Proxies = map[string]string{"a": strings.Replace(proxy.URL, "http://", "http://user:secret@", 1), "b": other.URL}
+	c.Diagnose.ProxyLimit = 2
+	c.Diagnose.DirectLast = true
+	c.Diagnose.MaxAttempts = 2
+	var out bytes.Buffer
+	err := diagnoseURL(other.URL, "ready", "", c, &out, true)
+	var report discoveryReport
+	if e := json.Unmarshal(out.Bytes(), &report); e != nil {
+		t.Fatal(e)
+	}
+	if err == nil || next.Load() != 0 || len(report.Attempts) != 2 || report.Attempts[1].Route != "proxy:a" {
+		t.Fatalf("report=%s error=%v next=%d", out.String(), err, next.Load())
+	}
+}
