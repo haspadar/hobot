@@ -161,8 +161,8 @@ func (c configuration) validate() error {
 	if c.Fetch.TimeoutMS < 1 || c.Fetch.TimeoutMS > 300000 {
 		return errors.New("fetch timeout_ms must be 1..300000")
 	}
-	if c.Diagnose.Budget.Duration < time.Millisecond || c.Diagnose.Budget.Duration > 30*time.Minute || c.Diagnose.MaxAttempts < 1 || c.Diagnose.MaxAttempts > 16 {
-		return errors.New("diagnose budget must be 1ms..30m, max_attempts 1..16")
+	if c.Diagnose.Budget.Duration < time.Millisecond || c.Diagnose.Budget.Duration > 30*time.Minute || c.Diagnose.MaxAttempts < 1 || c.Diagnose.MaxAttempts > maxDiagnosticAttempts {
+		return fmt.Errorf("diagnose budget must be 1ms..30m, max_attempts 1..%d", maxDiagnosticAttempts)
 	}
 	_, err := c.proxyConfig().routes()
 	return err

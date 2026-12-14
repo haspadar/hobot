@@ -33,7 +33,56 @@ hobot diagnose --url http://127.0.0.1:8083/ --contains 'catalog' --budget 10s --
 
 Discovery tries plain HTTP, a plain TLS fingerprint, plain HTTP with captured Chromium navigation headers, an optional FlareSolverr reference, and Chromium. It stops at the first matching non-empty 2xx response or immediately on 401/403 or a recognized challenge. The settings for the overall budget, attempt limit and per-attempt timeout apply. Capturing headers requires Chromium. It pauses the navigation before sending it, and the capture and plain replay share one attempt and deadline.
 
-Text and JSON reports show the selected method and its Operation, with the query and fragment removed. Text output includes a replay command for an unredacted Operation. A redacted report sets `url_redacted` in JSON. For file export, use a plan with `--select` and `--output`.
+Text and JSON reports retain an ordered summary of each started discovery method and then show the selected method and its Operation, with the query and fragment removed. Text output includes a replay command for an unredacted Operation. A redacted report sets `url_redacted` in JSON. For file export, use a plan with `--select` and `--output`.
+
+Discovery is a first-success search through the existing fixed methods. `--plan` is an explicit comparison: it runs every supplied case until a safety or resource stop, even if an earlier case passed. Use it for controlled comparisons and file export. Discovery does not mark untried methods as failed and does not expand the ladder when limits are raised.
+
+Illustrative text summaries (the successful report continues with its Operation and, when available, a replay command):
+
+```text
+1. plain | direct | источник=200 | успех: подходящее содержимое
+Способ: plain
+```
+
+```text
+1. plain | direct | источник=200 | пустой ответ
+2. tls_fingerprint | direct | источник=200 | успех: подходящее содержимое
+Способ: tls_fingerprint
+```
+
+```text
+1. plain | direct | источник=403 | отказ источника или challenge
+Серия остановлена: отказ источника или challenge (refusal)
+```
+
+With `--max-attempts 1`, a nonmatching first response instead ends with `достигнут лимит попыток (attempt_limit)`. The untried fingerprint/header/browser methods have no entries. `budget` means the total deadline expired; `cancelled` means caller cancellation. `no_match` means the existing ladder completed without success. All stopped discovery runs exit 1; a selected method exits 0. No request is sent after a refusal.
+
+JSON adds an `attempts` array while retaining `method`, `operation`, `stop_reason` and `url_redacted` with their existing meanings. For example, a stopped run is:
+
+```json
+{
+  "attempts": [
+    {"method": "plain", "route": "direct", "source_status": 200, "outcome": "empty_body"}
+  ],
+  "stop_reason": "attempt_limit"
+}
+```
+
+Each entry contains `method`, `route` (`direct` or `solver-owned`) and `outcome`. `source_status` is omitted when unknown; text says `неизвестен`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
+
+| Outcome | Meaning |
+| --- | --- |
+| `success` | Matching non-empty 2xx content |
+| `empty_body` | Successful HTTP status with empty content |
+| `content_mismatch` | Non-empty 2xx content does not match `--contains` |
+| `source_status` | Source status outside 2xx, without a recognized refusal |
+| `error` | Local fetch failed |
+| `headers_unavailable` | Chromium header capture failed or returned no usable headers; no replay occurred |
+| `refusal` | Access refusal or recognized challenge; series stops |
+| `timeout` | Attempt, idle or total deadline reached |
+| `cancelled` | Attempt cancelled |
+| `unsafe_method_blocked` | Existing diagnostic method guard stopped the run |
+| `child_target_blocked` | Existing diagnostic browser target guard stopped the run |
 
 To include a FlareSolverr reference, supply `--flare-solverr http://127.0.0.1:8191 --control-fixture` with a loopback source. This checks the solver response on the fixture and yields a reference result without an Operation.
 
@@ -47,7 +96,7 @@ To include a FlareSolverr reference, supply `--flare-solverr http://127.0.0.1:81
 6. Inspect source status, client status/phase, response chain and content check separately. A 200 page can be an unrelated page. `check` requires status plus `contains`, `content_type`, positive `min_bytes` or named `result` + `equals`. JSON equality is structural and preserves integer/decimal precision without expanding exponent powers. Exponents with more than 20 significant digits compare conservatively by their original numeric notation; equivalent alternative notation can fail rather than produce a false pass. `contains` and `min_bytes` check the single body; named outputs use `equals`
 7. Select a case manually only after the data is correct. `--select NAME --output FILE` creates a public Operation with resolved headers/steps, explicit plain `retry:false`, and proxy by name. It stores no cookies or proxy credentials. The receiving service must configure that proxy name
 
-Plans contain 1–16 unique named cases for the same URL. Cases run sequentially once each; defaults are a 60-second total budget and at most eight cases. The `diagnose` section of `--config` can override these shipped defaults; explicit CLI flags win. Serve and diagnose share effective `request_defaults`; per-operation fields still override them, and explicit idle zero is retained in exports. See the [configuration guide and local round-trip example](../configuration/). `retry_policy`, `retry:true`, request chains, bodies and `cloudflare:true` are rejected. Only GET/HEAD are allowed, and Chromium blocks other HTTP methods, including script requests and forms. New popup/worker/out-of-process frame targets are paused and closed before their scripts run, producing `child_target_blocked`; those scenarios are intentionally unsupported by diagnose. A GET can still have application side effects: use read-only authorized pages and fixtures
+Plans contain 1–256 unique named cases for the same URL. Cases run sequentially once each; defaults are a five-minute total budget and at most 64 cases. `--max-attempts` accepts 1–256. For larger explicit plans, raise this limit deliberately; no cases or routes are generated. These limits apply to one diagnose run and do not change serve or ordinary fetch retries. The `diagnose` section of `--config` can override these shipped defaults; explicit CLI flags win. Serve and diagnose share effective `request_defaults`; per-operation fields still override them, and explicit idle zero is retained in exports. See the [configuration guide and local round-trip example](../configuration/). `retry_policy`, `retry:true`, request chains, bodies and `cloudflare:true` are rejected. Only GET/HEAD are allowed, and Chromium blocks other HTTP methods, including script requests and forms. New popup/worker/out-of-process frame targets are paused and closed before their scripts run, producing `child_target_blocked`; those scenarios are intentionally unsupported by diagnose. A GET can still have application side effects: use read-only authorized pages and fixtures
 
 HTTP 401/403 or detected challenge stops the whole series. No remaining route, header set or solver runs. Detection covers `Cf-Mitigated: challenge` and `_cf_chl_opt`; it is not a universal protection classifier. A content-check failure must be inspected rather than treated as permission to bypass access controls
 

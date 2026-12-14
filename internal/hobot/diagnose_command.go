@@ -25,7 +25,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	contains := flags.String("contains", "", "признак настоящей страницы: текст, который должен быть в теле")
 
 	flags.DurationVar(&c.Diagnose.Budget.Duration, "budget", c.Diagnose.Budget.Duration, "общий бюджет, от 1ms до 30m")
-	flags.IntVar(&c.Diagnose.MaxAttempts, "max-attempts", c.Diagnose.MaxAttempts, "максимум случаев, 1..16; одна попытка на случай")
+	flags.IntVar(&c.Diagnose.MaxAttempts, "max-attempts", c.Diagnose.MaxAttempts, fmt.Sprintf("максимум случаев одного запуска, 1..%d; одна попытка на случай", maxDiagnosticAttempts))
 	jsonOutput := flags.Bool("json", false, "машиночитаемый отчёт без тел, cookies и URL query")
 	curlEnabled := flags.Bool("enable-curl", false, "явно разрешить эталонный curl, если установлен")
 	solver := flags.String("flare-solverr", "", "явный loopback endpoint FlareSolverr для контрольного стенда")
@@ -33,7 +33,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	selected := flags.String("select", "", "имя успешного случая для ручного экспорта Operation")
 	output := flags.String("output", "", "новый файл Operation; требует --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: явный список случаев для одного URL; 200 требует явной проверки содержимого\n--url: авто-подбор способа (plain → fingerprint → headers → локальный эталон FlareSolverr → browser); успех — непустой 2xx без challenge, с проверкой --contains при её наличии\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge останавливают серию\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
+		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: полное сравнение явного списка случаев для одного URL; 200 требует явной проверки содержимого\n--url: авто-подбор способа (plain → fingerprint → headers → локальный эталон FlareSolverr → browser); успех — непустой 2xx без challenge, с проверкой --contains при её наличии\nОтчёт --url: только выполненные попытки по порядку, затем выбранный способ или причина остановки\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge останавливают серию\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {

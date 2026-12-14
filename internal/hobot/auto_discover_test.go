@@ -120,7 +120,7 @@ func TestDiscoverStopsWithoutAnotherRequest(t *testing.T) {
 			var out bytes.Buffer
 			err := diagnoseCommand([]string{"--url", donor.URL, "--max-attempts", "1", "--contains", "missing", "--json"}, &out, io.Discard)
 			var report discoveryReport
-			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != tc.stop || hits.Load() != 1 {
+			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != tc.stop || hits.Load() != 1 || len(report.Attempts) != 1 {
 				t.Fatalf("report=%s error=%v decode=%v hits=%d", &out, err, decodeErr, hits.Load())
 			}
 		})
@@ -139,7 +139,7 @@ func TestDiscoverHonorsBudget(t *testing.T) {
 	var out bytes.Buffer
 	err := diagnoseCommand([]string{"--url", donor.URL, "--budget", "50ms", "--json"}, &out, io.Discard)
 	var report discoveryReport
-	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != "budget" {
+	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != "budget" || len(report.Attempts) != 1 || report.Attempts[0].Outcome != "timeout" {
 		t.Fatalf("report=%s error=%v decode=%v", &out, err, decodeErr)
 	}
 }

@@ -4,7 +4,7 @@
 
 Hobot is a self-hosted HTTP API for fetching pages, chaining HTTP requests with shared cookies, and running scripted Chromium workflows.
 
-Use [`hobot diagnose`](examples/diagnose/) to compare an explicit bounded plan against an authorized source, inspect transport or extraction failures, and export a manually selected Operation. Use `hobot diagnose --url <url>` for bounded automatic discovery and add `--contains` to check the returned content. Start with the executable loopback example
+Use [`hobot diagnose`](examples/diagnose/) to compare an explicit bounded plan against an authorized source, inspect transport or extraction failures, and export a manually selected Operation. Use `hobot diagnose --url <url>` for bounded automatic discovery and add `--contains` to check the returned content. Discovery reports every started attempt in order and stops at first success; explicit plans compare all supplied cases until stopped. Diagnose defaults to 64 attempts and 5 minutes, with a maximum of 256 cases/attempts per run; config overrides apply before CLI flags. Start with the executable loopback example
 
 Use `plain` for HTTP requests and `browser` when you need JavaScript, page interaction, selected text, or a captured AJAX response.
 

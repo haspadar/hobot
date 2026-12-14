@@ -58,10 +58,11 @@ func challengeBody(body string) bool {
 }
 
 type discoveryReport struct {
-	Method      string     `json:"method,omitempty"`
-	Operation   *Operation `json:"operation,omitempty"`
-	StopReason  string     `json:"stop_reason,omitempty"`
-	URLRedacted bool       `json:"url_redacted,omitempty"`
+	Attempts    []discoveryAttempt `json:"attempts"`
+	Method      string             `json:"method,omitempty"`
+	Operation   *Operation         `json:"operation,omitempty"`
+	StopReason  string             `json:"stop_reason,omitempty"`
+	URLRedacted bool               `json:"url_redacted,omitempty"`
 }
 
 func (r diagnosticRun) discover(ctx context.Context, target, contains string, defaults requestDefaults) discoveryReport {
@@ -74,12 +75,13 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 	}
 	stages = append(stages, "browser")
 
+	attempts := make([]discoveryAttempt, 0, len(stages))
 	for i, method := range stages {
 		if reason := discoveryStop(ctx); reason != "" {
-			return discoveryReport{StopReason: reason}
+			return discoveryReport{Attempts: attempts, StopReason: reason}
 		}
 		if i >= r.attempts {
-			return discoveryReport{StopReason: "attempt_limit"}
+			return discoveryReport{Attempts: attempts, StopReason: "attempt_limit"}
 		}
 		operation := Operation{Mode: "plain", Request: &Request{URL: target}}
 		transport := "plain"
@@ -99,14 +101,21 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 		}
 
 		report := r.discoverStage(ctx, method, transport, operation, contains)
+		attempts = append(attempts, report.Attempts...)
+		report.Attempts = attempts
 		if report.Method != "" || report.StopReason != "" {
 			return report
 		}
 	}
-	return discoveryReport{StopReason: "no_match"}
+	return discoveryReport{Attempts: attempts, StopReason: "no_match"}
 }
 
-func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, contains string) discoveryReport {
+func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, contains string) (report discoveryReport) {
+	item := discoveryAttempt{Method: method, Route: "direct", Outcome: "error"}
+	if transport == "flaresolverr" {
+		item.Route = "solver-owned"
+	}
+	defer func() { report.Attempts = []discoveryAttempt{item} }()
 	trace := &diagnosticTrace{phase: "setup"}
 	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), operation.timeout())
 	defer cancel()
@@ -114,6 +123,10 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	if method == "plain+headers" {
 		headers, err := r.browser.captureDocumentHeaders(attempt, operation.Request.URL)
 		if err != nil || len(headers) == 0 {
+			item.Outcome = discoveryOutcome(Result{}, err, attempt, contains)
+			if item.Outcome == "source_status" || item.Outcome == "error" {
+				item.Outcome = "headers_unavailable"
+			}
 			return discoveryReport{StopReason: discoveryStop(ctx)}
 		}
 		operation.Request.Headers = headers
@@ -125,13 +138,21 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	}
 	trace.mu.Lock()
 	refused, unsafe, childTarget := trace.refused, trace.unsafe, trace.childTarget
+	item.SourceStatus = trace.status
 	trace.mu.Unlock()
+	if item.SourceStatus == 0 {
+		item.SourceStatus = result.Status
+	}
+	item.Outcome = discoveryOutcome(result, err, attempt, contains)
 	switch {
 	case refused || discoveryRefused(result):
+		item.Outcome = "refusal"
 		return discoveryReport{StopReason: "refusal"}
 	case unsafe:
+		item.Outcome = "unsafe_method_blocked"
 		return discoveryReport{StopReason: "unsafe_method_blocked"}
 	case childTarget:
+		item.Outcome = "child_target_blocked"
 		return discoveryReport{StopReason: "child_target_blocked"}
 	}
 	if reason := discoveryStop(ctx); reason != "" {
@@ -164,8 +185,17 @@ func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) er
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(report)
 	}
+	for i, item := range report.Attempts {
+		status := "неизвестен"
+		if item.SourceStatus != 0 {
+			status = fmt.Sprint(item.SourceStatus)
+		}
+		if _, err := fmt.Fprintf(out, "%d. %s | %s | источник=%s | %s\n", i+1, item.Method, item.Route, status, discoveryOutcomeText(item.Outcome)); err != nil {
+			return err
+		}
+	}
 	if report.StopReason != "" {
-		_, err := fmt.Fprintf(out, "Серия остановлена: %s\n", report.StopReason)
+		_, err := fmt.Fprintf(out, "Серия остановлена: %s (%s)\n", discoveryStopText(report.StopReason), report.StopReason)
 		return err
 	}
 	if _, err := fmt.Fprintf(out, "Способ: %s\n", report.Method); err != nil || report.Operation == nil {
