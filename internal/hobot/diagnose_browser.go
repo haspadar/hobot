@@ -3,6 +3,7 @@ package hobot
 import (
 	"context"
 	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
 	"time"
 
@@ -20,16 +21,21 @@ func diagnosticBrowser(ctx context.Context) error {
 	if err := diagnosticBrowserTargets(ctx, trace); err != nil {
 		return err
 	}
-	err := chromedp.Listen(ctx, func(event any) {
+	tree, err := chromedp.Call(ctx, page.GetFrameTree, cdp.Empty{})
+	if err != nil {
+		return err
+	}
+	mainFrame := tree.FrameTree.Frame.ID
+	err = chromedp.Listen(ctx, func(event any) {
 		switch e := event.(type) {
 		case *network.EventRequestWillBeSent:
-			if e.Type == network.ResourceTypeDocument && e.RedirectResponse != nil {
+			if e.FrameID == mainFrame && e.Type == network.ResourceTypeDocument && e.RedirectResponse != nil {
 				result := browserResponse(e.RedirectResponse)
 				trace.response(e.RedirectResponse.URL, result.Status, result.Headers)
 			}
 		case *network.EventResponseReceived:
-			result := browserResponse(e.Response)
-			if e.Type == network.ResourceTypeDocument {
+			if e.FrameID == mainFrame && e.Type == network.ResourceTypeDocument {
+				result := browserResponse(e.Response)
 				trace.response(e.Response.URL, result.Status, result.Headers)
 			}
 		case *fetch.EventRequestPaused:

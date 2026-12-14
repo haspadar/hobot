@@ -94,6 +94,28 @@ func TestDiagnoseBrowserIgnoresSubresourceRefusal(t *testing.T) {
 	}
 }
 
+func TestDiagnoseBrowserIgnoresIframeRefusal(t *testing.T) {
+	var frame atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/forbidden-frame" {
+			frame.Add(1)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, `<!doctype html><body><main>fixture</main><iframe src="/forbidden-frame"></iframe></body>`)
+	}))
+	defer target.Close()
+	browser := diagnosticWarmBrowser(t)
+	run := diagnosticTestRun(t, proxyRoutes{})
+	run.browser = browser
+	cases := diagnosticCases(t, `{"cases":[{"name":"doc","transport":"browser","operation":{"mode":"browser","request":{"url":"`+target.URL+`"}},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
+	report := run.execute(context.Background(), cases)
+	if frame.Load() == 0 || report.StopReason == "refusal" || report.Cases[0].ClientStatus == "refusal" || report.Cases[0].CheckStatus != "pass" || report.Cases[0].SourceStatus != 200 {
+		t.Fatalf("frame=%d %+v", frame.Load(), report)
+	}
+}
+
 func TestDiagnoseBrowserBlocksPopupBeforeItsScript(t *testing.T) {
 	var posts atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
