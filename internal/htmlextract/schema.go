@@ -84,15 +84,15 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 			}
 			c.fields[name] = field
 		}
-	case "text", "int", "attr":
+	case "text", "int", "attr", "inner_html":
 		if len(s.Fields) != 0 {
 			return nil, fmt.Errorf("fields require object")
 		}
 		if kind == "attr" && s.Attribute == "" {
 			return nil, fmt.Errorf("attr requires attribute")
 		}
-		if kind == "text" && s.Attribute != "" {
-			return nil, fmt.Errorf("text does not accept attribute")
+		if (kind == "text" || kind == "inner_html") && s.Attribute != "" {
+			return nil, fmt.Errorf("%s does not accept attribute", kind)
 		}
 		if len(s.Attribute) > 128 {
 			return nil, fmt.Errorf("attribute exceeds 128 bytes")
