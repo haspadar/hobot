@@ -14,8 +14,9 @@ import (
 // Document owns one parsed HTML tree; Read may be used for multiple schemas.
 // Documents are scoped to one extraction operation and are not concurrent-safe.
 type Document struct {
-	root *html.Node
-	work int
+	root  *html.Node
+	work  int
+	order map[*html.Node]int
 }
 
 type contextReader struct {
@@ -64,6 +65,7 @@ func Parse(ctx context.Context, source string) (*Document, error) {
 	}
 	stack := []entry{{root, 0}}
 	count := 0
+	order := make(map[*html.Node]int)
 	for len(stack) > 0 {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -71,6 +73,7 @@ func Parse(ctx context.Context, source string) (*Document, error) {
 		e := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		count++
+		order[e.node] = count
 		if count > maxNodes || e.depth > maxDepth {
 			return nil, fmt.Errorf("HTML exceeds %d nodes or depth %d", maxNodes, maxDepth)
 		}
@@ -78,14 +81,16 @@ func Parse(ctx context.Context, source string) (*Document, error) {
 			stack = append(stack, entry{child, e.depth + 1})
 		}
 	}
-	return &Document{root: root}, nil
+	return &Document{root: root, order: order}, nil
 }
 
-func (d *Document) tick(ctx context.Context) error {
+func (d *Document) tick(ctx context.Context) error { return d.spend(ctx, 1) }
+
+func (d *Document) spend(ctx context.Context, units int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	d.work++
+	d.work += units
 	if d.work > maxWork {
 		return fmt.Errorf("HTML extraction exceeds %d work units", maxWork)
 	}

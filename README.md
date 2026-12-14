@@ -535,7 +535,8 @@ For offline extraction, replace the operation envelope with `{"html":"<article c
 
 | Schema option | Meaning |
 | --- | --- |
-| `selector` | CSS descendants relative to the current element; omitted or empty uses the current element (the document at the root) |
+| `selector` | CSS descendants relative to the current element; cannot combine a nonempty value with `xpath` |
+| `xpath` | Alternative element path at any schema level; see [XPath selection](#xpath-element-selection). If both selection strings are omitted or empty, use the current element (document at the root) |
 | `all` | Default false: first match or null; true: every match in document order as an array |
 | `type` | `text` (default), `attr`, `int` or `object` |
 | `fields` | Required nonempty named schemas for `object`, evaluated relative to each matched element |
@@ -548,6 +549,31 @@ Text concatenates descendant text nodes, decodes HTML entities, collapses Unicod
 
 Supported CSS includes type, universal, class, ID and attribute selectors, descendant/child/adjacent/general sibling combinators, and comma groups. Selectors stay within their current scope, exclude the scope itself unless empty, preserve document order and deduplicate group matches. Pseudo-classes, pseudo-elements and CSS escapes are rejected. This deliberately bounded subset has the same behavior in plain, browser and offline extraction
 
+#### XPath element selection
+
+Use `xpath` instead of `selector` at any schema node. Fields may mix CSS and XPath freely; `all`, `required`, `fields`, `text`, `attr` and `int` keep the same behavior. XPath selects elements, then the existing type converts them; select attributes with `type:"attr",attribute:"href"`, not a terminal `/@href`. This [executable mixed CSS/XPath recipe](examples/html-extraction/) includes a complete offline HTTP request and checked expected response
+
+```json
+{"selector":".product","all":true,"type":"object","fields":{"name":{"xpath":".//h2","required":true},"price":{"xpath":".//b[normalize-space(.)=\"Price\"]/../i","type":"int"},"url":{"selector":"a","type":"attr","attribute":"href"}}}
+```
+
+The supported subset uses XPath 1.0-style element paths and predicates on the same HTML5 DOM in `/extract`, plain `/fetch` and browser `/fetch`. Outer paths use ASCII element names and contiguous path tokens; whitespace is supported around the expression and inside predicates. Function argument counts are validated. It is not a full XPath 1.0 implementation or a browser `document.evaluate` wrapper
+
+| Supported syntax | Examples and behavior |
+| --- | --- |
+| Absolute/relative element paths, wildcard, `.` and `..` | `//tr[td]`, `.//a`, `div/h2`, `./h2`, `*`, `self::article` |
+| Axes | `child`, `descendant`, `descendant-or-self`, `self`, `parent`, `ancestor`, `ancestor-or-self`, `following-sibling`, `preceding-sibling`; `attribute` or `@` inside predicates only |
+| Predicates | Existence, comparisons, `and`/`or`, numbers and nested paths, including `//h1[span[contains(@class,"is_online")]]` |
+| Position predicates | `//h3[normalize-space(.)="Introduction"]/following-sibling::div[1]`; `[1]` is relative to each step's context, not a global first match |
+| Predicate functions/node tests | Only `normalize-space`, `contains`, `concat`, `starts-with`, `not`, `boolean`, `position`, `last`, `count`, `true`, `false`, `text`, `node` |
+| Class tokens and labels | `//div[contains(concat(" ",normalize-space(@class)," ")," info ")]/h2`, `.//b[normalize-space(.)="Price"]/../i` |
+
+Each nested object record is an isolated root, without copying or detaching the DOM. `/h2` reads its direct h2 children and `//h2` searches inside that record; `..`, ancestors and sibling axes cannot inspect outside it, even inside predicates or absolute paths. `.` may select the record itself. Results are deduplicated and returned in document order; reverse sibling `[1]` still means the nearest preceding sibling. All matches are evaluated even when `all` is false, then the first in document order is returned
+
+Unsupported expressions are rejected: namespaces/prefixed names, variables, unions (`|`), grouped outer paths, scalar outer expressions, terminal attribute/text/node selection, extension functions (including regex, `document()` and XPath 2+ functions), and the `following`, `preceding` and `namespace` axes. In addition, `position()` or `last()` cannot appear anywhere in an expression containing a reverse axis (`ancestor`, `ancestor-or-self`, `preceding-sibling`); use numeric predicates such as `[1]`. These restrictions avoid observed incorrect engine results for general following/preceding positions and reverse-axis `position()`; they are not claims of XPath equivalence
+
+The engine is pinned to [antchfx/xpath](https://github.com/antchfx/xpath) with a bounded in-memory navigator. Known deviation: its `normalize-space()` collapses Unicode whitespace (including NBSP), whereas XPath 1.0 specifies XML whitespace only. Predicate string-values concatenate all descendant text without extraction normalization and include script/style/template text; the final `text` conversion still excludes those subtrees and collapses Unicode whitespace. Tag names follow HTML5 parsing, normally lowercase; this is HTML extraction, not namespace-aware XML processing. Expressions never resolve entities externally, fetch documents or load resources
+
 | Bound | Limit |
 | --- | --- |
 | HTML source, after plain decompression or browser DOM snapshot | 4 MiB UTF-8 bytes |
@@ -556,9 +582,10 @@ Supported CSS includes type, universal, class, ID and attribute selectors, desce
 | DOM depth | 256 |
 | Schema nodes and depth | 128 nodes and 8 levels per named schema |
 | Field/result names | 1–64 bytes |
-| Selectors | 256 bytes, 16 compounds per group, 8 groups |
+| CSS selectors | 256 bytes, 16 compounds per group, 8 groups |
+| XPath expressions | 256 bytes; documented element-path and predicate subset |
 | Attribute names | 128 bytes |
-| Extraction work | 2,000,000 traversal/matching units shared across schemas for one document |
+| Extraction work | 2,000,000 units shared across schemas for one document: CSS traversal/matching, XPath navigator calls/order comparisons, plus 1 unit per 64 bytes read for XPath string-values |
 | Values | 4 MiB conservative intermediate budget per schema and 4 MiB encoded JSON across all named results |
 
 All HTML schemas for one source share one parsed HTML5 tree. Malformed markup uses HTML5 recovery within these bounds. Extraction observes context cancellation; offline evaluation has a fixed 30-second ceiling and uses configured global operation slots before reading input. Scripts and resource URLs are inert in the Go extractor. Ordinary browser navigation and caller steps retain their existing JavaScript behavior; schemas never contain executable code

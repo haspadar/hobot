@@ -18,6 +18,9 @@ type selectorMatcher struct {
 }
 
 func (d *Document) selectNodes(ctx context.Context, scope *html.Node, c *compiled) ([]*html.Node, error) {
+	if c.xpath != nil {
+		return d.selectXPath(ctx, scope, c)
+	}
 	if len(c.selector) == 0 {
 		return []*html.Node{scope}, d.tick(ctx)
 	}

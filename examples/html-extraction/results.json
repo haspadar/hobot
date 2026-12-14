@@ -6,10 +6,25 @@
       "all": true,
       "type": "object",
       "fields": {
-        "name": {"selector": "h2", "required": true},
-        "price": {"selector": ".price", "type": "int", "required": true},
-        "url": {"selector": "a", "type": "attr", "attribute": "href"},
-        "photo": {"selector": "img", "type": "attr", "attribute": "src"}
+        "name": {
+          "xpath": ".//h2",
+          "required": true
+        },
+        "price": {
+          "xpath": ".//b[normalize-space(.)=\"Price\"]/../i",
+          "type": "int",
+          "required": true
+        },
+        "url": {
+          "selector": "a",
+          "type": "attr",
+          "attribute": "href"
+        },
+        "photo": {
+          "selector": "img",
+          "type": "attr",
+          "attribute": "src"
+        }
       }
     }
   }
