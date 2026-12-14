@@ -97,16 +97,17 @@ func TestPortableHeaders(t *testing.T) {
 	}
 }
 
-func TestDiscoverStopsWithoutAnotherRequest(t *testing.T) {
+func TestDiscoverRefusalIsBoundedByAttemptLimit(t *testing.T) {
 	for _, tc := range []struct {
-		name, body, header, stop string
-		status                   int
+		name, body, header string
+		status             int
+		outcome            string
 	}{
-		{"unauthorized", "denied", "", "refusal", 401},
-		{"forbidden", "denied", "", "refusal", 403},
-		{"challenge header", "fixture", "challenge", "refusal", 200},
-		{"challenge marker", "_cf_chl_opt", "", "refusal", 200},
-		{"attempt limit", "fixture", "", "attempt_limit", 200},
+		{"unauthorized", "denied", "", 401, "refusal"},
+		{"forbidden", "denied", "", 403, "refusal"},
+		{"challenge header", "fixture", "challenge", 200, "refusal"},
+		{"challenge marker", "_cf_chl_opt", "", 200, "refusal"},
+		{"content mismatch", "fixture", "", 200, "content_mismatch"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var hits atomic.Int32
@@ -120,10 +121,69 @@ func TestDiscoverStopsWithoutAnotherRequest(t *testing.T) {
 			var out bytes.Buffer
 			err := diagnoseCommand([]string{"--url", donor.URL, "--max-attempts", "1", "--contains", "missing", "--json"}, &out, io.Discard)
 			var report discoveryReport
-			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != tc.stop || hits.Load() != 1 || len(report.Attempts) != 1 {
+			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != "attempt_limit" || hits.Load() != 1 || len(report.Attempts) != 1 || report.Attempts[0].Outcome != tc.outcome {
 				t.Fatalf("report=%s error=%v decode=%v hits=%d", &out, err, decodeErr, hits.Load())
 			}
 		})
+	}
+}
+
+func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, "no")
+	}))
+	defer proxy.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ready")
+	}))
+	defer source.Close()
+	c := shippedConfiguration()
+	c.Proxies = map[string]string{"a": proxy.URL}
+	c.Diagnose.ProxyLimit = 1
+	c.Diagnose.DirectLast = true
+	c.Diagnose.MaxAttempts = 4
+	var out bytes.Buffer
+	if err := diagnoseURL(source.URL, "ready", "", c, &out, true); err != nil {
+		t.Fatalf("err=%v out=%s", err, &out)
+	}
+	var report discoveryReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Attempts) != 2 || report.Attempts[0].Outcome != "refusal" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "direct" || report.Method != "plain" {
+		t.Fatalf("report=%s", &out)
+	}
+}
+
+func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
+	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, "no")
+	}))
+	defer refusing.Close()
+	working := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ready")
+	}))
+	defer working.Close()
+	c := shippedConfiguration()
+	c.Proxies = map[string]string{"a": refusing.URL, "b": working.URL}
+	c.Diagnose.ProxyLimit = 2
+	c.Diagnose.DirectLast = false
+	c.Diagnose.MaxAttempts = 4
+	var out bytes.Buffer
+	// The target is the same loopback server that backs proxy "b"; with
+	// direct_last=false there is no direct route, so success proves the ladder
+	// advanced past the refusing proxy "a" to proxy "b".
+	if err := diagnoseURL(working.URL, "ready", "", c, &out, true); err != nil {
+		t.Fatalf("err=%v out=%s", err, &out)
+	}
+	var report discoveryReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Attempts) != 2 || report.Attempts[0].Outcome != "refusal" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "proxy:b" || report.Attempts[1].Outcome != "success" || report.Method != "plain" {
+		t.Fatalf("report=%s", &out)
 	}
 }
 

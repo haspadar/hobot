@@ -70,6 +70,11 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 	ctx, cancel := context.WithTimeout(ctx, r.budget)
 	defer cancel()
 
+	routes := r.discoveryRoutes
+	if len(routes) == 0 {
+		routes = []string{""}
+	}
+
 	stages := []string{"plain", "tls_fingerprint", "plain+headers"}
 	if r.solver != "" {
 		stages = append(stages, "flaresolverr")
@@ -77,58 +82,79 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 	stages = append(stages, "browser")
 
 	attempts := make([]discoveryAttempt, 0, len(stages))
-	routeIndex := 0
-	route := ""
-	if len(r.discoveryRoutes) > 0 {
-		route = r.discoveryRoutes[0]
-	}
-	for i := 0; i < len(stages); {
-		method := stages[i]
-		if route != "" && (method == "plain+headers" || method == "flaresolverr" || method == "browser" && r.routes.endpoints[route].User != nil) {
-			i++
-			continue
-		}
-		if reason := discoveryStop(ctx); reason != "" {
-			return discoveryReport{Attempts: attempts, StopReason: reason}
-		}
-		if len(attempts) >= r.attempts {
-			return discoveryReport{Attempts: attempts, StopReason: "attempt_limit"}
-		}
-		operation := Operation{Mode: "plain", Proxy: route, Request: &Request{URL: target}}
-		transport := "plain"
-		switch method {
-		case "tls_fingerprint":
-			operation.TLSFingerprint = "chrome_154"
-		case "browser":
-			transport = "browser"
-			operation.Mode = "browser"
-		case "flaresolverr":
-			transport = "flaresolverr"
-		}
-		defaults.apply(&operation)
-		if operation.Mode == "plain" {
-			operation.Retry = optionalBool{set: true}
-			operation.idleTimeoutSet = true
-		}
-
-		report := r.discoverStage(ctx, method, transport, operation, contains)
-		attempts = append(attempts, report.Attempts...)
-		report.Attempts = attempts
-		if method == "plain" && report.proxyUnavailable {
-			routeIndex++
-			if routeIndex >= len(r.discoveryRoutes) {
-				report.StopReason = "proxy_unavailable"
+	dead := make(map[string]bool)
+	for _, method := range stages {
+		for _, route := range routes {
+			if dead[route] || !r.routeSupports(route, method) {
+				continue
+			}
+			if reason := discoveryStop(ctx); reason != "" {
+				return discoveryReport{Attempts: attempts, StopReason: reason}
+			}
+			if len(attempts) >= r.attempts {
+				return discoveryReport{Attempts: attempts, StopReason: "attempt_limit"}
+			}
+			transport, operation := discoveryOperation(method, route, target)
+			defaults.apply(&operation)
+			if operation.Mode == "plain" {
+				operation.Retry = optionalBool{set: true}
+				operation.idleTimeoutSet = true
+			}
+			report := r.discoverStage(ctx, method, transport, operation, contains)
+			attempts = append(attempts, report.Attempts...)
+			if report.proxyUnavailable {
+				dead[route] = true
+				continue
+			}
+			if report.Method != "" || report.StopReason != "" {
+				report.Attempts = attempts
 				return report
 			}
-			route = r.discoveryRoutes[routeIndex]
-			continue
-		}
-		i++
-		if report.Method != "" || report.StopReason != "" {
-			return report
 		}
 	}
+	// Every selected proxy failed to connect and no direct route was permitted:
+	// report the proxy outage specifically instead of a generic no_match.
+	if len(routes) > 0 && len(dead) == len(routes) {
+		return discoveryReport{Attempts: attempts, StopReason: "proxy_unavailable"}
+	}
 	return discoveryReport{Attempts: attempts, StopReason: "no_match"}
+}
+
+// discoveryOperation builds the transport and Operation for one ladder rung.
+func discoveryOperation(method, route, target string) (transport string, operation Operation) {
+	operation = Operation{Mode: "plain", Proxy: route, Request: &Request{URL: target}}
+	transport = "plain"
+	switch method {
+	case "tls_fingerprint":
+		operation.TLSFingerprint = "chrome_154"
+	case "browser":
+		transport = "browser"
+		operation.Mode = "browser"
+	case "flaresolverr":
+		transport = "flaresolverr"
+	}
+	return transport, operation
+}
+
+// routeSupports reports whether a discovery method can honor the selected route.
+// Header capture and the solver reference run a direct browser context and are
+// only valid on a direct route; a credentialed proxy cannot be honored by Chromium.
+func (r diagnosticRun) routeSupports(route, method string) bool {
+	if route == "" {
+		return true
+	}
+	endpoint := r.routes.endpoints[route]
+	if endpoint == nil {
+		return false
+	}
+	switch method {
+	case "plain+headers", "flaresolverr":
+		return false
+	case "browser":
+		return endpoint.User == nil
+	default:
+		return true
+	}
 }
 
 func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, contains string) (report discoveryReport) {
@@ -175,7 +201,7 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	switch {
 	case refused || discoveryRefused(result):
 		item.Outcome = "refusal"
-		return discoveryReport{StopReason: "refusal"}
+		return discoveryReport{}
 	case unsafe:
 		item.Outcome = "unsafe_method_blocked"
 		return discoveryReport{StopReason: "unsafe_method_blocked"}

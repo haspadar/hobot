@@ -31,11 +31,11 @@ To discover a working method for one URL without writing a plan:
 hobot diagnose --url http://127.0.0.1:8083/ --contains 'catalog' --budget 10s --max-attempts 3 --json
 ```
 
-Discovery tries plain HTTP, a plain TLS fingerprint, plain HTTP with captured Chromium navigation headers, an optional FlareSolverr reference, and Chromium. It stops at the first matching non-empty 2xx response or immediately on 401/403 or a recognized challenge. The settings for the overall budget, attempt limit and per-attempt timeout apply. Capturing headers requires Chromium. It pauses the navigation before sending it, and the capture and plain replay share one attempt and deadline.
+Discovery escalates through plain HTTP, a plain TLS fingerprint, plain HTTP with captured Chromium navigation headers, an optional FlareSolverr reference, and Chromium. Within each method it tries the configured proxy routes in order and then a direct request. It stops at the first matching non-empty 2xx response; a 401/403 or recognized challenge is recorded and does not stop the ladder. The settings for the overall budget, attempt limit and per-attempt timeout apply. Capturing headers requires Chromium. It pauses the navigation before sending it, and the capture and plain replay share one attempt and deadline.
 
 Text and JSON reports retain an ordered summary of each started discovery method and then show the selected method and its Operation, with the query and fragment removed. Text output includes a replay command for an unredacted Operation. A redacted report sets `url_redacted` in JSON. For file export, use a plan with `--select` and `--output`.
 
-Discovery is a first-success search through the existing fixed methods. `--plan` is an explicit comparison: it runs every supplied case until a safety or resource stop, even if an earlier case passed. Use it for controlled comparisons and file export. Discovery does not mark untried methods as failed and does not expand the ladder when limits are raised.
+Discovery is a first-success search through the existing fixed methods, escalating across configured routes (proxies first, direct last). `--plan` is an explicit comparison: it runs every supplied case until a safety or resource stop, even if an earlier case passed. Use it for controlled comparisons and file export. Discovery does not mark untried methods as failed and does not expand the ladder when limits are raised.
 
 Illustrative text summaries (the successful report continues with its Operation and, when available, a replay command):
 
@@ -51,11 +51,13 @@ Illustrative text summaries (the successful report continues with its Operation 
 ```
 
 ```text
-1. plain | direct | источник=403 | отказ источника или challenge
-Серия остановлена: отказ источника или challenge (refusal)
+1. plain | proxy:exit-a | источник=403 | отказ источника или challenge
+2. plain | proxy:exit-b | источник=403 | отказ источника или challenge
+3. plain | direct | источник=200 | успех: подходящее содержимое
+Способ: plain
 ```
 
-With `--max-attempts 1`, a nonmatching first response instead ends with `достигнут лимит попыток (attempt_limit)`. The untried fingerprint/header/browser methods have no entries. `budget` means the total deadline expired; `cancelled` means caller cancellation. `no_match` means the existing ladder completed without success. All stopped discovery runs exit 1; a selected method exits 0. No request is sent after a refusal.
+With `--max-attempts 1`, even a refusal bounds the run with `достигнут лимит попыток (attempt_limit)` instead of stopping the ladder; the untried methods and routes have no entries. `budget` means the total deadline expired; `cancelled` means caller cancellation; `no_match` means the ladder completed without success; `proxy_unavailable` means every selected proxy failed to connect and no direct route was permitted. All stopped discovery runs exit 1; a selected method exits 0.
 
 JSON adds an `attempts` array while retaining `method`, `operation`, `stop_reason` and `url_redacted` with their existing meanings. For example, a stopped run is:
 
@@ -78,7 +80,7 @@ Each entry contains `method`, `route` (`direct` or `solver-owned`) and `outcome`
 | `source_status` | Source status outside 2xx, without a recognized refusal |
 | `error` | Local fetch failed |
 | `headers_unavailable` | Chromium header capture failed or returned no usable headers; no replay occurred |
-| `refusal` | Access refusal or recognized challenge; series stops |
+| `refusal` | Access refusal or recognized challenge; recorded and the ladder continues |
 | `timeout` | Attempt, idle or total deadline reached |
 | `cancelled` | Attempt cancelled |
 | `unsafe_method_blocked` | Existing diagnostic method guard stopped the run |
@@ -98,7 +100,7 @@ To include a FlareSolverr reference, supply `--flare-solverr http://127.0.0.1:81
 
 Plans contain 1–256 unique named cases for the same URL. Cases run sequentially once each; defaults are a five-minute total budget and at most 64 cases. `--max-attempts` accepts 1–256. For larger explicit plans, raise this limit deliberately; no cases or routes are generated. These limits apply to one diagnose run and do not change serve or ordinary fetch retries. The `diagnose` section of `--config` can override these shipped defaults; explicit CLI flags win. Serve and diagnose share effective `request_defaults`; per-operation fields still override them, and explicit idle zero is retained in exports. See the [configuration guide and local round-trip example](../configuration/). `retry_policy`, `retry:true`, request chains, bodies and `cloudflare:true` are rejected. Only GET/HEAD are allowed, and Chromium blocks other HTTP methods, including script requests and forms. New popup/worker/out-of-process frame targets are paused and closed before their scripts run, producing `child_target_blocked`; those scenarios are intentionally unsupported by diagnose. A GET can still have application side effects: use read-only authorized pages and fixtures
 
-HTTP 401/403 or detected challenge stops the whole series. No remaining route, header set or solver runs. Detection covers `Cf-Mitigated: challenge` and `_cf_chl_opt`; it is not a universal protection classifier. A content-check failure must be inspected rather than treated as permission to bypass access controls
+HTTP 401/403 or a detected challenge is recorded as a refusal attempt and the ladder continues to the next route or method; it does not stop discovery. Detection covers `Cf-Mitigated: challenge` and `_cf_chl_opt`; it is not a universal protection classifier. A content-check failure must be inspected rather than treated as permission to bypass access controls
 
 ## Read the report
 
@@ -152,6 +154,6 @@ hobot diagnose --url http://127.0.0.1:8083/ --contains 'catalog' --json
 
 `proxy_limit` selects up to N distinct endpoint URLs from the current `proxies`, sorted by alias; duplicate endpoint URLs use their first alias. The range is 0–256; zero preserves direct discovery without automatic route selection. `direct_last` requires a positive limit and explicitly permits direct as the final route. With a positive limit and no proxies, discovery fails unless direct is permitted. Named pools are not selected
 
-A route change is permitted only after a failed socket connection to the proxy itself, before any source response. Tunnel, TLS, source and body errors do not establish this condition. Once the source responds, the route stays fixed even for empty content, mismatches and HTTP errors. 401/403/challenge stop immediately. A successful plain response stops discovery. Shared budget and attempt limits cover all routes and methods
+A route change is permitted after a failed socket connection to the proxy itself, before any source response. Tunnel, TLS, source and body errors do not establish that condition. Once the source responds, the route stays fixed within that single request even for empty content, mismatches and HTTP errors; a recorded refusal then advances the ladder to the next route or method. A successful response stops discovery. Shared budget and attempt limits cover all routes and methods
 
 Proxy discovery omits header capture and the solver reference because those methods do not support the selected route. Browser cases with proxy credentials are omitted; unsupported or unknown explicit proxies fail closed. No direct request substitutes for an unsupported proxy. Reports show only attempted methods with `proxy:<alias>` (never endpoint credentials); the winning Operation retains `proxy` for reuse by a server with the same named route. `proxy_unavailable` identifies connection failures and exhaustion without a permitted direct route. Serve behavior is unchanged
