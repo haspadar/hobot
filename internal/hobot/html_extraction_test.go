@@ -207,3 +207,44 @@ func TestOfflineRejectsCapacityBeforeReadingBody(t *testing.T) {
 		t.Fatalf("HTTP=%d body reads=%d", response.Code, reader.calls)
 	}
 }
+
+func TestInnerHTMLAcrossSources(t *testing.T) {
+	const markup = `<p>First <a href="/link">link</a><br>next</p><p>Last</p>`
+	const source = `<main>` + markup + `</main><aside>outside</aside>`
+	const selections = `{"bio":{"type":"html_value","schema":{"selector":"main","type":"inner_html"}}}`
+	const want = `<p>First <a href="/link">link</a><br/>next</p><p>Last</p>`
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, source)
+	}))
+	defer donor.Close()
+	for _, mode := range []string{"offline", "plain", "browser"} {
+		t.Run(mode, func(t *testing.T) {
+			handler := &FetchHandler{Plain: &PlainFetcher{}}
+			var response *httptest.ResponseRecorder
+			if mode == "offline" {
+				encoded, _ := json.Marshal(source)
+				response = extractRequest(t, handler, `{"html":`+string(encoded)+`,"results":`+selections+`}`)
+			} else {
+				if mode == "browser" {
+					browser := NewBrowserFetcher(browserExecutable(t), false)
+					defer browser.Close()
+					handler.Browser = browser
+				}
+				response = postOperation(t, handler, fmt.Sprintf(`{"mode":%q,"request":{"url":%q},"results":%s}`, mode, donor.URL, selections))
+			}
+			if response.Code != http.StatusOK {
+				t.Fatalf("HTTP=%d %s", response.Code, response.Body)
+			}
+			var got struct {
+				Results map[string]string `json:"results"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Results["bio"] != want || bytes.Contains(response.Body.Bytes(), []byte(`"body"`)) || strings.Contains(response.Body.String(), "outside") {
+				t.Fatalf("response=%s", response.Body)
+			}
+		})
+	}
+}

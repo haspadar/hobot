@@ -181,6 +181,9 @@ func (d *Document) value(ctx context.Context, node *html.Node, c *compiled, path
 		}
 		return result, nil
 	}
+	if c.kind == "inner_html" {
+		return d.innerHTML(ctx, node, b)
+	}
 	var text string
 	if c.attribute != "" {
 		found := false

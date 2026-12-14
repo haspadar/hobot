@@ -540,12 +540,18 @@ For offline extraction, replace the operation envelope with `{"html":"<article c
 | `selector` | CSS descendants relative to the current element; cannot combine a nonempty value with `xpath` |
 | `xpath` | Alternative element path at any schema level; see [XPath selection](#xpath-element-selection). If both selection strings are omitted or empty, use the current element (document at the root) |
 | `all` | Default false: first match or null; true: every match in document order as an array |
-| `type` | `text` (default), `attr`, `int` or `object` |
+| `type` | `text` (default), `inner_html`, `attr`, `int` or `object` |
 | `fields` | Required nonempty named schemas for `object`, evaluated relative to each matched element |
 | `attribute` | Required for `attr`; optional for `int` to convert an attribute instead of text |
 | `required` | Default false; true makes a missing element, empty match set or missing attribute an error |
 
 Text concatenates descendant text nodes, decodes HTML entities, collapses Unicode whitespace and trims edges. It skips script/style/template subtrees; it does not calculate browser visibility or add separators for block elements or `<br>`. Attributes are entity-decoded literal strings, including whitespace and relative URLs; no URL resolution, fetching or normalization occurs. A present empty string stays `""`, even with `required:true`. Missing optional attributes become null, including individual entries in `all` arrays
+
+`inner_html` returns a string containing only the selected element's serialized children, preserving markup and whitespace, including `<p>`, `<a>` and `<br>`. It uses Go's `golang.org/x/net/html` serializer on the shared DOM in plain, browser and offline extraction, so HTML5 recovery, escaping and void-element formatting apply (for example, `<br>` becomes `<br/>`); it is not a byte-for-byte source slice. Script/style/template markup is retained as inert data. Domain-specific cleanup stays with the caller. It rejects `attribute` and `fields`, and follows the same selection, nested scope, `all`, optional missing/null, required and present-empty rules as `text`. No source page is added to the response
+
+For example, `{"type":"html_value","schema":{"selector":".bio","type":"inner_html"}}` in named `results` extracts `<p>First<br>Next</p>` inside `.bio` as the JSON string `"<p>First<br/>Next</p>"`, without the `.bio` wrapper or neighboring content. Rendered bytes and traversal consume the existing output/work budgets and observe context cancellation
+
+`inner_html` requires an element: a bare schema at document scope fails extraction. An empty selector can read the current element inside a selected record. Selected HTML raw-text elements such as `script` and `style` retain literal child text under the Go serializer's HTML namespace rules
 
 `int` trims surrounding whitespace and accepts only a signed base-ten int64 (optional `+`/`-`, leading zeros allowed). Empty strings, separators, units, decimals and overflow are errors; they never silently become zero or null. `object` accepts only `fields`, with no attribute; scalar types reject fields. One failure aborts all named results, with a result name and field/index path where applicable
 
@@ -553,7 +559,7 @@ Supported CSS includes type, universal, class, ID and attribute selectors, desce
 
 #### XPath element selection
 
-Use `xpath` instead of `selector` at any schema node. Fields may mix CSS and XPath freely; `all`, `required`, `fields`, `text`, `attr` and `int` keep the same behavior. XPath selects elements, then the existing type converts them; select attributes with `type:"attr",attribute:"href"`, not a terminal `/@href`. This [executable mixed CSS/XPath recipe](examples/html-extraction/) includes a complete offline HTTP request and checked expected response
+Use `xpath` instead of `selector` at any schema node. Fields may mix CSS and XPath freely; `all`, `required`, `fields`, `text`, `inner_html`, `attr` and `int` keep the same behavior. XPath selects elements, then the existing type converts them; select attributes with `type:"attr",attribute:"href"`, not a terminal `/@href`. This [executable mixed CSS/XPath recipe](examples/html-extraction/) includes a complete offline HTTP request and checked expected response
 
 ```json
 {"selector":".product","all":true,"type":"object","fields":{"name":{"xpath":".//h2","required":true},"price":{"xpath":".//b[normalize-space(.)=\"Price\"]/../i","type":"int"},"url":{"selector":"a","type":"attr","attribute":"href"}}}
@@ -587,7 +593,7 @@ The engine is pinned to [antchfx/xpath](https://github.com/antchfx/xpath) with a
 | CSS selectors | 256 bytes, 16 compounds per group, 8 groups |
 | XPath expressions | 256 bytes; documented element-path and predicate subset |
 | Attribute names | 128 bytes |
-| Extraction work | 2,000,000 units shared across schemas for one document: CSS traversal/matching, XPath navigator calls/order comparisons, plus 1 unit per 64 bytes read for XPath string-values |
+| Extraction work | 2,000,000 units shared across schemas for one document: CSS traversal/matching, XPath navigator calls/order comparisons, inner HTML node traversal and writes, plus 1 unit per 64 bytes read for XPath string-values or written for inner HTML |
 | Values | 4 MiB conservative intermediate budget per schema and 4 MiB encoded JSON across all named results |
 
 All HTML schemas for one source share one parsed HTML5 tree. Malformed markup uses HTML5 recovery within these bounds. Extraction observes context cancellation; offline evaluation has a fixed 30-second ceiling and uses configured global operation slots before reading input. Scripts and resource URLs are inert in the Go extractor. Ordinary browser navigation and caller steps retain their existing JavaScript behavior; schemas never contain executable code
