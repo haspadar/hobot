@@ -2,7 +2,7 @@
 
 ### Requirement: Positional discovery URL
 
-The primary discovery command SHALL be `hobot discover <url> [options]`. Options SHALL be accepted before and after the single positional URL while preserving option-value association and repeated content-condition order. `--url <url>` and `--url=<url>` SHALL remain supported as alternative forms. Missing targets, multiple targets, repeated URL flags and mixing positional and named targets SHALL fail before requests without printing supplied values. Both forms SHALL retain HTTP(S) URL validation and rejection of credentials and secret parameters. Unknown and removed options SHALL fail regardless of their position without exposing values. Fetch methods, progress and reporting SHALL remain unchanged.
+The primary form SHALL be `hobot discover <url> [options]`, with options before or after one URL and option-value association and content-condition order preserved. `--url <url>` and `--url=<url>` SHALL remain alternatives. Missing, extra, repeated, mixed or invalid targets and unknown or removed options SHALL fail before requests without exposing values. Existing URL validation, redaction, methods and progress SHALL remain unchanged.
 
 #### Scenario: Options surround the address
 
