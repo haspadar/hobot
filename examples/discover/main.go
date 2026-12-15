@@ -36,7 +36,7 @@ func run() error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(directory) }()
-	args := []string{"discover", "--url", fixture.URL + "/page", "--contains", ">stable fixture</main>", "--flare-solverr="}
+	args := []string{"discover", fixture.URL + "/page", "--contains", ">stable fixture</main>", "--flare-solverr="}
 	if *asJSON {
 		args = append(args, "--json")
 	}

@@ -11,8 +11,10 @@ description: Discover working fetch methods for authorized sources and use the H
 4. Run discovery with explicit content checks
 
 ```sh
-hobot discover --url "$URL" --contains "$MARKER" --json
+hobot discover "$URL" --contains "$MARKER" --json
 ```
+
+Supply exactly one URL. Options may precede or follow it. Legacy `--url <url>` and `--url=<url>` remain supported; do not mix forms or repeat targets
 
 Discovery tries every eligible plain, fingerprint, configured solver and browser attempt. It keeps going after successes and refusals. Read every attempt, unavailable proxy and stopping reason. Matching nonempty 2xx content without a challenge proves success. Budget, cancellation and unsafe method stops are nonzero even if an earlier method succeeded
 
