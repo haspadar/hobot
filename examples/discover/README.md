@@ -3,6 +3,8 @@
 ```sh
 go build -o /tmp/hobot ./cmd/hobot
 go run ./examples/discover -hobot /tmp/hobot -json
+# In a foreground terminal, omit -json to inspect the interactive tree
+go run ./examples/discover -hobot /tmp/hobot
 ```
 
 The recipe starts a read-only loopback fixture and runs discovery with an isolated user configuration and solvers disabled, so it contacts only that fixture. Add `-javascript` to require browser rendering for the content check. Chromium and a display (or Xvfb on Linux) are required
@@ -17,7 +19,7 @@ Use `hobot discover <url> [options]`; options can precede or follow the URL. The
 
 Discovery captures ordinary headers from a headed Chromium navigation aborted before contacting the source. It then tries every eligible route for plain, TLS fingerprint, each configured Cloudflare solver in order, and browser. It continues after success, refusal, mismatch and transport failure. Unreachable routes are skipped after a connection failure. Solvers require a direct route and browser excludes credentialed proxies. No successful method shortens the search, including when every proxy probe failed and direct_last permits direct
 
-Success requires nonempty matching 2xx content without a challenge. Interactive default output keeps proxy counts and header capture visible, then lists every started attempt with its ordinal/eligible total, method, status and verdict, and time. The current attempt updates in place. Press `d` to expand/collapse safe details; Ctrl+C stops the run and restores the terminal. Resizing is supported and `NO_COLOR` disables color. A matching HTTP 200 response is distinct from a mismatched HTTP 200 response
+Success requires nonempty matching 2xx content without a challenge. Interactive default output keeps proxy counts and header capture visible, then lists every started attempt with its ordinal/eligible total, method, status and verdict, and time. Click the independent Proxies, Headers, Attempts and attempt blocks (▶/▼), use wheel or arrows to scroll and Enter to toggle focus. Progress preserves expansion and manual focus. Press `d` to expand/collapse safe details together; Ctrl+C stops the run and restores the terminal. After completion, inspect the clickable report until `q` or Esc; add `--auto-exit` to exit automatically. The same result and replay commands remain in scrollback after exit. Resizing is supported and `NO_COLOR` disables color. A matching HTTP 200 response is distinct from a mismatched HTTP 200 response
 
 Matching replayable HTTP 200 variants end with a short `hobot fetch --replay <id>` command. It applies the saved Operation locally without a service, preserving headers, TLS fingerprint, browser mode, route and request bounds. Private records under the user configuration directory (`hobot/replays`, directory 0700, files 0600) expire after seven days and stale files are removed on later saves. Delete that directory to clear them. Replay requires the original named proxy and, for Cloudflare, the same named solver and unchanged endpoint. One-off solver overrides cannot produce local replay IDs. Hidden URLs and mismatches never acquire a replay ID. This recipe's isolated configuration and source fixture are temporary and removed when it exits
 

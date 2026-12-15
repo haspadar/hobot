@@ -33,7 +33,7 @@ func TestDiscoveryTerminalStages(t *testing.T) {
 	defer pool.close()
 	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
 	defer browser.Close()
-	run := diagnosticRun{fingerprints: pool, browser: browser, terminal: view, budget: time.Second, routes: routes, capture: testBrowserHeaders, discoveryPolicy: diagnoseConfiguration{ProxyLimit: new(1), DirectLast: true}}
+	run := diagnosticRun{fingerprints: pool, browser: browser, observer: view, budget: time.Second, routes: routes, capture: testBrowserHeaders, discoveryPolicy: diagnoseConfiguration{ProxyLimit: new(1), DirectLast: true}}
 	report := run.discover(t.Context(), source.URL+"/?q=hidden", parsedContentChecks(t, "--contains=pear"), requestDefaults{TimeoutMS: 1000})
 	if err := view.finish(report); err != nil {
 		t.Fatal(err)

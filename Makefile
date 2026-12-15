@@ -6,8 +6,17 @@ LINTER := $(CURDIR)/.tools/$(GOLANGCI_LINT_VERSION)/golangci-lint
 
 .PHONY: check tools install-hooks docs-check openspec-check
 
-check: tools
-	GOLANGCI_LINT="$(LINTER)" ./scripts/check.sh
+TERMINAL_PYTHON := $(CURDIR)/.tools/terminal/bin/python3
+
+.DEFAULT_GOAL := check
+
+.tools/terminal/.installed: scripts/requirements-terminal.txt
+	python3 -m venv .tools/terminal
+	$(TERMINAL_PYTHON) -m pip install -r scripts/requirements-terminal.txt
+	touch "$@"
+
+check: tools .tools/terminal/.installed
+	GOLANGCI_LINT="$(LINTER)" TERMINAL_PYTHON="$(TERMINAL_PYTHON)" ./scripts/check.sh
 
 tools: $(LINTER)
 

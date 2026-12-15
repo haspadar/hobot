@@ -116,24 +116,14 @@ func (r *diagnosticRun) prepareHeaders(ctx context.Context, target string, defau
 	if capture == nil {
 		capture = r.captureBrowserHeaders
 	}
-	var stop func()
-	if r.terminal != nil {
-		r.terminal.step(2, "Capture browser headers")
-		stop = r.terminal.live(func() string {
-			if r.terminal.verbosity == 0 {
-				return "Capture headers"
-			}
-			return "Chromium  Preparing request headers"
-		})
-	}
+	r.observe(discoveryHeadersStarted{})
+	var finishedHeaders map[string]string
+	defer func() { r.observe(discoveryHeadersFinished{headers: finishedHeaders, virtual: len(r.display) > 0}) }()
 	var op Operation
 	defaults.apply(&op)
 	work, cancel := context.WithTimeout(ctx, op.timeout())
 	defer cancel()
 	headers, err := capture(work, target)
-	if stop != nil {
-		stop()
-	}
 	if reason := discoveryStop(ctx); reason != "" {
 		return nil, reason
 	}
@@ -141,8 +131,6 @@ func (r *diagnosticRun) prepareHeaders(ctx context.Context, target string, defau
 	if err != nil || work.Err() != nil || ua == "" || strings.Contains(ua, "headlesschrome") || strings.Contains(ua, "go-http-client") {
 		return nil, "headers_unavailable"
 	}
-	if r.terminal != nil {
-		r.terminal.headers(headers, len(r.display) > 0)
-	}
+	finishedHeaders = headers
 	return headers, ""
 }

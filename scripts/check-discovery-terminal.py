@@ -58,70 +58,156 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             pass
 
 
-def tty_run(binary, args, env, keys=False, cancel=False, stdin=None):
-    gate_read, gate_write = os.pipe()
-    pid, master = pty.fork()
-    if pid == 0:
-        os.close(gate_write)
-        os.read(gate_read, 1)
+class Terminal:
+    def __init__(self, binary, args, env, stdin=None, stdout=None, background=False):
+        import pyte
+        gate_read, gate_write = os.pipe()
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            os.close(gate_write)
+            os.read(gate_read, 1)
+            os.close(gate_read)
+            if background:
+                # Preserve a foreground controlling terminal while the command
+                # executes in a separate background process group.
+                child = os.fork()
+                if child:
+                    _, status = os.waitpid(child, 0)
+                    os._exit(os.waitstatus_to_exitcode(status))
+                os.setpgid(0, 0)
+            if stdin is not None:
+                os.dup2(stdin.fileno(), 0)
+            if stdout is not None:
+                os.dup2(stdout.fileno(), 1)
+            os.execve(binary, [binary, *args], env)
         os.close(gate_read)
-        if stdin is not None:
-            os.dup2(stdin.fileno(), 0)
-        os.execve(binary, [binary, *args], env)
-    os.close(gate_read)
-    original = termios.tcgetattr(master)
-    fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
-    os.write(gate_write, b"1")
-    os.close(gate_write)
-    data = bytearray()
-    toggled = collapsed = interrupted = resized = False
-    deadline = time.monotonic() + 35
-    status = None
-    try:
+        self.original = termios.tcgetattr(self.fd)
+        self.raw = bytearray()
+        self.status = None
+        self.screen = pyte.Screen(100, 24)
+        self.stream = pyte.ByteStream(self.screen)
+        self.resize(100, 24)
+        os.write(gate_write, b"1")
+        os.close(gate_write)
+
+    @property
+    def text(self):
+        return "\n".join(self.screen.display)
+
+    def resize(self, width, height):
+        self.screen.resize(height, width)
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
+        os.kill(self.pid, signal.SIGWINCH)
+
+    def read(self, timeout=0.1):
+        if not select.select([self.fd], [], [], timeout)[0]:
+            return True
+        try:
+            data = os.read(self.fd, 65536)
+        except OSError as exc:
+            if exc.errno != errno.EIO:
+                raise
+            return False
+        self.raw.extend(data)
+        self.stream.feed(data)
+        return bool(data)
+
+    def wait(self, predicate, timeout=35):
+        deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            ready, _, _ = select.select([master], [], [], 0.1)
-            if ready:
-                try:
-                    chunk = os.read(master, 65536)
-                except OSError as exc:
-                    if exc.errno != errno.EIO:
-                        raise
-                    break
-                if not chunk:
-                    break
-                data.extend(chunk)
-            text = ANSI.sub("", data.decode(errors="replace"))
-            if keys and "d show details" in text and not toggled:
-                os.write(master, b"d")
-                toggled = True
-            if toggled and "d hide details" in text and not resized:
-                fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 24, 0, 0))
-                os.kill(pid, signal.SIGWINCH)
-                resized = True
-            if resized and "User-Agent:" in text and not collapsed:
-                fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
-                os.write(master, b"d")
-                collapsed = True
-            if cancel and "/3 plain" in text and not interrupted:
-                os.write(master, b"\x03")
-                interrupted = True
+            if predicate(self.text):
+                return
+            if not self.read():
+                raise AssertionError("CLI exited before expected screen: " + self.text)
+        raise AssertionError("Timed out waiting for screen: " + self.text)
+
+    def send(self, data):
+        os.write(self.fd, data)
+
+    def click(self, label):
+        row = next(i for i, line in enumerate(self.screen.display) if label in line)
+        self.send(f"\x1b[<0;3;{row + 1}M\x1b[<0;3;{row + 1}m".encode())
+
+    def finish(self, tree=True, timeout=35):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not self.read():
+                break
         else:
-            raise AssertionError("interactive discovery did not exit without waiting")
-        _, status = os.waitpid(pid, 0)
-        assert termios.tcgetattr(master) == original, "terminal modes were not restored"
+            raise AssertionError("CLI did not exit: " + self.text)
+        _, self.status = os.waitpid(self.pid, 0)
+        assert termios.tcgetattr(self.fd) == self.original, "terminal modes not restored"
+        if tree:
+            assert b"?1049l" in self.raw and b"?25h" in self.raw, "screen/cursor not restored"
+        return os.waitstatus_to_exitcode(self.status)
+
+    def close(self):
+        if self.status is None:
+            try:
+                os.kill(self.pid, signal.SIGKILL)
+                os.waitpid(self.pid, 0)
+            except ProcessLookupError:
+                pass
+        os.close(self.fd)
+
+
+def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=True,
+            background=False, close_key=b"q", completed_signal=False):
+    terminal = Terminal(binary, args, env, stdin=stdin, background=background)
+    try:
+        if exercise:
+            terminal.wait(lambda text: "Headers  capturing" in text or "running" in text)
+            terminal.click("Proxies")
+            terminal.wait(lambda text: "▼ Proxies" in text)
+            terminal.click("Headers")
+            terminal.wait(lambda text: "▼ Headers" in text)
+            terminal.click("Attempts")
+            terminal.wait(lambda text: "▶ Attempts" in text)
+            # Two clicks within the library's double-click interval must both toggle.
+            time.sleep(0.1)
+            terminal.click("Attempts")
+            terminal.wait(lambda text: "▼ Attempts" in text)
+            terminal.resize(24, 8)
+            terminal.read(0.2)
+            terminal.resize(100, 24)
+        if cancel:
+            terminal.wait(lambda text: "1/3" in text and "plain" in text)
+            if cancel == "key":
+                terminal.send(b"\x03")
+            else:
+                os.kill(terminal.pid, signal.SIGTERM)
+        elif tree and "--auto-exit" not in args:
+            terminal.wait(lambda text: "Completed" in text and "q / Esc" in text)
+            if exercise:
+                assert "▼ Proxies" in terminal.text and "▼ Headers" in terminal.text, terminal.text
+                terminal.click("plain")
+                terminal.wait(lambda text: "direct" in text)
+                # Native wheel, arrows, Enter and d work on the completed report.
+                terminal.send(b"\x1b[B\r")
+                terminal.wait(lambda text: any("▼" in line and "tls_fingerprint" in line for line in text.splitlines()))
+                terminal.resize(50, 8)
+                terminal.wait(lambda text: "Completed" in text)
+                previous = terminal.text
+                terminal.send(b"\x1b[<65;3;4M" * 5)
+                terminal.wait(lambda text: text != previous)
+                terminal.resize(100, 24)
+                terminal.send(b"\x1b[H")
+                terminal.wait(lambda text: "Proxies" in text)
+                terminal.send(b"d")
+                terminal.wait(lambda text: "▶ Headers" in text)
+                terminal.send(b"d")
+                terminal.wait(lambda text: "▼ Headers" in text)
+            if completed_signal:
+                os.kill(terminal.pid, signal.SIGTERM)
+            else:
+                terminal.send(close_key)
+        code = terminal.finish(tree=tree)
+        text = ANSI.sub("", terminal.raw.decode(errors="replace")).replace("\r", "")
+        if cancel:
+            assert code == 1 and "Stopped: cancelled" in text, text
+        return text, bytes(terminal.raw), code
     finally:
-        if status is None:
-            os.kill(pid, signal.SIGKILL)
-            os.waitpid(pid, 0)
-        os.close(master)
-    text = ANSI.sub("", data.decode(errors="replace")).replace("\r", "")
-    if keys:
-        assert toggled and collapsed, "details did not expand and collapse"
-    if cancel:
-        assert interrupted and os.waitstatus_to_exitcode(status) == 1, text
-        assert "Stopped: cancelled" in text, text
-    assert b"\x1b[?25h\x1b[?1049l" in data, "terminal screen/cursor not restored"
-    return text, bytes(data), os.waitstatus_to_exitcode(status)
+        terminal.close()
 
 
 def main():
@@ -157,11 +243,13 @@ def main():
             assert structured.returncode == 0 and len(report["attempts"]) == 3, report
             assert not (config_dir / "replays").exists(), "JSON created replay records"
             assert b"\x1b" not in structured.stdout
-            text, raw, code = tty_run(binary, ["discover", source + "/stable"], env, keys=True)
+            text, raw, code = tty_run(binary, ["discover", source + "/stable"], env, exercise=True)
             assert code == 0 and "200 Matched" in text, text
-            assert not re.search(rb"\x1b\[[0-9;]*m", raw), "NO_COLOR ignored"
+            assert not re.search(rb"\x1b\[(?:[0-9]+;)*(?:3[0-8]|4[0-8]|9[0-7]|10[0-7])(?:;[0-9]+)*m", raw), "NO_COLOR ignored: " + repr(re.findall(rb"\x1b\[[0-9;]*m",raw)[:30])
             ids = re.findall(r"hobot fetch --replay ([0-9a-f]{24})", text)
+            ids = sorted(set(ids))
             assert len(ids) == 3, text
+            assert len(list((config_dir / "replays").glob("*.json"))) == 3, "replay saved twice"
             for replay_id in ids:
                 replay = subprocess.run([binary, "fetch", "--replay", replay_id], env=env,
                                         capture_output=True, timeout=15)
@@ -174,16 +262,54 @@ def main():
                 assert verdict in text, (verdict, text)
             config["diagnose"]["solvers"] = []
             config_file.write_text(json.dumps(config))
-            tty_run(binary, ["discover", "--url", source + "/hang"], env, cancel=True)
+            tty_run(binary, ["discover", "--url", source + "/hang"], env, cancel="key")
             with tempfile.TemporaryFile() as redirected:
                 redirected.write(b"untouched stdin")
                 redirected.seek(0)
                 colored_env = {key: value for key, value in env.items() if key != "NO_COLOR"}
-                text, raw, code = tty_run(binary, ["discover", "--url", source + "/stable"], colored_env, stdin=redirected)
-                assert b"\x1b[32m" in raw, "default colors missing"
-                assert code == 0 and "stdin is not interactive" in text, text
+                text, raw, code = tty_run(binary, ["discover", "--url", source + "/stable"], colored_env, stdin=redirected, tree=False)
+                assert b"?1049h" not in raw and code == 0, text
                 assert redirected.read() == b"untouched stdin", "redirected stdin was consumed"
-            print("Terminal fixtures passed: resize, d, Ctrl+C, NO_COLOR, replay, JSON and redirected stdin")
+            # Explicit auto exit and Esc both preserve the normal result.
+            _, _, code = tty_run(binary, ["discover", source + "/stable", "--auto-exit"], env)
+            assert code == 0
+            tty_run(binary, ["discover", source + "/stable"], env, close_key=b"\x1b")
+            tty_run(binary, ["discover", source + "/stable"], env, close_key=b"\x03")
+            tty_run(binary, ["discover", source + "/hang"], env, cancel="signal")
+            tty_run(binary, ["discover", source + "/stable"], env, completed_signal=True)
+            with tempfile.TemporaryFile() as output:
+                terminal=Terminal(binary,["discover",source+"/stable"],env,stdout=output)
+                try:
+                    assert terminal.finish(tree=False)==0
+                    output.seek(0)
+                    data=output.read()
+                    assert b"Matched content" in data and b"\x1b" not in data
+                finally:
+                    terminal.close()
+            # Loss of the controlling TTY must terminate rather than strand a UI queue.
+            terminal=Terminal(binary,["discover",source+"/hang"],env)
+            terminal.wait(lambda text:"plain" in text and "1/3" in text)
+            os.close(terminal.fd)
+            for _ in range(100):
+                pid,status=os.waitpid(terminal.pid,os.WNOHANG)
+                if pid:
+                    terminal.status=status
+                    break
+                time.sleep(0.05)
+            else:
+                os.kill(terminal.pid,signal.SIGKILL)
+                os.waitpid(terminal.pid,0)
+                raise AssertionError("CLI hung after terminal loss")
+            colored = {key: value for key, value in env.items() if key != "NO_COLOR"}
+            _, raw, code = tty_run(binary, ["discover", source + "/stable", "--auto-exit"], colored)
+            assert code == 0 and re.search(rb"\x1b\[[0-9;]*3[012][0-9;]*m", raw), "colors missing"
+            for extra_env, extra_args, background in [
+                    ({"TERM": "dumb"}, [], False), ({}, ["-v"], False),
+                    ({}, ["-vv"], False), ({}, [], True)]:
+                _, raw, code = tty_run(binary, ["discover", source + "/stable", *extra_args],
+                                       dict(env, **extra_env), tree=False, background=background)
+                assert code == 0 and b"?1049h" not in raw
+            print("Terminal fixtures passed: mouse, fast clicks, wheel, arrows, Enter, d, resize, completed q/Esc/Ctrl+C, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, replay, JSON, verbosity, background and redirected stdin")
     finally:
         server.shutdown()
         server.server_close()

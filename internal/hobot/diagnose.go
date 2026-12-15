@@ -8,7 +8,7 @@ import (
 )
 
 type diagnosticRun struct {
-	terminal        *discoveryTerminal
+	observer        discoveryObserver
 	display         []string
 	closeDisplay    func()
 	capture         func(context.Context, string) (map[string]string, error)

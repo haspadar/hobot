@@ -45,29 +45,20 @@ func diagnosticCandidates(routes proxyRoutes) []string {
 
 func (r diagnosticRun) availableRoutes(ctx context.Context) (selected, unavailable []string) {
 	policy := r.discoveryPolicy
-	if r.terminal != nil {
-		r.terminal.step(1, "Check proxies")
-	}
 	if policy.ProxyLimit == nil {
-		if r.terminal != nil && r.terminal.verbosity == 0 {
-			r.terminal.probes(0)(nil, nil)
-		}
-		if r.terminal != nil && r.terminal.verbosity >= 2 {
-			r.terminal.write("    %s\n\n", r.terminal.paint(muted, "Skipped · direct only"))
-		}
+		r.observe(discoveryProbesStarted{})
+		r.observe(discoveryProbesFinished{})
 		return []string{""}, nil
 	}
 	names := diagnosticCandidates(r.routes)
-	if r.terminal != nil {
-		finish := r.terminal.probes(len(names))
-		defer func() {
-			if ctx.Err() == nil {
-				finish(selected, unavailable)
-			} else {
-				finish(nil, nil)
-			}
-		}()
-	}
+	r.observe(discoveryProbesStarted{total: len(names)})
+	defer func() {
+		e := discoveryProbesFinished{total: len(names)}
+		if ctx.Err() == nil {
+			e.routes, e.down = selected, unavailable
+		}
+		r.observe(e)
+	}()
 	ready := probeCandidates(ctx, names, r.routes.endpoints)
 	if ctx.Err() != nil {
 		return nil, nil

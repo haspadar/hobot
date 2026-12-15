@@ -101,9 +101,7 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			}
 		}
 	}
-	if r.terminal != nil {
-		r.terminal.total = total
-	}
+	r.observe(discoveryPlan{total: total})
 	for stageIndex, stage := range stages {
 		for _, route := range routes {
 			if reason := discoveryStop(ctx); reason != "" {
@@ -126,13 +124,12 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			report.Attempts = append(report.Attempts, result.Attempts...)
 			if result.proxyUnavailable {
 				dead[route] = true
-				if r.terminal != nil {
-					for _, pending := range stages[stageIndex+1:] {
-						if r.routeSupports(route, pending.method) {
-							r.terminal.total--
-						}
+				for _, pending := range stages[stageIndex+1:] {
+					if r.routeSupports(route, pending.method) {
+						total--
 					}
 				}
+				r.observe(discoveryPlan{total: total})
 			}
 			if report.Method == "" && result.Method != "" {
 				report.Method, report.Operation = result.Method, result.Operation
@@ -217,11 +214,9 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		item.Route = "solver:" + solverName(solver)
 	}
 	defer func() { report.Attempts = []discoveryAttempt{item} }()
-	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser"}
-	if r.terminal != nil {
-		finish := r.terminal.attempt(item, trace)
-		defer func() { finish(item) }()
-	}
+	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser", phaseChanged: func(phase string) { r.observe(discoveryPhase{phase: phase}) }}
+	r.observe(discoveryAttemptStarted{item: item, trace: trace})
+	defer func() { r.observe(discoveryAttemptFinished{item: item}) }()
 	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), operation.timeout())
 	defer cancel()
 
