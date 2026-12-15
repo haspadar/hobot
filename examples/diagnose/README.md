@@ -78,7 +78,7 @@ JSON adds an `attempts` array while retaining `method`, `operation`, `stop_reaso
 }
 ```
 
-Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`) and `outcome`. `source_status` is omitted when unknown; text says `unknown`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
+Each entry contains `method`, `route` (`direct`, `proxy:alias`, `solver-owned` or `solver:<name>`) and `outcome`. `source_status` is omitted when unknown; text says `unknown`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
 
 | Outcome | Meaning |
 | --- | --- |

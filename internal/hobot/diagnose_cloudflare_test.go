@@ -215,15 +215,15 @@ func TestDiscoverControlFixtureIgnoresConfiguredSolver(t *testing.T) {
 	}))
 	defer solver.Close()
 	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "fixture")
+		// Refuse plain so the ladder would reach the solver stage if it ran.
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, "challenge")
 	}))
 	defer donor.Close()
 
 	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"solvers":[{"name":"primary","url":%q}]}}`, solver.URL))
 	var out bytes.Buffer
-	if err := diagnoseCommand([]string{"--url", donor.URL, "--control-fixture", "--json"}, &out, io.Discard); err != nil {
-		t.Fatalf("err=%v out=%s", err, &out)
-	}
+	_ = diagnoseCommand([]string{"--url", donor.URL, "--control-fixture", "--json"}, &out, io.Discard)
 	var report discoveryReport
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
@@ -238,19 +238,28 @@ func TestDiscoverExplicitEmptySolverDisablesDefault(t *testing.T) {
 	var solverHits int
 	solver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		solverHits++
-		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": "ok",
+			"solution": map[string]any{
+				"cookies":   []map[string]string{{"name": "cf_clearance", "value": "token"}},
+				"userAgent": "Solver/1",
+			},
+		})
 	}))
 	defer solver.Close()
-	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "fixture")
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") == "cf_clearance=token" {
+			_, _ = io.WriteString(w, "fixture")
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, "challenge")
 	}))
 	defer donor.Close()
 
 	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"solvers":[{"name":"primary","url":%q}]}}`, solver.URL))
 	var out bytes.Buffer
-	if err := diagnoseCommand([]string{"--url", donor.URL, "--contains", "fixture", "--flare-solverr=", "--json"}, &out, io.Discard); err != nil {
-		t.Fatalf("err=%v out=%s", err, &out)
-	}
+	_ = diagnoseCommand([]string{"--url", donor.URL, "--contains", "fixture", "--flare-solverr=", "--json"}, &out, io.Discard)
 	var report discoveryReport
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
