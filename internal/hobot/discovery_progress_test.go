@@ -111,3 +111,12 @@ func TestDiscoveryNarrowProgressKeepsMethod(t *testing.T) {
 		t.Fatalf("method hidden: %q", out.String())
 	}
 }
+
+func TestDiscoveryNarrowHeaderProgress(t *testing.T) {
+	var out bytes.Buffer
+	run := diagnosticRun{terminal: &discoveryTerminal{out: &out, width: 24}, capture: testBrowserHeaders}
+	_, reason := run.prepareHeaders(t.Context(), "http://127.0.0.1/", requestDefaults{})
+	if reason != "" || out.String() != "\r\033[2K0s Capture headers\r\033[2K" {
+		t.Fatalf("reason=%q output=%q", reason, out.String())
+	}
+}
