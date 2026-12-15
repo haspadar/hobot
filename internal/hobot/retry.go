@@ -2,11 +2,7 @@ package hobot
 
 import (
 	"context"
-	"errors"
-	"io"
-	"net"
 	"net/http"
-	"syscall"
 	"time"
 )
 
@@ -30,10 +26,11 @@ func (f retryFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 	if (o.Retry.set && !o.Retry.value) || len(o.Requests) != 1 || o.Mode != "plain" || ctx.Err() != nil {
 		return result, err
 	}
+	facts := responseFactsFor(result, err)
 	request := o.Requests[0]
 	if (request.Method != http.MethodGet && request.Method != http.MethodHead) ||
-		len(request.Body) != 0 || !sameUpstreamHost(request, result, err) || !temporaryFailure(result, err) ||
-		result.Headers.Get("Retry-After") != "" || result.Headers.Get("Cf-Mitigated") != "" {
+		len(request.Body) != 0 || !sameUpstreamHost(request, result, err) || !facts.legacyTemporary(err) ||
+		facts.retryAfter || facts.challenge {
 		return result, err
 	}
 	retryAt := time.Now().Add(retryDelay)
@@ -64,27 +61,4 @@ func waitUntil(ctx context.Context, at time.Time) error {
 	case <-timer.C:
 	}
 	return ctx.Err()
-}
-
-func temporaryFailure(result Result, err error) bool {
-	if err != nil {
-		// Received terminal refusals must not become temporary through body failures.
-		if (errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)) &&
-			result.Status >= 400 && result.Status != http.StatusBadGateway &&
-			result.Status != http.StatusServiceUnavailable && result.Status != http.StatusGatewayTimeout {
-			return false
-		}
-		var networkError net.Error
-		return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
-			errors.Is(err, syscall.ECONNREFUSED) || (errors.As(err, &networkError) && networkError.Timeout())
-	}
-	if result.Headers.Get("Cf-Mitigated") != "" {
-		return false
-	}
-	switch result.Status {
-	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		return true
-	default:
-		return false
-	}
 }

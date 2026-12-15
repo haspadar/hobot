@@ -77,7 +77,7 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 			return fmt.Errorf("invalid redirect URL")
 		}
 		if redirectRetry && (!o.RetryPolicy.allowsRedirectURL(req.URL.String()) ||
-			(req.Response != nil && len(req.Response.Header.Values("Cf-Mitigated")) != 0)) {
+			(req.Response != nil && responseFactsFor(Result{Status: req.Response.StatusCode, Headers: req.Response.Header}, nil).challenge)) {
 			return http.ErrUseLastResponse
 		}
 		if readOnlyPostOperation(o) && !sameOrigin(req.URL, via[0].URL) {
