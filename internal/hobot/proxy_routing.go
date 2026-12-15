@@ -1,12 +1,14 @@
 package hobot
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -45,7 +47,14 @@ func loadProxyConfig(path string) (proxyConfig, error) {
 		return proxyConfig{}, fmt.Errorf("open proxy config: %w", err)
 	}
 	defer func() { _ = file.Close() }()
-	decoder := json.NewDecoder(file)
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return proxyConfig{}, errors.New("cannot read proxy config")
+	}
+	if err := checkConfigurationJSON(data, reflect.TypeFor[proxyConfig]()); err != nil {
+		return proxyConfig{}, errors.New("invalid proxy config JSON: null or duplicate fields")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var config *proxyConfig
 	if err := decoder.Decode(&config); err != nil || config == nil {
