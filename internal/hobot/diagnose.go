@@ -39,6 +39,10 @@ type diagnosticResult struct {
 	CheckReason        string          `json:"check_reason,omitempty"`
 }
 type diagnosticRun struct {
+	terminal        *discoveryTerminal
+	display         []string
+	closeDisplay    func()
+	capture         func(context.Context, string) (map[string]string, error)
 	routes          proxyRoutes
 	discoveryPolicy diagnoseConfiguration
 	browser         *BrowserFetcher

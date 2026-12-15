@@ -1,0 +1,224 @@
+package hobot
+
+import (
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"golang.org/x/term"
+)
+
+const (
+	cyan  = "36"
+	green = "32"
+	amber = "33"
+	red   = "31"
+	muted = "2"
+)
+
+type discoveryTerminal struct {
+	stage   string
+	out     io.Writer
+	color   bool
+	width   int
+	started time.Time
+	count   int
+	err     error
+}
+
+func newDiscoveryTerminal(out io.Writer, raw string, json bool) *discoveryTerminal {
+	f, ok := out.(*os.File)
+	if json || !ok || os.Getenv("TERM") == "dumb" || !term.IsTerminal(int(f.Fd())) {
+		return nil
+	}
+	width, _, _ := term.GetSize(int(f.Fd()))
+	if width <= 0 {
+		width = 80
+	}
+	t := &discoveryTerminal{out: out, color: os.Getenv("NO_COLOR") == "", width: width, started: time.Now()}
+	u, _ := url.Parse(raw)
+	t.write("\n  %s  %s  %s\n\n", t.paint("1;36", "hobot"), t.paint(muted, "/ diagnose"), safeLabel(u.Host))
+	return t
+}
+
+func safeLabel(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 32 || r > 126 {
+			return '?'
+		}
+		return r
+	}, s)
+}
+
+func (t *discoveryTerminal) paint(code, s string) string {
+	if !t.color {
+		return s
+	}
+	return "\033[" + code + "m" + s + "\033[0m"
+}
+
+func (t *discoveryTerminal) write(format string, args ...any) {
+	if t.err == nil {
+		_, t.err = fmt.Fprintf(t.out, format, args...)
+	}
+}
+
+// Only the ticker writes while the attempt runs. Join it before committing a row.
+func (t *discoveryTerminal) live(label func() string) func() {
+	start := time.Now()
+	draw := func() {
+		elapsed := time.Since(start)
+		frames := []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+		frame := frames[int(elapsed/(100*time.Millisecond))%len(frames)]
+		row := fmt.Sprintf("%5.1fs  %s", elapsed.Seconds(), label())
+		if limit := max(1, t.width-6); len(row) > limit {
+			row = row[:limit-1] + "…"
+		}
+		t.write("\r\033[2K  %s", t.paint(cyan, string(frame)+" "+row))
+	}
+	draw()
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				draw()
+			}
+		}
+	}()
+	return func() { close(stop); <-done; t.write("\r\033[2K") }
+}
+
+func (t *discoveryTerminal) step(n int, title string) {
+	t.write("  %s  %s\n", t.paint("1;36", fmt.Sprintf("%d/3", n)), t.paint("1", title))
+}
+
+func (t *discoveryTerminal) probes(total int) func([]string, []string) {
+	start := time.Now()
+	stop := t.live(func() string { return fmt.Sprintf("Checking %d proxies", total) })
+	return func(routes, down []string) {
+		stop()
+		if routes == nil && down == nil && total > 0 {
+			t.write("    %s\n", t.paint(amber, "Check interrupted"))
+			return
+		}
+		selected := len(routes)
+		if selected > 0 && routes[selected-1] == "" {
+			selected--
+		}
+		alive := total - len(down)
+		code := green
+		if alive == 0 {
+			code = red
+		} else if len(down) > 0 {
+			code = amber
+		}
+		t.write("    %s  %s  %s\n", t.paint(code, fmt.Sprintf("%d/%d proxies reachable", alive, total)), fmt.Sprintf("%d offline  ·  %d selected", len(down), selected), t.paint(muted, time.Since(start).Round(time.Millisecond).String()))
+		if selected > 0 {
+			t.write("    %s  %s\n", t.paint(green, "Selected"), safeLabel(strings.Join(routes[:selected], ", ")))
+		}
+		if len(down) > 0 {
+			t.write("    %s   %s\n", t.paint(red, "Offline"), safeLabel(strings.Join(down, ", ")))
+		}
+		if alive == 0 {
+			message := "No usable proxies. Direct access disabled"
+			if len(routes) > 0 {
+				message = "No usable proxies. One direct attempt only"
+			}
+			t.write("    %s\n", t.paint(amber, message))
+		}
+		t.write("\n")
+	}
+}
+
+func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrace) func(discoveryAttempt) {
+	if t.count == 0 {
+		t.step(3, "Find a working method")
+	}
+	if item.Method == "tls_fingerprint" && t.stage != item.Method {
+		t.write("\n  %s  chrome_154\n", t.paint(cyan, "TLS profile"))
+	}
+	t.stage = item.Method
+	t.count++
+	start := time.Now()
+	name := fmt.Sprintf("%02d  %-15s  %-18s", t.count, item.Method, safeLabel(item.Route))
+	stop := t.live(func() string {
+		trace.mu.Lock()
+		phase := trace.phase
+		trace.mu.Unlock()
+		if phase == "network" {
+			phase = "waiting for response"
+		}
+		if phase == "body" {
+			phase = "reading response"
+		}
+		return fmt.Sprintf("%02d  %s  %s  %s", t.count, item.Method, safeLabel(item.Route), strings.ReplaceAll(phase, "_", " "))
+	})
+	return func(result discoveryAttempt) {
+		stop()
+		code, mark, description := red, "×", discoveryOutcomeText(result.Outcome)
+		switch result.Outcome {
+		case "success":
+			code, mark, description = green, "✓", "Matched"
+		case "refusal":
+			code, mark, description = amber, "!", "Refused / challenge"
+		case "source_status", "content_mismatch", "empty_body":
+			code, mark = amber, "!"
+		}
+		status := "   "
+		if result.SourceStatus != 0 {
+			status = fmt.Sprint(result.SourceStatus)
+		}
+		t.write("  %s  %s  %s  %s  %s\n", t.paint(code, mark), name, t.paint(muted, fmt.Sprintf("%5.1fs", time.Since(start).Seconds())), t.paint(code, status), description)
+	}
+}
+
+func (t *discoveryTerminal) finish(report discoveryReport) error {
+	code, title, detail := red, "Stopped", discoveryStopText(report.StopReason)
+	if report.Method != "" && len(report.Attempts) > 0 {
+		code, title, detail = green, "Matched", report.Method+" via "+safeLabel(report.Attempts[len(report.Attempts)-1].Route)
+	}
+	noun := "attempts"
+	if t.count == 1 {
+		noun = "attempt"
+	}
+	t.write("\n  %s  %s  %s\n", t.paint("1;"+code, title), detail, t.paint(muted, fmt.Sprintf("· %d %s in %.1fs", t.count, noun, time.Since(t.started).Seconds())))
+	if report.Operation != nil {
+		t.write("  %s\n", t.paint(muted, "Use --json for the operation"))
+	}
+	t.write("\n")
+	return t.err
+}
+
+func (t *discoveryTerminal) headers(headers map[string]string, virtual bool) {
+	source := "✓ Chromium"
+	if virtual {
+		source += " · Xvfb"
+	}
+	t.write("    %s  %s\n", t.paint(green, source), t.paint(muted, "Captured before sending"))
+	for _, key := range []string{"User-Agent", "Accept", "Accept-Language"} {
+		if value := headers[key]; value != "" {
+			value = safeLabel(value)
+			width := max(16, t.width-22)
+			if key == "Accept" && len(value) > width {
+				value = value[:width-3] + "..."
+			}
+			for offset := 0; offset < len(value); offset += width {
+				label := ""
+				if offset == 0 {
+					label = key
+				}
+				t.write("    %s  %s\n", t.paint(muted, fmt.Sprintf("%-15s", label)), value[offset:min(len(value), offset+width)])
+			}
+		}
+	}
+	t.write("\n")
+}

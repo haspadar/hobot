@@ -64,6 +64,7 @@ func TestDiagnoseOmittedProxyLimitOutput(t *testing.T) {
 }
 
 func TestDiagnoseOmittedProxyLimitUsesDirectOnly(t *testing.T) {
+	browserExecutable(t)
 	var proxyHits atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		proxyHits.Add(1)
@@ -89,6 +90,7 @@ func TestDiagnoseOmittedProxyLimitUsesDirectOnly(t *testing.T) {
 }
 
 func TestDiagnoseProxyDiscovery(t *testing.T) {
+	browserExecutable(t)
 	for _, tc := range []struct {
 		name, body string
 		status     int
@@ -146,6 +148,7 @@ func TestDiagnoseProxyDiscovery(t *testing.T) {
 }
 
 func TestDiagnoseDirectLast(t *testing.T) {
+	browserExecutable(t)
 	proxy := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	dead := proxy.URL
 	proxy.Close()
@@ -244,6 +247,7 @@ func TestDiagnoseUserConfiguration(t *testing.T) {
 }
 
 func TestDiagnoseMidRequestDisconnectContinuesNextRoute(t *testing.T) {
+	browserExecutable(t)
 	var next atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hijacker, ok := w.(http.Hijacker)
@@ -279,6 +283,7 @@ func TestDiagnoseMidRequestDisconnectContinuesNextRoute(t *testing.T) {
 }
 
 func TestDiagnoseDiscoveryContinuesPastFormerDefault(t *testing.T) {
+	browserExecutable(t)
 	var hits atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		body := "other"

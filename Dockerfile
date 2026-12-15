@@ -13,7 +13,7 @@ LABEL org.opencontainers.image.description="HTTP fetching and scripted Chromium 
 # Debian stable supplies Chromium security updates when the image is rebuilt.
 # hadolint ignore=DL3008
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates chromium fonts-liberation \
+    && apt-get install -y --no-install-recommends ca-certificates chromium fonts-liberation xauth xvfb \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 hobot
 USER 10001:10001

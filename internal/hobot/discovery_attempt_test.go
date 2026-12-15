@@ -42,7 +42,7 @@ func TestDiscoveryAttemptOutcomes(t *testing.T) {
 	}
 }
 
-func TestDiscoverPlainDoesNotLaunchBrowser(t *testing.T) {
+func TestDiscoverPlainDoesNotReopenBrowser(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "browser-started")
 	executable := filepath.Join(t.TempDir(), "browser-spy")
 	t.Setenv("HOBOT_DISCOVERY_MARKER", marker)
@@ -57,7 +57,7 @@ func TestDiscoverPlainDoesNotLaunchBrowser(t *testing.T) {
 		_, _ = io.WriteString(w, "catalog")
 	}))
 	defer donor.Close()
-	run := diagnosticRun{browser: browser, budget: time.Second}
+	run := diagnosticRun{capture: testBrowserHeaders, browser: browser, budget: time.Second}
 	report := run.discover(t.Context(), donor.URL, "catalog", requestDefaults{TimeoutMS: 1000})
 	want := []discoveryAttempt{{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "success"}}
 	if report.Method != "plain" || report.StopReason != "" || hits.Load() != 1 || !reflect.DeepEqual(report.Attempts, want) {
@@ -78,7 +78,7 @@ func TestDiscoverRetainsAttemptsBeforeWinner(t *testing.T) {
 	defer donor.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{fingerprints: fingerprints, budget: time.Second}
+	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, budget: time.Second}
 	report := run.discover(t.Context(), donor.URL, "catalog", requestDefaults{TimeoutMS: 1000})
 	want := []discoveryAttempt{
 		{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "empty_body"},
@@ -99,7 +99,7 @@ func TestDiscoverCancellationPreservesStartedAttempt(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer donor.Close()
-	report := (diagnosticRun{budget: time.Second}).discover(ctx, donor.URL, "", requestDefaults{TimeoutMS: 1000})
+	report := (diagnosticRun{capture: testBrowserHeaders, budget: time.Second}).discover(ctx, donor.URL, "", requestDefaults{TimeoutMS: 1000})
 	if report.StopReason != "cancelled" || hits.Load() != 1 || len(report.Attempts) != 1 || report.Attempts[0].Outcome != "cancelled" {
 		t.Fatalf("report=%+v requests=%d", report, hits.Load())
 	}
@@ -108,7 +108,7 @@ func TestDiscoverCancellationPreservesStartedAttempt(t *testing.T) {
 func TestDiscoverPrecancelledHasNoAttempts(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	report := (diagnosticRun{budget: time.Second}).discover(ctx, "http://unused.invalid/", "", requestDefaults{})
+	report := (diagnosticRun{capture: testBrowserHeaders, budget: time.Second}).discover(ctx, "http://unused.invalid/", "", requestDefaults{})
 	if report.StopReason != "cancelled" || len(report.Attempts) != 0 {
 		t.Fatalf("report=%+v", report)
 	}
@@ -146,7 +146,7 @@ func TestDiscoverErrorDoesNotDiscloseTarget(t *testing.T) {
 	defer browser.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{budget: time.Second, browser: browser, fingerprints: fingerprints}
+	run := diagnosticRun{capture: testBrowserHeaders, budget: time.Second, browser: browser, fingerprints: fingerprints}
 	report := run.discover(t.Context(), donor.URL+"/private-path?q=private-query#private-fragment", "private-content", requestDefaults{TimeoutMS: 1000})
 	for _, asJSON := range []bool{false, true} {
 		var out bytes.Buffer
@@ -159,19 +159,28 @@ func TestDiscoverErrorDoesNotDiscloseTarget(t *testing.T) {
 			}
 		}
 	}
-	if len(report.Attempts) != 4 || report.StopReason != "no_match" || report.Attempts[0].Outcome != "error" {
+	if len(report.Attempts) != 3 || report.StopReason != "no_match" || report.Attempts[0].Outcome != "error" {
 		t.Fatalf("report=%+v", report)
 	}
 }
 
+func testBrowserHeaders(context.Context, string) (map[string]string, error) {
+	return map[string]string{"User-Agent": "Fixture/1", "Accept": "text/html"}, nil
+}
+
 func TestDiscoverHeaderCaptureFailureIsReported(t *testing.T) {
-	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
-	defer browser.Close()
-	report := (diagnosticRun{browser: browser}).discoverStage(t.Context(), "plain+headers", "plain", Operation{
-		Request: &Request{URL: "http://unused.invalid/"}, TimeoutMS: 1000,
-	}, "")
-	want := []discoveryAttempt{{Method: "plain+headers", Route: "direct", Outcome: "headers_unavailable"}}
-	if report.StopReason != "" || !reflect.DeepEqual(report.Attempts, want) {
-		t.Fatalf("report=%+v", report)
+	for _, ua := range []string{"", "Go-http-client/1.1", "Mozilla/5.0 HeadlessChrome/100"} {
+		t.Run(ua, func(t *testing.T) {
+			var hits atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+			defer server.Close()
+			run := diagnosticRun{budget: time.Second, capture: func(context.Context, string) (map[string]string, error) {
+				return map[string]string{"User-Agent": ua}, nil
+			}}
+			report := run.discover(t.Context(), server.URL, "", requestDefaults{TimeoutMS: 1000})
+			if report.StopReason != "headers_unavailable" || len(report.Attempts) != 0 || hits.Load() != 0 {
+				t.Fatalf("report=%+v hits=%d", report, hits.Load())
+			}
+		})
 	}
 }

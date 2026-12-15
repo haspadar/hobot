@@ -53,7 +53,7 @@ func discoveryOutcomeText(outcome string) string {
 	case "cancelled":
 		return "cancelled"
 	case "headers_unavailable":
-		return "could not obtain browser headers"
+		return "no usable Chromium User-Agent (check Chrome and the display)"
 	case "unsafe_method_blocked":
 		return "unsafe network method blocked"
 	case "child_target_blocked":

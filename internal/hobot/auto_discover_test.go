@@ -50,6 +50,7 @@ func TestDiscoverySucceeded(t *testing.T) {
 }
 
 func TestDiscoverFetchMethodStopsAtPlain(t *testing.T) {
+	browserExecutable(t)
 	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "hello donor")
 	}))
@@ -123,8 +124,8 @@ func TestDiscoverExhaustsMethodsAfterRefusalOrMismatch(t *testing.T) {
 			defer browser.Close()
 			fingerprints := newFingerprintPool()
 			defer fingerprints.close()
-			report := (diagnosticRun{browser: browser, fingerprints: fingerprints, budget: time.Second}).discover(t.Context(), donor.URL, "missing", requestDefaults{TimeoutMS: 1000})
-			if report.StopReason != "no_match" || hits.Load() != 2 || len(report.Attempts) != 4 || report.Attempts[0].Outcome != tc.outcome {
+			report := (diagnosticRun{capture: testBrowserHeaders, browser: browser, fingerprints: fingerprints, budget: time.Second}).discover(t.Context(), donor.URL, "missing", requestDefaults{TimeoutMS: 1000})
+			if report.StopReason != "no_match" || hits.Load() != 2 || len(report.Attempts) != 3 || report.Attempts[0].Outcome != tc.outcome {
 				t.Fatalf("отчёт=%+v запросов=%d", report, hits.Load())
 			}
 		})
@@ -132,6 +133,7 @@ func TestDiscoverExhaustsMethodsAfterRefusalOrMismatch(t *testing.T) {
 }
 
 func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
+	browserExecutable(t)
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = io.WriteString(w, "no")
@@ -159,6 +161,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 }
 
 func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
+	browserExecutable(t)
 	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = io.WriteString(w, "no")
@@ -201,12 +204,13 @@ func TestDiscoverHonorsBudget(t *testing.T) {
 	setDiagnosticConfig(t, `{"diagnose":{"budget":"50ms"}}`)
 	err := diagnoseCommand([]string{"--url", donor.URL, "--json"}, &out, io.Discard)
 	var report discoveryReport
-	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != "budget" || len(report.Attempts) != 1 || report.Attempts[0].Outcome != "timeout" {
+	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != "budget" || len(report.Attempts) > 1 || (len(report.Attempts) == 1 && report.Attempts[0].Outcome != "timeout") {
 		t.Fatalf("report=%s error=%v decode=%v", &out, err, decodeErr)
 	}
 }
 
 func TestDiscoverRedactsPublicURL(t *testing.T) {
+	browserExecutable(t)
 	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("q") == "find-me" {
 			_, _ = io.WriteString(w, "fixture")
@@ -254,21 +258,20 @@ func TestDiscoverValidatesBeforeFetching(t *testing.T) {
 }
 
 func TestDiscoverCapturesHeadersWithoutSendingNavigation(t *testing.T) {
-	browser := newDiagnosticBrowserFetcher(browserExecutable(t))
-	defer browser.Close()
+	browserExecutable(t)
 	var hits atomic.Int32
 	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		if strings.Contains(r.UserAgent(), "Chrome") {
+		if strings.Contains(r.UserAgent(), "Chrome/") && !strings.Contains(r.UserAgent(), "Headless") && r.Header.Get("Accept") != "" {
 			_, _ = io.WriteString(w, "matching content")
 		}
 	}))
 	defer donor.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{browser: browser, fingerprints: fingerprints, budget: 15 * time.Second}
+	run := diagnosticRun{fingerprints: fingerprints, budget: 15 * time.Second}
 	report := run.discover(context.Background(), donor.URL, "matching content", requestDefaults{TimeoutMS: 10000})
-	if report.Method != "plain+headers" || hits.Load() != 3 {
+	if report.Method != "plain" || hits.Load() != 1 || report.Operation == nil || report.Operation.Request.Headers["User-Agent"] == "" {
 		t.Fatalf("report=%+v hits=%d", report, hits.Load())
 	}
 }

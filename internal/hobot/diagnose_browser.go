@@ -127,7 +127,13 @@ func diagnosticBrowserTargets(ctx context.Context, trace *diagnosticTrace) error
 }
 
 func newDiagnosticBrowserFetcher(executable string) *BrowserFetcher {
-	browser := browserWithOptions(executable, false, 1,
+	return diagnosticChromium(executable, false)
+}
+
+func diagnosticChromium(executable string, headed bool, env ...string) *BrowserFetcher {
+	browser := browserWithOptions(executable, headed, 1,
+		chromedp.Env(env...),
+		chromedp.Flag("start-minimized", headed),
 		chromedp.Flag("disable-background-networking", true),
 		chromedp.Flag("disable-component-update", true),
 		chromedp.Flag("disable-domain-reliability", true),

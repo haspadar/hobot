@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/chromedp/cdproto/fetch"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/chromedp/cdproto/network"
@@ -105,4 +106,35 @@ func portableHeaders(headers network.Headers) map[string]string {
 		}
 	}
 	return result
+}
+
+func (r *diagnosticRun) prepareHeaders(ctx context.Context, target string, defaults requestDefaults) (map[string]string, string) {
+	capture := r.capture
+	if capture == nil {
+		capture = r.captureBrowserHeaders
+	}
+	var stop func()
+	if r.terminal != nil {
+		r.terminal.step(2, "Capture browser headers")
+		stop = r.terminal.live(func() string { return "Chromium  Preparing request headers" })
+	}
+	var op Operation
+	defaults.apply(&op)
+	work, cancel := context.WithTimeout(ctx, op.timeout())
+	defer cancel()
+	headers, err := capture(work, target)
+	if stop != nil {
+		stop()
+	}
+	if reason := discoveryStop(ctx); reason != "" {
+		return nil, reason
+	}
+	ua := strings.ToLower(strings.TrimSpace(headers["User-Agent"]))
+	if err != nil || work.Err() != nil || ua == "" || strings.Contains(ua, "headlesschrome") || strings.Contains(ua, "go-http-client") {
+		return nil, "headers_unavailable"
+	}
+	if r.terminal != nil {
+		r.terminal.headers(headers, len(r.display) > 0)
+	}
+	return headers, ""
 }

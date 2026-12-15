@@ -31,13 +31,19 @@ To discover a working method for one URL without writing a plan:
 hobot diagnose --url http://127.0.0.1:8083/ --contains 'catalog' --json
 ```
 
-Discovery escalates through plain HTTP, a plain TLS fingerprint, plain HTTP with captured Chromium navigation headers, an optional FlareSolverr reference, and Chromium. Within each method it tries the configured proxy routes in order, with direct access only if enabled by `direct_last` (direct only if the limit is absent). It stops at the first matching non-empty 2xx response; a 401/403 or recognized challenge is recorded and does not stop the ladder. The settings for the overall budget and per-attempt timeout apply. Capturing headers requires Chromium. It pauses the navigation before sending it, and the capture and plain replay share one attempt and deadline.
+Interactive discovery shows three steps. Only requests in the last step count as attempts.
 
-Text and JSON reports retain an ordered summary of each started discovery method and then show the selected method and its Operation, with the query and fragment removed. Text output includes a replay command for an unredacted Operation. A redacted report sets `url_redacted` in JSON. For file export, use a plan with `--select` and `--output`.
+1. Check proxies. The terminal shows how many endpoints responded, selected aliases and offline aliases. Direct-only runs skip the check
+2. Capture headers. A separate Chromium profile prepares a navigation and aborts it before sending. Hobot keeps the browser User-Agent and the available Accept and Accept-Language values, then closes Chromium. If no usable browser User-Agent is available, discovery stops with `headers_unavailable` and zero attempts
+3. Try plain HTTP and a TLS fingerprint with those same headers, then an optional local solver fixture and finally a browser fetch. Each attempt shows its method, route, phase and elapsed time. Discovery stops on the first nonempty matching 2xx response. A refusal is recorded separately from a connection failure
+
+Install Chrome or Chromium for URL discovery. Linux without a working display also needs `xvfb-run` and `xauth`, included in the container. Preparation uses the request timeout and counts toward the overall budget. Use `NO_COLOR=1` for a monochrome terminal.
+
+Redirected text and `--json` contain the full report without live updates. Successful reports include the selected Operation when available. URL queries and fragments are removed. Redirected text includes a replay command for an unredacted Operation. A redacted report sets `url_redacted` in JSON. For file export, use a plan with `--select` and `--output`.
 
 Discovery is a first-success search through the existing fixed methods, escalating across configured routes (direct only by default, optional direct fallback with proxies). `--plan` is an explicit comparison: it runs every supplied case until a safety or resource stop, even if an earlier case passed. Use it for controlled comparisons and file export. Discovery does not mark untried methods as failed.
 
-Illustrative text summaries (the successful report continues with its Operation and, when available, a replay command):
+Illustrative redirected summaries (the successful report continues with its Operation and, when available, a replay command):
 
 ```text
 1. plain | direct | source=200 | success: matching content
@@ -70,7 +76,7 @@ JSON adds an `attempts` array while retaining `method`, `operation`, `stop_reaso
 }
 ```
 
-Each entry contains `method`, `route` (`direct` or `solver-owned`) and `outcome`. `source_status` is omitted when unknown; text says `unknown`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
+Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`) and `outcome`. `source_status` is omitted when unknown; text says `unknown`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
 
 | Outcome | Meaning |
 | --- | --- |
@@ -160,4 +166,4 @@ Text reports list unavailable aliases once. JSON uses `unavailable_proxies` when
 
 A route change is permitted after a failed socket connection to the proxy itself, before any source response. Tunnel, TLS, source and body errors do not establish that condition. Once the source responds, the route stays fixed within that single request even for empty content, mismatches and HTTP errors; a recorded refusal then advances the ladder to the next route or method. A successful response stops discovery. The shared time budget covers all routes and methods
 
-Proxy discovery omits header capture and the solver reference because those methods do not support the selected route. Browser cases with proxy credentials are omitted; unsupported or unknown explicit proxies fail closed. No direct request substitutes for an unsupported proxy. Reports show only attempted methods with `proxy:<alias>` (never endpoint credentials); the winning Operation retains `proxy` for reuse by a server with the same named route. `proxy_unavailable` identifies connection failures and exhaustion without a permitted direct route. Serve behavior is unchanged
+Proxy discovery uses the same captured headers on each plain and fingerprint route. The solver reference only runs on a direct loopback fixture. Browser cases with proxy credentials are omitted; unsupported or unknown explicit proxies fail closed. No direct request substitutes for an unsupported proxy. Reports show only attempted methods with `proxy:<alias>` (never endpoint credentials); the winning Operation retains `proxy` for reuse by a server with the same named route. `proxy_unavailable` identifies connection failures and exhaustion without a permitted direct route. Serve behavior is unchanged

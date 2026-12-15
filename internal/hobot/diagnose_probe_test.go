@@ -16,6 +16,7 @@ import (
 )
 
 func TestDiscoveryOfflineFallback(t *testing.T) {
+	browserExecutable(t)
 	for _, allow := range []bool{false, true} {
 		t.Run(map[bool]string{true: "allow", false: "deny"}[allow], func(t *testing.T) {
 			var hits atomic.Int32
