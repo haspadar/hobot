@@ -132,7 +132,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	c.Diagnose.ProxyLimit = new(1)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
-	if err := diagnoseURL(source.URL, parsedContentChecks(t, "--contains=ready"), nil, false, c, discoveryOutput{writer: &out, json: true}); err != nil {
+	if err := diagnoseURL(source.URL, parsedContentChecks(t, "--contains=ready"), nil, false, false, c, discoveryOutput{writer: &out, json: true}); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -163,7 +163,7 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	// The target is the same loopback server that backs proxy "b"; with
 	// direct_last=false there is no direct route, so success proves the ladder
 	// advanced past the refusing proxy "a" to proxy "b".
-	if err := diagnoseURL(working.URL, parsedContentChecks(t, "--contains=ready"), nil, false, c, discoveryOutput{writer: &out, json: true}); err != nil {
+	if err := diagnoseURL(working.URL, parsedContentChecks(t, "--contains=ready"), nil, false, false, c, discoveryOutput{writer: &out, json: true}); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -247,7 +247,7 @@ func TestDiscoverCapturesHeadersWithoutSendingNavigation(t *testing.T) {
 	var hits atomic.Int32
 	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		if strings.Contains(r.UserAgent(), "Chrome/") && !strings.Contains(r.UserAgent(), "Headless") && r.Header.Get("Accept") != "" {
+		if strings.Contains(r.UserAgent(), "Chrome/") && r.Header.Get("Accept") != "" {
 			_, _ = io.WriteString(w, "matching content")
 		}
 	}))

@@ -49,6 +49,12 @@ func virtualDisplay(ctx context.Context) ([]string, func(), error) {
 }
 
 func (r *diagnosticRun) captureBrowserHeaders(ctx context.Context, target string) (map[string]string, error) {
+	// Headless Chromium never acquires a display or falls back to headed.
+	if !r.headed {
+		browser := diagnosticChromium("", false)
+		defer browser.Close()
+		return browser.captureDocumentHeaders(ctx, target)
+	}
 	// Restart with the same display only if the final browser stage is needed.
 	if runtime.GOOS != "linux" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
 		browser := diagnosticChromium("", true)

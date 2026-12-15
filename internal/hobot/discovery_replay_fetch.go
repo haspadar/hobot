@@ -44,8 +44,8 @@ func fetchDiscoveryReplay(id string, out io.Writer) error {
 	case operation.Mode == "browser":
 		transport = "browser"
 		// Reuse the saved headers; do not spend this operation's timeout on
-		// another capture navigation. A headless Linux session still needs Xvfb.
-		if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		// another capture navigation. Only headed Linux sessions may need Xvfb.
+		if record.headed() && runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 			env, closeDisplay, err := virtualDisplay(ctx)
 			if err != nil {
 				return errors.New("replay browser unavailable; check Chromium and display")
@@ -53,7 +53,7 @@ func fetchDiscoveryReplay(id string, out io.Writer) error {
 			defer closeDisplay()
 			run.display = env
 		}
-		run.browser = diagnosticChromium("", true, run.display...)
+		run.browser = diagnosticChromium("", record.headed(), run.display...)
 		defer run.browser.Close()
 	case operation.Request.Cloudflare:
 		transport = "cloudflare"

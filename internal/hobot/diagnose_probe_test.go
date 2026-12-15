@@ -32,7 +32,7 @@ func TestDiscoveryOfflineFallback(t *testing.T) {
 			c.Diagnose.DirectLast = allow
 			c.Proxies = map[string]string{"z": dead.URL, "a": dead.URL}
 			var out bytes.Buffer
-			err := diagnoseURL(source.URL, nil, nil, false, c, discoveryOutput{writer: &out, json: true})
+			err := diagnoseURL(source.URL, nil, nil, false, false, c, discoveryOutput{writer: &out, json: true})
 			var report discoveryReport
 			if err == nil || json.Unmarshal(out.Bytes(), &report) != nil || !reflect.DeepEqual(report.UnavailableProxies, []string{"a"}) {
 				t.Fatalf("report=%s error=%v", out.String(), err)

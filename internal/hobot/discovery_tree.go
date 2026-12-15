@@ -16,6 +16,7 @@ import (
 // A mutex serializes diagnostic and phase events; publication copies owned slices.
 type discoveryTree struct {
 	mu             sync.Mutex
+	replays        discoveryReplays
 	view           *discoveryui.View
 	model          discoveryui.Model
 	started        time.Time
@@ -121,19 +122,19 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		case discoveryWarning:
 			tone = discoveryui.Warning
 		}
-		t.model.Attempts[i] = discoveryui.Block{Tone: tone, Method: e.item.Method, Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: []string{safeLabel(e.item.Route), safeLabel(discoveryAttemptText(e.item))}}
+		replay := t.replays.add(i+1, e.item)
+		t.model.Attempts[i] = discoveryui.Block{Command: replay.command, Notice: replay.warning, Tone: tone, Method: e.item.Method, Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: []string{safeLabel(e.item.Route), safeLabel(discoveryAttemptText(e.item))}}
 	}
 	t.publish()
 }
 func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit bool, ctx context.Context) error {
-	replay := prepareDiscoveryReplay(report)
+	defer t.replays.close()
 	t.model.Completed = true
 	t.model.Exit = autoExit || ctx.Err() != nil
 	t.model.Summary = fmt.Sprintf("%d attempts in %.1fs", len(report.Attempts), time.Since(t.started).Seconds())
 	if report.StopReason != "" {
 		t.model.Summary += " · Stopped: " + discoveryStopDescription(report)
 	}
-	t.model.Commands = replay
 	t.publish()
 	stop := context.AfterFunc(ctx, t.view.RequestClose)
 	defer stop()
@@ -156,34 +157,5 @@ func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit b
 	if err = writeDiscoverySummary(out, report); err != nil {
 		return err
 	}
-	for _, line := range replay {
-		if _, err = fmt.Fprintln(out, line); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// prepareDiscoveryReplay is called once per interactive report. Its safe output
-// is reused by both the completed tree and permanent scrollback.
-func prepareDiscoveryReplay(report discoveryReport) []string {
-	store := &discoveryReplayStore{}
-	defer store.close()
-	warnings := make(map[string]bool)
-	var lines []string
-	for _, item := range report.Attempts {
-		if item.Outcome != "success" || item.SourceStatus != 200 || item.Operation == nil || item.Command == "" {
-			continue
-		}
-		id, err := store.save(*item.Operation, item.replaySolver)
-		if err != nil {
-			if !warnings[err.Error()] {
-				lines = append(lines, "Replay unavailable: "+err.Error())
-				warnings[err.Error()] = true
-			}
-			continue
-		}
-		lines = append(lines, safeLabel(item.Method+" | "+item.Route), "hobot fetch --replay "+id)
-	}
-	return lines
+	return t.replays.write(out, os.Getenv("NO_COLOR") == "")
 }

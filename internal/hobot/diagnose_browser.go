@@ -144,7 +144,7 @@ func newDiagnosticBrowserFetcher(executable string) *BrowserFetcher {
 func diagnosticChromium(executable string, headed bool, env ...string) *BrowserFetcher {
 	// Discovery needs the full browser. The default allocator also searches
 	// for headless-only shells and distribution-specific launchers.
-	if headed && executable == "" && runtime.GOOS == "linux" {
+	if executable == "" && runtime.GOOS == "linux" {
 		for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"} {
 			if path, err := exec.LookPath(name); err == nil {
 				executable = path

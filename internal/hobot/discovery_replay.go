@@ -19,6 +19,7 @@ const discoveryReplayLimit = 64 * 1024
 var errDiscoveryReplayExpired = errors.New("replay record expired; run discover again")
 
 type discoveryReplay struct {
+	BrowserMode  string    `json:"browser_mode,omitempty"`
 	SolverName   string    `json:"solver_name,omitempty"`
 	SolverDigest string    `json:"solver_digest,omitempty"`
 	Version      int       `json:"version"`
@@ -87,13 +88,13 @@ func safeReplayOperation(o Operation) bool {
 
 type discoveryReplayStore struct {
 	root *os.Root
-	now  time.Time
 	err  error
 }
 
 func (s *discoveryReplayStore) close() {
 	if s.root != nil {
 		_ = s.root.Close()
+		s.root = nil
 	}
 }
 
@@ -104,6 +105,10 @@ func saveDiscoveryReplay(operation Operation, solver diagnosticSolver) (string, 
 }
 
 func (s *discoveryReplayStore) save(operation Operation, solver diagnosticSolver) (string, error) {
+	return s.saveMode(operation, solver, false)
+}
+
+func (s *discoveryReplayStore) saveMode(operation Operation, solver diagnosticSolver, headed bool) (string, error) {
 	operation = operation.wireOperation()
 	if operation.Request != nil && operation.Request.Cloudflare && solver.Name == "" {
 		return "", errors.New("one-off solver override cannot be replayed locally; configure a named solver and run discover again")
@@ -122,11 +127,14 @@ func (s *discoveryReplayStore) save(operation Operation, solver diagnosticSolver
 		if s.err != nil {
 			return "", s.err
 		}
-		s.now = time.Now().UTC()
-		cleanupDiscoveryReplays(s.root, s.now)
+		cleanupDiscoveryReplays(s.root, time.Now().UTC())
 	}
-	root, now := s.root, s.now
-	data, err := json.Marshal(discoveryReplay{SolverName: solver.Name, SolverDigest: solverDigest(solver), Version: 1, Created: now, Operation: operation})
+	root, now := s.root, time.Now().UTC()
+	mode := "headless"
+	if headed {
+		mode = "headed"
+	}
+	data, err := json.Marshal(discoveryReplay{BrowserMode: mode, SolverName: solver.Name, SolverDigest: solverDigest(solver), Version: 2, Created: now, Operation: operation})
 	if err != nil || len(data) > discoveryReplayLimit {
 		return "", errors.New("cannot encode replay operation")
 	}
@@ -199,7 +207,7 @@ func readReplayRecord(root *os.Root, name string, now time.Time) (discoveryRepla
 	if !record.Created.IsZero() && now.Sub(record.Created) > discoveryReplayLifetime {
 		return discoveryReplay{}, errDiscoveryReplayExpired
 	}
-	if record.Version != 1 || record.Created.IsZero() || record.Created.After(now.Add(time.Minute)) || !safeReplayOperation(record.Operation) || !safeReplaySolver(record.Operation, record.SolverName, record.SolverDigest) {
+	if !record.validBrowserMode() || record.Created.IsZero() || record.Created.After(now.Add(time.Minute)) || !safeReplayOperation(record.Operation) || !safeReplaySolver(record.Operation, record.SolverName, record.SolverDigest) {
 		return discoveryReplay{}, invalid
 	}
 	if err := record.Operation.validate(); err != nil {
@@ -267,4 +275,10 @@ func replaySolver(record discoveryReplay, config configuration) (string, error) 
 		}
 	}
 	return "", errors.New("saved solver is missing or changed; restore diagnostic configuration or run discover again without a one-off solver override")
+}
+
+// Version 1 predates mode selection and always launched headed Chromium.
+func (r discoveryReplay) headed() bool { return r.Version == 1 || r.BrowserMode == "headed" }
+func (r discoveryReplay) validBrowserMode() bool {
+	return (r.Version == 1 && r.BrowserMode == "") || (r.Version == 2 && (r.BrowserMode == "headless" || r.BrowserMode == "headed"))
 }

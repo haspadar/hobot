@@ -45,6 +45,10 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             status = {1: 403, 2: 200, 3: 429}.get(Fixture.sequence, 200)
             if Fixture.sequence >= 4:
                 time.sleep(15)
+        elif self.path == "/early":
+            Fixture.sequence += 1
+            if Fixture.sequence >= 2:
+                time.sleep(2)
         elif self.path == "/hang":
             time.sleep(15)
         elif self.path != "/stable":
@@ -152,7 +156,7 @@ class Terminal:
 
 
 def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=True,
-            background=False, close_key=b"q", completed_signal=False, narrow=False):
+            background=False, close_key=b"q", completed_signal=False, narrow=False, storage_failure=False):
     terminal = Terminal(binary, args, env, stdin=stdin, background=background)
     try:
         if exercise:
@@ -177,13 +181,23 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
             else:
                 os.kill(terminal.pid, signal.SIGTERM)
         elif tree and "--auto-exit" not in args:
+            early_id = None
+            if storage_failure:
+                terminal.wait(lambda text: "Replay unavailable:" in text and "running" in text)
+                assert "Completed" not in terminal.text and "hobot fetch --replay" not in terminal.text, terminal.text
+            if narrow:
+                terminal.wait(lambda text: "browser" in text and "running" in text)
+                match = re.search(r"#2  hobot fetch --replay ([0-9a-f]{24})", terminal.text)
+                assert match, ("matching replay not visible during later work", terminal.text)
+                early_id = match.group(1)
+                assert "Commands" not in terminal.text and "proxy:" not in terminal.text, terminal.text
             terminal.wait(lambda text: "Completed" in text and "q / Esc" in text)
             if exercise:
                 assert "▼ Proxies" in terminal.text and "▼ Headers" in terminal.text, terminal.text
                 terminal.click("plain")
                 terminal.wait(lambda text: "direct" in text)
                 # Native wheel, arrows, Enter and d work on the completed report.
-                terminal.send(b"\x1b[B\r")
+                terminal.send(b"\x1b[B\x1b[B\r")
                 terminal.wait(lambda text: any("▼" in line and "tls_fingerprint" in line for line in text.splitlines()))
                 terminal.resize(50, 8)
                 terminal.wait(lambda text: "Completed" in text)
@@ -202,15 +216,22 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
                 terminal.wait(lambda text: "Full commands on exit" in text)
                 for verdict in ["403 plain", "200 TLS", "429 solver", "Timeout browser"]:
                     assert verdict in terminal.text, (verdict, terminal.text)
-                assert "Copy after exit" in terminal.text and "hobot fetch" not in terminal.text, terminal.text
+                assert "#2 Copy after exit" in terminal.text and "hobot fetch" not in terminal.text, terminal.text
                 terminal.resize(100, 24)
                 terminal.wait(lambda text: re.search(r"hobot fetch --replay [0-9a-f]{24}", text))
+            if storage_failure:
+                assert terminal.text.count("Replay unavailable:") == 1, terminal.text
             if completed_signal:
                 os.kill(terminal.pid, signal.SIGTERM)
             else:
                 terminal.send(close_key)
         code = terminal.finish(tree=tree)
         text = ANSI.sub("", terminal.raw.decode(errors="replace")).replace("\r", "")
+        if tree and not cancel and "--auto-exit" not in args and early_id:
+            permanent = terminal.raw.split(b"?1049l")[-1].decode(errors="replace")
+            assert f"hobot fetch --replay {early_id}" in permanent, permanent
+            assert "#   2  tls_fingerprint" in permanent, permanent
+            assert permanent.count("hobot fetch --replay") == 1, permanent
         if cancel:
             assert code == 1 and "Stopped: cancelled" in text, text
         return text, bytes(terminal.raw), code
@@ -246,7 +267,7 @@ def main():
             if report.get("stop_reason") == "headers_unavailable":
                 if os.environ.get("HOBOT_REQUIRE_CHROME") == "1":
                     raise AssertionError("Chromium is required for terminal integration checks")
-                print("Terminal fixture skipped: Chromium/display unavailable")
+                print("Terminal fixture skipped: Chromium unavailable")
                 return
             assert structured.returncode == 0 and len(report["attempts"]) == 3, report
             assert not (config_dir / "replays").exists(), "JSON created replay records"
@@ -257,11 +278,27 @@ def main():
             ids = re.findall(r"hobot fetch --replay ([0-9a-f]{24})", text)
             ids = sorted(set(ids))
             assert len(ids) == 3, text
+            permanent = ANSI.sub("", raw.split(b"?1049l")[-1].decode(errors="replace")).replace("\r", "")
+            commands = [line for line in permanent.splitlines() if "hobot fetch --replay" in line]
+            assert len(commands) == 3 and all(re.fullmatch(r"hobot fetch --replay [0-9a-f]{24}  # +[123]  (plain|tls_fingerprint|browser)", line) for line in commands), permanent
             assert len(list((config_dir / "replays").glob("*.json"))) == 3, "replay saved twice"
             for replay_id in ids:
                 replay = subprocess.run([binary, "fetch", "--replay", replay_id], env=env,
                                         capture_output=True, timeout=15)
                 assert replay.returncode == 0 and b"<main>pear</main>" in replay.stdout, replay
+            # A failed private store must warn during later work, before exit.
+            replay_dir = config_dir / "replays"
+            saved_dir = config_dir / "saved-replays"
+            replay_dir.rename(saved_dir)
+            replay_dir.write_text("blocked")
+            Fixture.sequence = 0
+            try:
+                _, _, code = tty_run(binary, ["discover", source + "/early"], env, storage_failure=True)
+                assert code == 0
+            finally:
+                replay_dir.unlink()
+                saved_dir.rename(replay_dir)
+            Fixture.sequence = 0
             config["diagnose"]["solvers"] = [{"name": "fixture", "url": source}]
             config_file.write_text(json.dumps(config))
             text, _, code = tty_run(binary, ["discover", "--url", source + "/sequence"], env,
@@ -332,7 +369,7 @@ def main():
                 _, raw, code = tty_run(binary, ["discover", source + "/stable", *extra_args],
                                        dict(env, **extra_env), tree=False, background=background)
                 assert code == 0 and b"?1049h" not in raw
-            print("Terminal fixtures passed: mouse, fast clicks, wheel, arrows, Enter, d, resize, 24-column statuses and command hint, timeout summaries, completed q/Esc/Ctrl+C, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, replay, JSON, verbosity, background and redirected stdin")
+            print("Terminal fixtures passed: mouse, fast clicks, wheel, arrows, Enter, d, resize, immediate numbered commands, 24-column statuses and command hint, timeout summaries, completed q/Esc/Ctrl+C, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, replay, JSON, verbosity, background and redirected stdin")
     finally:
         server.shutdown()
         server.server_close()

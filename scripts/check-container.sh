@@ -52,6 +52,12 @@ curl --fail-with-body --max-time 45 -sS "$api" -H 'Content-Type: application/jso
 # Run URL discovery without a host display and check the first operation.
 # Discovery now keeps trying after the first success, so assert the plain
 # success and that the ladder continued past it instead of exactly one attempt.
-"${compose[@]}" exec -T hobot hobot discover "$url" --contains 'Container check' --json |
-    jq -e '.method == "plain" and (.attempts | length > 1) and
+# Default discovery must not need a display or xvfb-run.
+"${compose[@]}" exec -T hobot sh -c 'mkdir -p /tmp/no-xvfb; printf "#!/bin/sh\nexit 99\n" > /tmp/no-xvfb/xvfb-run; chmod +x /tmp/no-xvfb/xvfb-run'
+"${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= -e PATH=/tmp/no-xvfb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin hobot hobot discover "$url" --contains 'Container check' --json |
+    jq -e '.method == "plain" and (.attempts | any(.method == "browser" and .outcome == "success")) and
+        (.operation.request.headers["User-Agent"] | contains("HeadlessChrome/"))'
+# Explicit headed mode preserves the isolated Linux Xvfb path.
+"${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= hobot hobot discover "$url" --headed --contains 'Container check' --json |
+    jq -e '.method == "plain" and (.attempts | any(.method == "browser" and .outcome == "success")) and
         (.operation.request.headers["User-Agent"] | contains("Chrome/") and (contains("HeadlessChrome") | not))'
