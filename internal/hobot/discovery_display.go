@@ -32,7 +32,7 @@ func virtualDisplay(ctx context.Context) ([]string, func(), error) {
 	closeDisplay := func() {
 		_ = input.Close()
 		_ = stdout.Close()
-		timer := time.AfterFunc(3*time.Second, func() { _ = cmd.Process.Kill() })
+		timer := time.AfterFunc(250*time.Millisecond, func() { _ = cmd.Process.Kill() })
 		defer timer.Stop()
 		_ = cmd.Wait()
 	}

@@ -2,6 +2,7 @@ package hobot
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -65,5 +66,37 @@ func TestDiscoveryLiveAttempt(t *testing.T) {
 	text := out.String()
 	if strings.Count(text, "waiting for response") < 2 || strings.Count(text, "403") != 1 || !strings.Contains(text, "\x1b[33m") {
 		t.Fatalf("output=%q", text)
+	}
+}
+
+func TestDiscoveryTerminalNoDirect(t *testing.T) {
+	var out bytes.Buffer
+	view := &discoveryTerminal{out: &out, started: time.Now(), width: 64}
+	view.step(1, "Check proxies")
+	view.probes(2)(nil, []string{"east", "west"})
+	if err := view.finish(discoveryReport{StopReason: "proxy_unavailable"}); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, part := range []string{"0/2 proxies reachable", "Direct access disabled", "0 attempts", "3/3", "Skipped"} {
+		if !strings.Contains(text, part) || strings.Contains(text, "One direct attempt") {
+			t.Fatalf("missing %q in %q", part, text)
+		}
+	}
+}
+
+func TestDiscoveryHeaderBudget(t *testing.T) {
+	run := diagnosticRun{budget: 50 * time.Millisecond, capture: func(ctx context.Context, _ string) (map[string]string, error) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
+			t.Fatal("capture did not inherit budget")
+			return nil, nil
+		}
+	}}
+	report := run.discover(t.Context(), "http://unused.invalid/", "", requestDefaults{TimeoutMS: 10000})
+	if report.StopReason != "budget" || len(report.Attempts) > 0 {
+		t.Fatal(report)
 	}
 }

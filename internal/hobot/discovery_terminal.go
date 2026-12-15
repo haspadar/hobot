@@ -20,13 +20,14 @@ const (
 )
 
 type discoveryTerminal struct {
-	stage   string
-	out     io.Writer
-	color   bool
-	width   int
-	started time.Time
-	count   int
-	err     error
+	stepNumber int
+	stage      string
+	out        io.Writer
+	color      bool
+	width      int
+	started    time.Time
+	count      int
+	err        error
 }
 
 func newDiscoveryTerminal(out io.Writer, raw string, json bool) *discoveryTerminal {
@@ -74,8 +75,8 @@ func (t *discoveryTerminal) live(label func() string) func() {
 		frames := []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 		frame := frames[int(elapsed/(100*time.Millisecond))%len(frames)]
 		row := fmt.Sprintf("%5.1fs  %s", elapsed.Seconds(), label())
-		if limit := max(1, t.width-6); len(row) > limit {
-			row = row[:limit-1] + "…"
+		if runes, limit := []rune(row), max(1, t.width-6); len(runes) > limit {
+			row = string(runes[:limit-1]) + "…"
 		}
 		t.write("\r\033[2K  %s", t.paint(cyan, string(frame)+" "+row))
 	}
@@ -98,6 +99,7 @@ func (t *discoveryTerminal) live(label func() string) func() {
 }
 
 func (t *discoveryTerminal) step(n int, title string) {
+	t.stepNumber = n
 	t.write("  %s  %s\n", t.paint("1;36", fmt.Sprintf("%d/3", n)), t.paint("1", title))
 }
 
@@ -130,7 +132,7 @@ func (t *discoveryTerminal) probes(total int) func([]string, []string) {
 		}
 		if alive == 0 {
 			message := "No usable proxies. Direct access disabled"
-			if len(routes) > 0 {
+			if len(routes) == 1 && routes[0] == "" {
 				message = "No usable proxies. One direct attempt only"
 			}
 			t.write("    %s\n", t.paint(amber, message))
@@ -182,6 +184,11 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 }
 
 func (t *discoveryTerminal) finish(report discoveryReport) error {
+	for t.stepNumber < 3 {
+		next := t.stepNumber + 1
+		t.step(next, []string{"", "Check proxies", "Capture browser headers", "Find a working method"}[next])
+		t.write("    %s\n", t.paint(muted, "Skipped"))
+	}
 	code, title, detail := red, "Stopped", discoveryStopText(report.StopReason)
 	if report.Method != "" && len(report.Attempts) > 0 {
 		code, title, detail = green, "Matched", report.Method+" via "+safeLabel(report.Attempts[len(report.Attempts)-1].Route)
@@ -211,12 +218,19 @@ func (t *discoveryTerminal) headers(headers map[string]string, virtual bool) {
 			if key == "Accept" && len(value) > width {
 				value = value[:width-3] + "..."
 			}
-			for offset := 0; offset < len(value); offset += width {
+			for offset := 0; offset < len(value); {
+				end := min(len(value), offset+width)
+				if end < len(value) {
+					if cut := strings.LastIndexByte(value[offset:end], ' '); cut > 0 {
+						end = offset + cut + 1
+					}
+				}
 				label := ""
 				if offset == 0 {
 					label = key
 				}
-				t.write("    %s  %s\n", t.paint(muted, fmt.Sprintf("%-15s", label)), value[offset:min(len(value), offset+width)])
+				t.write("    %s  %s\n", t.paint(muted, fmt.Sprintf("%-15s", label)), value[offset:end])
+				offset = end
 			}
 		}
 	}
