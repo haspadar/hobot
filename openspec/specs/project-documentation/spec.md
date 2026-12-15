@@ -32,3 +32,17 @@ The repository checker at `cmd/check-go-layout/main.go` SHALL reject misplaced t
 
 - **WHEN** a contributor adds a non-ignored Go source file in the repository root
 - **THEN** the local and CI checks reject the file and report the supported locations
+
+### Requirement: guide-hobot-integrations
+Public documentation and CLI help SHALL be English. The README SHALL lead to runnable examples, topic references, OpenAPI and an installable diagnostic and documentation skill. Repository instructions SHALL contain only public development guidance. Checks SHALL detect broken navigation, example drift and missing skill resources.
+
+#### Scenario: Consumer contract
+- **WHEN** an agent has only an installed Hobot skill
+- **THEN** it can form a request or compare explicit diagnostic cases and check the response without private files
+
+### Requirement: publish-english-specifications
+All published documentation SHALL use English. The repository SHALL version current OpenSpec requirements and new change archives alongside code and validate them without a local wiki.
+
+#### Scenario: Consumer contract
+- **WHEN** a contributor checks out this repository
+- **THEN** make docs-check validates the published requirements and guide links without private files
