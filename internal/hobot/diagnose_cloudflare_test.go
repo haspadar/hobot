@@ -1,11 +1,13 @@
 package hobot
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -31,7 +33,7 @@ func TestDiscoverCloudflareSolvesPass(t *testing.T) {
 	var donorHits int
 	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		donorHits++
-		if r.Header.Get("Cookie") != "cf_clearance=token" {
+		if r.Header.Get("Cookie") != "cf_clearance=token" || r.UserAgent() != "Solver/1" {
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = io.WriteString(w, "challenge")
 			return
@@ -57,7 +59,7 @@ func TestDiscoverCloudflareSolvesPass(t *testing.T) {
 }
 
 func TestDiscoverCloudflareRefusalKeepsLadder(t *testing.T) {
-	// A solver that returns an incomplete pass must not count as solved: the
+	// A valid pass does not count as solved when the source still refuses: the
 	// method is a refusal and discovery still reaches browser.
 	solver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1" || r.Method != http.MethodPost {
@@ -98,5 +100,43 @@ func TestDiscoverCloudflareRefusalKeepsLadder(t *testing.T) {
 		if attempt.Outcome != "refusal" {
 			t.Fatalf("attempt=%+v, want refusal", attempt)
 		}
+	}
+}
+
+func TestDiscoverCloudflareCancellationStopsSolverRetries(t *testing.T) {
+	var posts atomic.Int32
+	solver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1" || r.Method != http.MethodPost {
+			http.Error(w, "unexpected", http.StatusNotFound)
+			return
+		}
+		posts.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer solver.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		for posts.Load() == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+
+	run := diagnosticRun{solver: solver.URL}
+	operation := Operation{Mode: "plain", Request: &Request{URL: "https://donor.invalid/", Cloudflare: true}}
+	if err := operation.validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run.cloudflareFetch(ctx, operation, &diagnosticTrace{}); err == nil {
+		t.Fatal("expected cancellation error")
+	}
+	// A second attempt would fire after the shipped backoff only if the solve
+	// were detached from the attempt context (the old cachedPass path). Wait
+	// past that window and assert no further POST was sent.
+	time.Sleep(700 * time.Millisecond)
+	if got := posts.Load(); got != 1 {
+		t.Fatalf("solver posts=%d, want 1 (cancellation must stop retries)", got)
 	}
 }

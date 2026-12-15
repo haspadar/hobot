@@ -227,6 +227,11 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 // cloudflareFetch reproduces serve's `cloudflare: true` path: solve a pass through
 // FlareSolverr and apply its cookie and User-Agent to a direct plain GET. It runs
 // only on a direct route, mirroring the solver defaults shipped with serve.
+//
+// Unlike serve, the pass is not cached: this is a single diagnostic attempt, so the
+// solve stays bound to the attempt context. That way a timeout, the shared budget or
+// cancellation also stops the solver POST and its retries instead of leaving them
+// running in the background.
 func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *diagnosticTrace) (Result, error) {
 	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
@@ -236,10 +241,21 @@ func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *
 	transport.Proxy = nil
 	defer transport.CloseIdleConnections()
 	shipped := shippedConfiguration().Serve
-	solver := newFlareSolverr(r.solver, shipped.SolverTimeout.Duration)
-	pass := newCachedPass(newRetryingSolver(solver, shipped.SolverAttempts, shipped.SolverBackoff.Duration))
-	inner := &PlainFetcher{Transport: diagnosticTransport{next: transport, trace: trace}}
-	return (&cloudflaredFetcher{solver: pass, next: inner}).Fetch(ctx, o)
+	solver := newRetryingSolver(newFlareSolverr(r.solver, shipped.SolverTimeout.Duration), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
+	plain := PlainFetcher{Transport: diagnosticTransport{next: transport, trace: trace}}
+	plain.doRequest = func(client *http.Client, req *http.Request, protected bool) (*http.Response, error) {
+		if !protected {
+			return client.Do(req)
+		}
+		pass, err := solver.Solve(req.Context(), req.URL.String())
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Cookie", pass.Cookie)
+		req.Header.Set("User-Agent", pass.UserAgent)
+		return client.Do(req)
+	}
+	return plain.Fetch(ctx, o)
 }
 
 func diagnosticPublicOperation(o Operation) Operation {
