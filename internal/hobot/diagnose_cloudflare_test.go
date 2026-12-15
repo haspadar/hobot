@@ -45,7 +45,7 @@ func TestDiscoverCloudflareSolvesPass(t *testing.T) {
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, solver: solver.URL, solverPass: true, budget: 5 * time.Second}
-	report := run.discover(t.Context(), donor.URL, "catalog", requestDefaults{TimeoutMS: 2000})
+	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 2000})
 
 	if report.Method != "cloudflare" || report.StopReason != "" {
 		t.Fatalf("report=%+v solverHits=%d donorHits=%d", report, solverHits, donorHits)
@@ -88,7 +88,7 @@ func TestDiscoverCloudflareRefusalKeepsLadder(t *testing.T) {
 	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
 	defer browser.Close()
 	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, browser: browser, solver: solver.URL, solverPass: true, budget: 5 * time.Second}
-	report := run.discover(t.Context(), donor.URL, "catalog", requestDefaults{TimeoutMS: 2000})
+	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 2000})
 
 	if report.StopReason != "no_match" {
 		t.Fatalf("report=%+v", report)

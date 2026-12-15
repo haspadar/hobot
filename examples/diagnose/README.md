@@ -41,6 +41,8 @@ Install Chrome or Chromium for URL discovery. Linux without a working display al
 
 Redirected text and `--json` contain the full report without live updates. Successful reports include the selected Operation when available. URL queries and fragments are removed. Redirected text includes a replay command for an unredacted Operation. A redacted report sets `url_redacted` in JSON. For file export, use a plan with `--select` and `--output`.
 
+URL discovery keeps the initial request GET and allows page-initiated POST requests in its browser attempt without address lists, flags or confirmation. Attempts can repeat page actions; the caller accepts this risk. Other method restrictions, child-target guards, refusal handling, cancellation and deadlines remain enabled. `--plan` remains GET/HEAD only and blocks page POST requests. Request and response content is not logged
+
 Discovery is a first-success search through the existing fixed methods, escalating across configured routes (direct only by default, optional direct fallback with proxies). `--plan` is an explicit comparison: it runs every supplied case until a safety or resource stop, even if an earlier case passed. Use it for controlled comparisons and file export. Discovery does not mark untried methods as failed.
 
 Illustrative redirected summaries (the successful report continues with its Operation and, when available, a replay command):
@@ -82,15 +84,17 @@ Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`
 | --- | --- |
 | `success` | Matching non-empty 2xx content |
 | `empty_body` | Successful HTTP status with empty content |
-| `content_mismatch` | Non-empty 2xx content does not match `--contains` |
+| `content_mismatch` | Non-empty 2xx content fails a `--contains`, `--not-contains`, `--matches` or `--not-matches` condition |
 | `source_status` | Source status outside 2xx, without a recognized refusal |
 | `error` | Local fetch failed |
 | `headers_unavailable` | Chromium header capture failed or returned no usable headers; no replay occurred |
 | `refusal` | Access refusal or recognized challenge; recorded and the ladder continues |
 | `timeout` | Attempt, idle or total deadline reached |
 | `cancelled` | Attempt cancelled |
-| `unsafe_method_blocked` | Existing diagnostic method guard stopped the run |
-| `child_target_blocked` | Existing diagnostic browser target guard stopped the run |
+| `unsafe_method_blocked` | Diagnostic method guard blocked this attempt; the ladder continues |
+| `child_target_blocked` | Diagnostic browser target guard blocked this attempt; the ladder continues |
+
+In URL discovery, both browser guard outcomes remain unsuccessful attempts. The guards stay enabled while discovery tries remaining eligible routes until success, budget expiry, cancellation or exhaustion (`no_match`). A blocked attempt cannot produce the selected Operation. Explicit `--plan` behavior is unchanged
 
 To add a Cloudflare pass to the ladder, supply `--flare-solverr http://127.0.0.1:8191` without `--control-fixture`. Between the fingerprinted plain attempt and browser, discovery asks the solver for a pass for the real target and applies its cookie and User-Agent to a direct plain GET, exactly as serve does for `cloudflare: true`. The method succeeds only when that applied request returns matching nonempty 2xx content without a challenge; the solver's own reply does not prove the fetch. A refusal keeps the ladder moving to browser. A successful method exports a plain Operation with `cloudflare: true`, which a serve with a configured solver can replay.
 
@@ -109,6 +113,21 @@ To include a FlareSolverr reference on a local fixture, supply `--flare-solverr 
 Plans contain 1–256 unique named cases for the same URL. Cases run sequentially once each with a default five-minute total budget; every supplied case is compared until completion, refusal, cancellation or budget expiry. No cases or routes are generated. The plan size bounds and overall budget apply to one diagnose run and do not change serve or ordinary fetch retries. Only the user file can override `diagnose.budget` and diagnostic `request_defaults`. Use matching defaults on the server. Explicit plan operation fields still override them, and explicit idle zero is retained in exports. See the [configuration guide and local round-trip example](../configuration/). `retry_policy`, `retry:true`, request chains, bodies and `cloudflare:true` are rejected. Only GET/HEAD are allowed, and Chromium blocks other HTTP methods, including script requests and forms. Like ordinary browser mode, diagnose stays in its original page target and cannot read a `window.open` popup. It additionally requests new popup/worker/out-of-process frame targets to pause before their scripts run and attempts to close them; a detected target is reported as `child_target_blocked`, which records the detection and does not confirm the target closed or that no side effect ran. Those scenarios are intentionally unsupported by diagnose. The guard excludes only Chromium-owned `browser_ui` targets with the exact URL `chrome://omnibox-popup.top-chrome/omnibox_popup_aim.html`; other target types and URLs remain guarded, and the excluded UI is not resumed. A document refusal is reported as `refusal` and takes priority over `child_target_blocked`. A DOM modal overlay in the current page remains readable with `click`, `wait_for` and a `text` result. A GET can still have application side effects: use read-only authorized pages and fixtures
 
 HTTP 401/403 or a detected challenge is recorded as a refusal attempt and the ladder continues to the next route or method; it does not stop discovery. Detection covers `Cf-Mitigated: challenge` and `_cf_chl_opt`; it is not a universal protection classifier. A content-check failure must be inspected rather than treated as permission to bypass access controls
+
+## Combine URL content checks
+
+Use repeated `--contains`, `--not-contains`, `--matches` and `--not-matches` with `--url`. All conditions must pass (AND) for every candidate method: plain, TLS fingerprint, the optional local solver reference and browser. Substrings are case-sensitive; regular expressions use Go regexp syntax and search the response body unless anchored. Go inline flags such as `(?i)` explicitly change regexp matching. Checks use the body, not response headers; base64 bodies are decoded first
+
+```sh
+hobot diagnose --url http://127.0.0.1:8083/ \
+  --contains 'catalog' --contains 'Price' \
+  --not-contains 'Sign in' --matches 'item-[0-9]+' \
+  --not-matches '(?i)temporarily unavailable' --json
+```
+
+A mismatch records `content_mismatch` and discovery continues. The first failed condition in command-line order is identified by its flag and one-based occurrence within that flag, for example `--contains #2`. Interactive progress shows `Failed --contains #2`; text also shows `Failed --contains #2` and JSON adds `content_check_failed` to that attempt. Condition values and regex errors are never included in these labels or validation errors. The field is absent on other outcomes
+
+Empty values and invalid regular expressions fail before network activity. These flags cannot accompany `--plan` or `--print-config`. Omitting all conditions preserves the nonempty 2xx check. Refusals, challenges and empty bodies keep their existing priority. Explicit plans retain their existing single `check.contains` contract
 
 ## Read the report
 

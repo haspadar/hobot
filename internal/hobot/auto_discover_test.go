@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,38 +15,6 @@ import (
 
 	"github.com/chromedp/cdproto/network"
 )
-
-func TestDiscoverySucceeded(t *testing.T) {
-	cases := []struct {
-		name     string
-		result   Result
-		err      error
-		contains string
-		want     bool
-	}{
-		{"real content", Result{Status: 200, Body: "hello"}, nil, "", true},
-		{"401", Result{Status: 401, Body: "x"}, nil, "", false},
-		{"403", Result{Status: 403, Body: "x"}, nil, "", false},
-		{"404", Result{Status: 404, Body: "x"}, nil, "", false},
-		{"429", Result{Status: 429, Body: "x"}, nil, "", false},
-		{"500", Result{Status: 500, Body: "x"}, nil, "", false},
-		{"302", Result{Status: 302, Body: "x"}, nil, "", false},
-		{"cf-mitigated", Result{Status: 200, Body: "x", Headers: http.Header{"Cf-Mitigated": {"challenge"}}}, nil, "", false},
-		{"challenge body", Result{Status: 200, Body: "<script>_cf_chl_opt=1</script>"}, nil, "", false},
-		{"attention required", Result{Status: 200, Body: "Attention Required | Cloudflare"}, nil, "", false},
-		{"empty body", Result{Status: 200, Body: ""}, nil, "", false},
-		{"contains match", Result{Status: 200, Body: "hello world"}, nil, "world", true},
-		{"contains miss", Result{Status: 200, Body: "hello"}, nil, "world", false},
-		{"error", Result{}, errors.New("boom"), "", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := discoverySucceeded(tc.result, tc.err, tc.contains); got != tc.want {
-				t.Fatalf("discoverySucceeded = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
 
 func TestDiscoverFetchMethodStopsAtPlain(t *testing.T) {
 	browserExecutable(t)
@@ -124,7 +91,7 @@ func TestDiscoverExhaustsMethodsAfterRefusalOrMismatch(t *testing.T) {
 			defer browser.Close()
 			fingerprints := newFingerprintPool()
 			defer fingerprints.close()
-			report := (diagnosticRun{capture: testBrowserHeaders, browser: browser, fingerprints: fingerprints, budget: time.Second}).discover(t.Context(), donor.URL, "missing", requestDefaults{TimeoutMS: 1000})
+			report := (diagnosticRun{capture: testBrowserHeaders, browser: browser, fingerprints: fingerprints, budget: time.Second}).discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=missing"), requestDefaults{TimeoutMS: 1000})
 			if report.StopReason != "no_match" || hits.Load() != 2 || len(report.Attempts) != 3 || report.Attempts[0].Outcome != tc.outcome {
 				t.Fatalf("отчёт=%+v запросов=%d", report, hits.Load())
 			}
@@ -148,7 +115,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	c.Diagnose.ProxyLimit = new(1)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
-	if err := diagnoseURL(source.URL, "ready", "", false, c, &out, true); err != nil {
+	if err := diagnoseURL(source.URL, parsedContentChecks(t, "--contains=ready"), "", false, c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -179,7 +146,7 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	// The target is the same loopback server that backs proxy "b"; with
 	// direct_last=false there is no direct route, so success proves the ladder
 	// advanced past the refusing proxy "a" to proxy "b".
-	if err := diagnoseURL(working.URL, "ready", "", false, c, &out, true); err != nil {
+	if err := diagnoseURL(working.URL, parsedContentChecks(t, "--contains=ready"), "", false, c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -270,8 +237,50 @@ func TestDiscoverCapturesHeadersWithoutSendingNavigation(t *testing.T) {
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	run := diagnosticRun{fingerprints: fingerprints, budget: 15 * time.Second}
-	report := run.discover(context.Background(), donor.URL, "matching content", requestDefaults{TimeoutMS: 10000})
+	report := run.discover(context.Background(), donor.URL, parsedContentChecks(t, "--contains=matching content"), requestDefaults{TimeoutMS: 10000})
 	if report.Method != "plain" || hits.Load() != 1 || report.Operation == nil || report.Operation.Request.Headers["User-Agent"] == "" {
 		t.Fatalf("report=%+v hits=%d", report, hits.Load())
+	}
+}
+
+func TestDiscoverURLAllowsPagePOST(t *testing.T) {
+	browserExecutable(t)
+	setDiagnosticConfig(t, `{"diagnose":{"budget":"45s"},"request_defaults":{"timeout_ms":15000}}`)
+	var posts, gets, other atomic.Int32
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/write" && r.Method == http.MethodPost {
+			posts.Add(1)
+			_, _ = io.WriteString(w, "Pear ready")
+			return
+		}
+		if r.Method != http.MethodGet {
+			other.Add(1)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		gets.Add(1)
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, `<!doctype html><main id="ready">Loading</main><script>
+const request = new XMLHttpRequest();
+request.open('POST', '/write', false);
+request.send('fixture');
+document.querySelector('#ready').textContent = request.responseText;
+</script>`)
+	}))
+	defer source.Close()
+	var out bytes.Buffer
+	err := diagnoseCommand([]string{"--url", source.URL, "--contains=Pear ready", "--json"}, &out, io.Discard)
+	var report discoveryReport
+	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+	if err != nil || report.Method != "browser" || report.Operation == nil || report.StopReason != "" {
+		t.Fatalf("error=%v method=%s stop=%s attempts=%+v", err, report.Method, report.StopReason, report.Attempts)
+	}
+	if posts.Load() != 1 || gets.Load() < 3 || other.Load() != 0 {
+		t.Fatalf("posts=%d gets=%d other=%d", posts.Load(), gets.Load(), other.Load())
+	}
+	if method := report.Operation.Request.Method; method != "" && method != http.MethodGet {
+		t.Fatalf("initial method=%s", report.Operation.Request.Method)
 	}
 }

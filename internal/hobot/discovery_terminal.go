@@ -152,6 +152,9 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 	t.count++
 	start := time.Now()
 	name := fmt.Sprintf("%02d  %-15s  %-18s", t.count, item.Method, safeLabel(item.Route))
+	if t.width < 90 {
+		name = fmt.Sprintf("%02d  %s  %s", t.count, item.Method, safeLabel(item.Route))
+	}
 	stop := t.live(func() string {
 		trace.mu.Lock()
 		phase := trace.phase
@@ -166,7 +169,7 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 	})
 	return func(result discoveryAttempt) {
 		stop()
-		code, mark, description := red, "×", discoveryOutcomeText(result.Outcome)
+		code, mark, description := red, "×", discoveryAttemptText(result)
 		switch result.Outcome {
 		case "success":
 			code, mark, description = green, "✓", "Matched"

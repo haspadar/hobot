@@ -7,13 +7,14 @@ import (
 
 // discoveryAttempt contains only bounded classifications, never upstream data.
 type discoveryAttempt struct {
-	Method       string `json:"method"`
-	Route        string `json:"route"`
-	SourceStatus int    `json:"source_status,omitempty"`
-	Outcome      string `json:"outcome"`
+	ContentCheckFailed string `json:"content_check_failed,omitempty"`
+	Method             string `json:"method"`
+	Route              string `json:"route"`
+	SourceStatus       int    `json:"source_status,omitempty"`
+	Outcome            string `json:"outcome"`
 }
 
-func discoveryOutcome(result Result, err error, ctx context.Context, contains string) string {
+func discoveryOutcome(result Result, err error, ctx context.Context) string {
 	switch {
 	case discoveryRefused(result):
 		return "refusal"
@@ -27,8 +28,6 @@ func discoveryOutcome(result Result, err error, ctx context.Context, contains st
 		return "source_status"
 	case discoveryBody(result) == "":
 		return "empty_body"
-	case !discoverySucceeded(result, nil, contains):
-		return "content_mismatch"
 	default:
 		return "success"
 	}
@@ -43,7 +42,7 @@ func discoveryOutcomeText(outcome string) string {
 	case "empty_body":
 		return "empty response"
 	case "content_mismatch":
-		return "content did not match --contains"
+		return "content did not match"
 	case "source_status":
 		return "source status outside 2xx"
 	case "refusal":
@@ -72,4 +71,11 @@ func discoveryStopText(reason string) string {
 	default:
 		return discoveryOutcomeText(reason)
 	}
+}
+
+func discoveryAttemptText(item discoveryAttempt) string {
+	if item.Outcome == "content_mismatch" && item.ContentCheckFailed != "" {
+		return "Failed " + item.ContentCheckFailed
+	}
+	return discoveryOutcomeText(item.Outcome)
 }

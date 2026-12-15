@@ -32,7 +32,7 @@ func TestDiscoveryOfflineFallback(t *testing.T) {
 			c.Diagnose.DirectLast = allow
 			c.Proxies = map[string]string{"z": dead.URL, "a": dead.URL}
 			var out bytes.Buffer
-			err := diagnoseURL(source.URL, "", "", false, c, &out, true)
+			err := diagnoseURL(source.URL, nil, "", false, c, &out, true)
 			var report discoveryReport
 			if err == nil || json.Unmarshal(out.Bytes(), &report) != nil || !reflect.DeepEqual(report.UnavailableProxies, []string{"a"}) {
 				t.Fatalf("report=%s error=%v", out.String(), err)
@@ -128,7 +128,7 @@ func TestProbeCancellationDoesNotFallBack(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	result := make(chan discoveryReport, 1)
-	go func() { result <- run.discover(ctx, "http://127.0.0.1:1/", "", requestDefaults{}) }()
+	go func() { result <- run.discover(ctx, "http://127.0.0.1:1/", nil, requestDefaults{}) }()
 	select {
 	case <-arrived:
 		cancel()
