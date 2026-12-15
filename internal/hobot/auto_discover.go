@@ -11,24 +11,6 @@ import (
 	"strings"
 )
 
-// discoverySucceeded сообщает, отдал ли донор настоящее содержимое, а не отказ.
-func discoverySucceeded(result Result, err error, contains string) bool {
-	if err != nil {
-		return false
-	}
-	if result.Status < 200 || result.Status >= 300 {
-		return false
-	}
-	if discoveryRefused(result) {
-		return false
-	}
-	body := discoveryBody(result)
-	if len(body) == 0 {
-		return false
-	}
-	return contains == "" || strings.Contains(body, contains)
-}
-
 func discoveryBody(result Result) string {
 	if result.BodyEncoding == "base64" {
 		decoded, err := base64.StdEncoding.DecodeString(result.Body)
@@ -67,7 +49,7 @@ type discoveryReport struct {
 	URLRedacted        bool `json:"url_redacted,omitempty"`
 }
 
-func (r diagnosticRun) discover(ctx context.Context, target, contains string, defaults requestDefaults) discoveryReport {
+func (r diagnosticRun) discover(ctx context.Context, target string, checks discoveryContentChecks, defaults requestDefaults) discoveryReport {
 	ctx, cancel := context.WithTimeout(ctx, r.budget)
 	defer cancel()
 
@@ -89,12 +71,12 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 		r.browser = diagnosticChromium("", true, r.display...)
 		defer r.browser.Close()
 	}
-	report := r.discoverRoutes(ctx, target, contains, defaults, routes, headers)
+	report := r.discoverRoutes(ctx, target, checks, defaults, routes, headers)
 	report.UnavailableProxies = unavailable
 	return report
 }
 
-func (r diagnosticRun) discoverRoutes(ctx context.Context, target, contains string, defaults requestDefaults, routes []string, headers map[string]string) discoveryReport {
+func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks discoveryContentChecks, defaults requestDefaults, routes []string, headers map[string]string) discoveryReport {
 	stages := []string{"plain", "tls_fingerprint"}
 	if r.solver != "" {
 		stages = append(stages, "flaresolverr")
@@ -124,7 +106,7 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target, contains stri
 				operation.Retry = optionalBool{set: true}
 				operation.idleTimeoutSet = true
 			}
-			report := r.discoverStage(ctx, method, transport, operation, contains)
+			report := r.discoverStage(ctx, method, transport, operation, checks)
 			attempts = append(attempts, report.Attempts...)
 			if report.proxyUnavailable {
 				dead[route] = true
@@ -181,7 +163,7 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 	}
 }
 
-func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, contains string) (report discoveryReport) {
+func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, checks discoveryContentChecks) (report discoveryReport) {
 	item := discoveryAttempt{Method: method, Route: "direct", Outcome: "error"}
 	if operation.Proxy != "" {
 		item.Route = "proxy:" + operation.Proxy
@@ -190,7 +172,7 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		item.Route = "solver-owned"
 	}
 	defer func() { report.Attempts = []discoveryAttempt{item} }()
-	trace := &diagnosticTrace{phase: "setup"}
+	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser"}
 	if r.terminal != nil {
 		finish := r.terminal.attempt(item, trace)
 		defer func() { finish(item) }()
@@ -209,7 +191,7 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	if item.SourceStatus == 0 {
 		item.SourceStatus = result.Status
 	}
-	item.Outcome = discoveryOutcome(result, err, attempt, contains)
+	item.Outcome = discoveryOutcome(result, err, attempt)
 	if operation.Proxy != "" && item.SourceStatus == 0 && errors.Is(err, errDiagnosticProxyUnavailable) && attempt.Err() == nil {
 		item.Outcome = "proxy_unavailable"
 		return discoveryReport{proxyUnavailable: true}
@@ -220,15 +202,21 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		return discoveryReport{}
 	case unsafe:
 		item.Outcome = "unsafe_method_blocked"
-		return discoveryReport{StopReason: "unsafe_method_blocked"}
+		return discoveryReport{StopReason: discoveryStop(ctx)}
 	case childTarget:
 		item.Outcome = "child_target_blocked"
-		return discoveryReport{StopReason: "child_target_blocked"}
+		return discoveryReport{StopReason: discoveryStop(ctx)}
 	}
 	if reason := discoveryStop(ctx); reason != "" {
 		return discoveryReport{StopReason: reason}
 	}
-	if attempt.Err() != nil || !discoverySucceeded(result, err, contains) {
+	if item.Outcome == "success" {
+		item.ContentCheckFailed = checks.firstFailure(discoveryBody(result))
+		if item.ContentCheckFailed != "" {
+			item.Outcome = "content_mismatch"
+		}
+	}
+	if attempt.Err() != nil || item.Outcome != "success" {
 		return discoveryReport{}
 	}
 	if transport == "flaresolverr" {
@@ -265,7 +253,7 @@ func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) er
 		if item.SourceStatus != 0 {
 			status = fmt.Sprint(item.SourceStatus)
 		}
-		if _, err := fmt.Fprintf(out, "%d. %s | %s | source=%s | %s\n", i+1, item.Method, item.Route, status, discoveryOutcomeText(item.Outcome)); err != nil {
+		if _, err := fmt.Fprintf(out, "%d. %s | %s | source=%s | %s\n", i+1, item.Method, item.Route, status, discoveryAttemptText(item)); err != nil {
 			return err
 		}
 	}
