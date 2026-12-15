@@ -19,14 +19,19 @@ import (
 
 func TestDiscoveryAttemptOutcomes(t *testing.T) {
 	for _, tc := range []struct {
-		name, body, contains, want string
-		status                     int
-		err                        error
+		name, body, want string
+		status           int
+		err              error
 	}{
 		{name: "success", body: "catalog", status: 200, want: "success"},
 		{name: "empty 200", status: 200, want: "empty_body"},
-		{name: "mismatch", body: "other", contains: "catalog", status: 200, want: "content_mismatch"},
 		{name: "status", status: 500, body: "failure", want: "source_status"},
+		{name: "redirect", status: 302, body: "moved", want: "source_status"},
+		{name: "not found", status: 404, body: "missing", want: "source_status"},
+		{name: "rate limited", status: 429, body: "wait", want: "source_status"},
+		{name: "unauthorized", status: 401, body: "denied", want: "refusal"},
+		{name: "script challenge", status: 200, body: "_cf_chl_opt", want: "refusal"},
+		{name: "attention challenge", status: 200, body: "Attention Required", want: "refusal"},
 		{name: "error", err: errors.New("http://secret.invalid/?key=private"), want: "error"},
 		{name: "deadline", err: context.DeadlineExceeded, want: "timeout"},
 		{name: "idle", err: errUpstreamIdleTimeout, want: "timeout"},
@@ -35,7 +40,7 @@ func TestDiscoveryAttemptOutcomes(t *testing.T) {
 		{name: "challenge", body: "Just a moment", status: 200, want: "refusal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := discoveryOutcome(Result{Status: tc.status, Body: tc.body}, tc.err, t.Context(), tc.contains); got != tc.want {
+			if got := discoveryOutcome(Result{Status: tc.status, Body: tc.body}, tc.err, t.Context()); got != tc.want {
 				t.Fatalf("outcome=%s, want %s", got, tc.want)
 			}
 		})
@@ -58,7 +63,7 @@ func TestDiscoverPlainDoesNotReopenBrowser(t *testing.T) {
 	}))
 	defer donor.Close()
 	run := diagnosticRun{capture: testBrowserHeaders, browser: browser, budget: time.Second}
-	report := run.discover(t.Context(), donor.URL, "catalog", requestDefaults{TimeoutMS: 1000})
+	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 1000})
 	want := []discoveryAttempt{{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "success"}}
 	if report.Method != "plain" || report.StopReason != "" || hits.Load() != 1 || !reflect.DeepEqual(report.Attempts, want) {
 		t.Fatalf("report=%+v requests=%d", report, hits.Load())
@@ -79,7 +84,7 @@ func TestDiscoverRetainsAttemptsBeforeWinner(t *testing.T) {
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, budget: time.Second}
-	report := run.discover(t.Context(), donor.URL, "catalog", requestDefaults{TimeoutMS: 1000})
+	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 1000})
 	want := []discoveryAttempt{
 		{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "empty_body"},
 		{Method: "tls_fingerprint", Route: "direct", SourceStatus: 200, Outcome: "success"},
@@ -99,7 +104,7 @@ func TestDiscoverCancellationPreservesStartedAttempt(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer donor.Close()
-	report := (diagnosticRun{capture: testBrowserHeaders, budget: time.Second}).discover(ctx, donor.URL, "", requestDefaults{TimeoutMS: 1000})
+	report := (diagnosticRun{capture: testBrowserHeaders, budget: time.Second}).discover(ctx, donor.URL, nil, requestDefaults{TimeoutMS: 1000})
 	if report.StopReason != "cancelled" || hits.Load() != 1 || len(report.Attempts) != 1 || report.Attempts[0].Outcome != "cancelled" {
 		t.Fatalf("report=%+v requests=%d", report, hits.Load())
 	}
@@ -108,7 +113,7 @@ func TestDiscoverCancellationPreservesStartedAttempt(t *testing.T) {
 func TestDiscoverPrecancelledHasNoAttempts(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	report := (diagnosticRun{capture: testBrowserHeaders, budget: time.Second}).discover(ctx, "http://unused.invalid/", "", requestDefaults{})
+	report := (diagnosticRun{capture: testBrowserHeaders, budget: time.Second}).discover(ctx, "http://unused.invalid/", nil, requestDefaults{})
 	if report.StopReason != "cancelled" || len(report.Attempts) != 0 {
 		t.Fatalf("report=%+v", report)
 	}
@@ -147,7 +152,7 @@ func TestDiscoverErrorDoesNotDiscloseTarget(t *testing.T) {
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	run := diagnosticRun{capture: testBrowserHeaders, budget: time.Second, browser: browser, fingerprints: fingerprints}
-	report := run.discover(t.Context(), donor.URL+"/private-path?q=private-query#private-fragment", "private-content", requestDefaults{TimeoutMS: 1000})
+	report := run.discover(t.Context(), donor.URL+"/private-path?q=private-query#private-fragment", parsedContentChecks(t, "--contains=private-content"), requestDefaults{TimeoutMS: 1000})
 	for _, asJSON := range []bool{false, true} {
 		var out bytes.Buffer
 		if err := writeDiscoveryReport(&out, report, asJSON); err != nil {
@@ -177,7 +182,7 @@ func TestDiscoverHeaderCaptureFailureIsReported(t *testing.T) {
 			run := diagnosticRun{budget: time.Second, capture: func(context.Context, string) (map[string]string, error) {
 				return map[string]string{"User-Agent": ua}, nil
 			}}
-			report := run.discover(t.Context(), server.URL, "", requestDefaults{TimeoutMS: 1000})
+			report := run.discover(t.Context(), server.URL, nil, requestDefaults{TimeoutMS: 1000})
 			if report.StopReason != "headers_unavailable" || len(report.Attempts) != 0 || hits.Load() != 0 {
 				t.Fatalf("report=%+v hits=%d", report, hits.Load())
 			}

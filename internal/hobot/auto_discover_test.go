@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,38 +15,6 @@ import (
 
 	"github.com/chromedp/cdproto/network"
 )
-
-func TestDiscoverySucceeded(t *testing.T) {
-	cases := []struct {
-		name     string
-		result   Result
-		err      error
-		contains string
-		want     bool
-	}{
-		{"real content", Result{Status: 200, Body: "hello"}, nil, "", true},
-		{"401", Result{Status: 401, Body: "x"}, nil, "", false},
-		{"403", Result{Status: 403, Body: "x"}, nil, "", false},
-		{"404", Result{Status: 404, Body: "x"}, nil, "", false},
-		{"429", Result{Status: 429, Body: "x"}, nil, "", false},
-		{"500", Result{Status: 500, Body: "x"}, nil, "", false},
-		{"302", Result{Status: 302, Body: "x"}, nil, "", false},
-		{"cf-mitigated", Result{Status: 200, Body: "x", Headers: http.Header{"Cf-Mitigated": {"challenge"}}}, nil, "", false},
-		{"challenge body", Result{Status: 200, Body: "<script>_cf_chl_opt=1</script>"}, nil, "", false},
-		{"attention required", Result{Status: 200, Body: "Attention Required | Cloudflare"}, nil, "", false},
-		{"empty body", Result{Status: 200, Body: ""}, nil, "", false},
-		{"contains match", Result{Status: 200, Body: "hello world"}, nil, "world", true},
-		{"contains miss", Result{Status: 200, Body: "hello"}, nil, "world", false},
-		{"error", Result{}, errors.New("boom"), "", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := discoverySucceeded(tc.result, tc.err, tc.contains); got != tc.want {
-				t.Fatalf("discoverySucceeded = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
 
 func TestDiscoverFetchMethodStopsAtPlain(t *testing.T) {
 	browserExecutable(t)
@@ -124,7 +91,7 @@ func TestDiscoverExhaustsMethodsAfterRefusalOrMismatch(t *testing.T) {
 			defer browser.Close()
 			fingerprints := newFingerprintPool()
 			defer fingerprints.close()
-			report := (diagnosticRun{capture: testBrowserHeaders, browser: browser, fingerprints: fingerprints, budget: time.Second}).discover(t.Context(), donor.URL, "missing", requestDefaults{TimeoutMS: 1000})
+			report := (diagnosticRun{capture: testBrowserHeaders, browser: browser, fingerprints: fingerprints, budget: time.Second}).discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=missing"), requestDefaults{TimeoutMS: 1000})
 			if report.StopReason != "no_match" || hits.Load() != 2 || len(report.Attempts) != 3 || report.Attempts[0].Outcome != tc.outcome {
 				t.Fatalf("отчёт=%+v запросов=%d", report, hits.Load())
 			}
@@ -148,7 +115,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	c.Diagnose.ProxyLimit = new(1)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
-	if err := diagnoseURL(source.URL, "ready", "", c, &out, true); err != nil {
+	if err := diagnoseURL(source.URL, parsedContentChecks(t, "--contains=ready"), "", c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -179,7 +146,7 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	// The target is the same loopback server that backs proxy "b"; with
 	// direct_last=false there is no direct route, so success proves the ladder
 	// advanced past the refusing proxy "a" to proxy "b".
-	if err := diagnoseURL(working.URL, "ready", "", c, &out, true); err != nil {
+	if err := diagnoseURL(working.URL, parsedContentChecks(t, "--contains=ready"), "", c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -270,7 +237,7 @@ func TestDiscoverCapturesHeadersWithoutSendingNavigation(t *testing.T) {
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	run := diagnosticRun{fingerprints: fingerprints, budget: 15 * time.Second}
-	report := run.discover(context.Background(), donor.URL, "matching content", requestDefaults{TimeoutMS: 10000})
+	report := run.discover(context.Background(), donor.URL, parsedContentChecks(t, "--contains=matching content"), requestDefaults{TimeoutMS: 10000})
 	if report.Method != "plain" || hits.Load() != 1 || report.Operation == nil || report.Operation.Request.Headers["User-Agent"] == "" {
 		t.Fatalf("report=%+v hits=%d", report, hits.Load())
 	}

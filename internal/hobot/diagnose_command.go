@@ -21,7 +21,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	options := addConfigurationFlags(flags)
 	planPath := flags.String("plan", "", "JSON with an explicit cases list for one authorized URL")
 	discoverURL := flags.String("url", "", "one URL for automatic method discovery (mutually exclusive with --plan)")
-	contains := flags.String("contains", "", "real page marker: text required in the body")
+	checks := addDiscoveryContentFlags(flags)
 
 	jsonOutput := flags.Bool("json", false, "machine-readable report without bodies, cookies or URL query")
 	curlEnabled := flags.Bool("enable-curl", false, "explicitly enable reference curl if installed")
@@ -30,11 +30,17 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	selected := flags.String("select", "", "successful case name for manual Operation export")
 	output := flags.String("output", "", "new Operation file; requires --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (capture Chromium headers → plain → fingerprint → local FlareSolverr reference → browser); direct route only without diagnose.proxy_limit; set the limit in the user configuration (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against --contains when specified\nSettings: user configuration directory, hobot/diagnose.json (budget, timeouts and routes)\n--url requires Chromium and a display or xvfb-run on Linux\n--url report: proxy checks, captured headers and live attempts in a terminal; use --json for automation\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
+		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (capture Chromium headers → plain → fingerprint → local FlareSolverr reference → browser); direct route only without diagnose.proxy_limit; set the limit in the user configuration (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against all supplied content conditions\nSettings: user configuration directory, hobot/diagnose.json (budget, timeouts and routes)\n--url requires Chromium and a display or xvfb-run on Linux\n--url report: proxy checks, captured headers and live attempts in a terminal; use --json for automation\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
 		return err
+	}
+	if err := checks.validate(); err != nil {
+		return err
+	}
+	if len(*checks) > 0 && (*planPath != "" || options.print) {
+		return errors.New("content conditions apply only with --url and cannot accompany --plan or --print-config")
 	}
 	if options.print {
 		return printConfiguration(out, c)
@@ -55,10 +61,10 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		if *solver != "" && (!*control || !diagnosticLoopback(*solver) || sensitiveDiagnosticURL(*solver) || !diagnosticLoopback(*discoverURL)) {
 			return errors.New("FlareSolverr requires --control-fixture and loopback source and solver URLs")
 		}
-		return diagnoseURL(*discoverURL, *contains, *solver, c, out, *jsonOutput)
+		return diagnoseURL(*discoverURL, *checks, *solver, c, out, *jsonOutput)
 	}
-	if *contains != "" {
-		return errors.New("--contains applies only with --url")
+	if len(*checks) > 0 {
+		return errors.New("content conditions apply only with --url")
 	}
 	if (*selected == "") != (*output == "") {
 		return errors.New("--select and --output must be specified together")
@@ -119,7 +125,7 @@ func diagnosticOutcome(report diagnosticReport, selecting bool) error {
 	return nil
 }
 
-func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer, asJSON bool) error {
+func diagnoseURL(rawURL string, checks discoveryContentChecks, solver string, c configuration, out io.Writer, asJSON bool) error {
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -131,7 +137,7 @@ func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer
 	}
 	run := diagnosticRun{routes: routes, discoveryPolicy: c.Diagnose, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
 	run.terminal = newDiscoveryTerminal(out, rawURL, asJSON)
-	report := run.discover(ctx, rawURL, contains, c.RequestDefaults)
+	report := run.discover(ctx, rawURL, checks, c.RequestDefaults)
 	if run.terminal != nil {
 		if err := run.terminal.finish(report); err != nil {
 			return err

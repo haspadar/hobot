@@ -108,6 +108,21 @@ Plans contain 1–256 unique named cases for the same URL. Cases run sequentiall
 
 HTTP 401/403 or a detected challenge is recorded as a refusal attempt and the ladder continues to the next route or method; it does not stop discovery. Detection covers `Cf-Mitigated: challenge` and `_cf_chl_opt`; it is not a universal protection classifier. A content-check failure must be inspected rather than treated as permission to bypass access controls
 
+## Combine URL content checks
+
+Use repeated `--contains`, `--not-contains`, `--matches` and `--not-matches` with `--url`. All conditions must pass (AND) for every candidate method: plain, TLS fingerprint, the optional local solver reference and browser. Substrings are case-sensitive; regular expressions use Go regexp syntax and search the response body unless anchored. Go inline flags such as `(?i)` explicitly change regexp matching. Checks use the body, not response headers; base64 bodies are decoded first
+
+```sh
+hobot diagnose --url http://127.0.0.1:8083/ \
+  --contains 'catalog' --contains 'Price' \
+  --not-contains 'Sign in' --matches 'item-[0-9]+' \
+  --not-matches '(?i)temporarily unavailable' --json
+```
+
+A mismatch records `content_mismatch` and discovery continues. The first failed condition in command-line order is identified by its flag and one-based occurrence within that flag, for example `--contains #2`. Interactive progress shows `Failed --contains #2`; text also shows `Failed --contains #2` and JSON adds `content_check_failed` to that attempt. Condition values and regex errors are never included in these labels or validation errors. The field is absent on other outcomes
+
+Empty values and invalid regular expressions fail before network activity. These flags cannot accompany `--plan` or `--print-config`. Omitting all conditions preserves the nonempty 2xx check. Refusals, challenges and empty bodies keep their existing priority. Explicit plans retain their existing single `check.contains` contract
+
 ## Read the report
 
 `source_status` belongs to the source, while `client_status`, `client_http_status`, `phase` and `error_kind` describe the local attempt. The HTTP-like client code is a diagnostic classification, not a call to a running Hobot API. An upstream refusal can therefore show source 403 with client classification 200 and `refusal`

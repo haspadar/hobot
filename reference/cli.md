@@ -23,3 +23,5 @@ Move settings from `--config` or `--proxy-config` into the [diagnostic user file
 Set `diagnose.proxy_limit` only in configuration (1–256). Remove an old value of zero for direct-only discovery. With a limit, direct access is allowed only if `direct_last` is true. Check trusted per-user settings with `hobot diagnose --print-config` before accessing a source.
 
 See the [local exercise and report format](../examples/diagnose/) or the [diagnostic skill](../skills/hobot/SKILL.md).
+
+URL discovery accepts repeated `--contains`, `--not-contains`, `--matches` and `--not-matches` with AND semantics. Substrings are case-sensitive; regex checks use Go regexp against the body. Empty values and invalid regexes fail before requests. Content flags cannot accompany `--plan` or `--print-config`. A mismatch continues discovery and identifies the first failed condition in argument order, such as `--not-contains #2`, without its value. Progress shows `Failed --not-contains #2`; JSON adds the optional attempt field `content_check_failed`. See [combined content checks](../examples/diagnose/#combine-url-content-checks)

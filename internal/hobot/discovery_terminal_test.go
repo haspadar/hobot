@@ -29,7 +29,7 @@ func TestDiscoveryTerminalStages(t *testing.T) {
 	}))
 	defer source.Close()
 	run := diagnosticRun{terminal: view, budget: time.Second, routes: routes, capture: testBrowserHeaders, discoveryPolicy: diagnoseConfiguration{ProxyLimit: new(1), DirectLast: true}}
-	report := run.discover(t.Context(), source.URL+"/?q=hidden", "pear", requestDefaults{TimeoutMS: 1000})
+	report := run.discover(t.Context(), source.URL+"/?q=hidden", parsedContentChecks(t, "--contains=pear"), requestDefaults{TimeoutMS: 1000})
 	if err := view.finish(report); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestDiscoveryHeaderBudget(t *testing.T) {
 			return nil, nil
 		}
 	}}
-	report := run.discover(t.Context(), "http://unused.invalid/", "", requestDefaults{TimeoutMS: 10000})
+	report := run.discover(t.Context(), "http://unused.invalid/", nil, requestDefaults{TimeoutMS: 10000})
 	if report.StopReason != "budget" || len(report.Attempts) > 0 {
 		t.Fatal(report)
 	}
