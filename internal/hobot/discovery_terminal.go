@@ -20,6 +20,8 @@ const (
 )
 
 type discoveryTerminal struct {
+	verbosity  int
+	plain      bool
 	stepNumber int
 	stage      string
 	out        io.Writer
@@ -30,18 +32,26 @@ type discoveryTerminal struct {
 	err        error
 }
 
-func newDiscoveryTerminal(out io.Writer, raw string, json bool) *discoveryTerminal {
+func newDiscoveryTerminal(out io.Writer, raw string, json bool, level int) *discoveryTerminal {
 	f, ok := out.(*os.File)
-	if json || !ok || os.Getenv("TERM") == "dumb" || !term.IsTerminal(int(f.Fd())) {
+	if json || level == 0 {
 		return nil
+	}
+	if !ok || os.Getenv("TERM") == "dumb" || !term.IsTerminal(int(f.Fd())) {
+		if level >= 2 {
+			return nil
+		}
+		return &discoveryTerminal{out: out, verbosity: level, plain: true}
 	}
 	width, _, _ := term.GetSize(int(f.Fd()))
 	if width <= 0 {
 		width = 80
 	}
-	t := &discoveryTerminal{out: out, color: os.Getenv("NO_COLOR") == "", width: width, started: time.Now()}
+	t := &discoveryTerminal{verbosity: level, out: out, color: os.Getenv("NO_COLOR") == "", width: width, started: time.Now()}
 	u, _ := url.Parse(raw)
-	t.write("\n  %s  %s  %s\n\n", t.paint("1;36", "hobot"), t.paint(muted, "/ discover"), safeLabel(u.Host))
+	if level >= 2 {
+		t.write("\n  %s  %s  %s\n\n", t.paint("1;36", "hobot"), t.paint(muted, "/ discover"), safeLabel(u.Host))
+	}
 	return t
 }
 
@@ -69,6 +79,9 @@ func (t *discoveryTerminal) write(format string, args ...any) {
 
 // Only the ticker writes while the attempt runs. Join it before committing a row.
 func (t *discoveryTerminal) live(label func() string) func() {
+	if t.plain {
+		return func() {}
+	}
 	start := time.Now()
 	draw := func() {
 		elapsed := time.Since(start)
@@ -100,6 +113,9 @@ func (t *discoveryTerminal) live(label func() string) func() {
 
 func (t *discoveryTerminal) step(n int, title string) {
 	t.stepNumber = n
+	if t.verbosity < 2 {
+		return
+	}
 	t.write("  %s  %s\n", t.paint("1;36", fmt.Sprintf("%d/3", n)), t.paint("1", title))
 }
 
@@ -110,6 +126,10 @@ func (t *discoveryTerminal) probes(total int) func([]string, []string) {
 		stop()
 		if routes == nil && down == nil && total > 0 {
 			t.write("    %s\n", t.paint(amber, "Check interrupted"))
+			return
+		}
+		if t.verbosity < 2 {
+			t.write("%d/%d proxies reachable\n", total-len(down), total)
 			return
 		}
 		selected := len(routes)
@@ -145,11 +165,14 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 	if t.count == 0 {
 		t.step(3, "Try every method")
 	}
-	if item.Method == "tls_fingerprint" && t.stage != item.Method {
+	if t.verbosity >= 2 && item.Method == "tls_fingerprint" && t.stage != item.Method {
 		t.write("\n  %s  chrome_154\n", t.paint(cyan, "TLS profile"))
 	}
 	t.stage = item.Method
 	t.count++
+	if t.plain {
+		t.write("Trying %s | %s\n", item.Method, safeLabel(item.Route))
+	}
 	start := time.Now()
 	name := fmt.Sprintf("%02d  %-15s  %-18s", t.count, item.Method, safeLabel(item.Route))
 	if t.width < 90 {
@@ -187,6 +210,12 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 }
 
 func (t *discoveryTerminal) finish(report discoveryReport) error {
+	if t.verbosity < 2 {
+		if t.err != nil {
+			return t.err
+		}
+		return writeDiscoverySummary(t.out, report)
+	}
 	for t.stepNumber < 3 {
 		next := t.stepNumber + 1
 		t.step(next, []string{"", "Check proxies", "Capture browser headers", "Try every method"}[next])
@@ -217,6 +246,10 @@ func (t *discoveryTerminal) finish(report discoveryReport) error {
 }
 
 func (t *discoveryTerminal) headers(headers map[string]string, virtual bool) {
+	if t.verbosity < 2 {
+		t.write("Browser headers captured\n")
+		return
+	}
 	source := "✓ Chromium"
 	if virtual {
 		source += " · Xvfb"

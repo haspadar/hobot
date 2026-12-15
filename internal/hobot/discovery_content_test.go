@@ -159,7 +159,7 @@ func TestDiscoveryContentPreservesOutcomePriority(t *testing.T) {
 
 func TestDiscoveryContentTerminalFailureLabel(t *testing.T) {
 	var out bytes.Buffer
-	terminal := &discoveryTerminal{out: &out, width: 100}
+	terminal := &discoveryTerminal{verbosity: 2, out: &out, width: 100}
 	item := discoveryAttempt{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "content_mismatch", ContentCheckFailed: "--not-contains #2"}
 	finish := terminal.attempt(item, &diagnosticTrace{phase: "body"})
 	finish(item)
@@ -222,7 +222,7 @@ func TestDiscoveryContentAllMethods(t *testing.T) {
 func TestDiscoveryContentNarrowTerminal(t *testing.T) {
 	for _, route := range []string{"direct", "proxy:example"} {
 		var out bytes.Buffer
-		terminal := &discoveryTerminal{out: &out, width: 80}
+		terminal := &discoveryTerminal{verbosity: 2, out: &out, width: 80}
 		item := discoveryAttempt{Method: "tls_fingerprint", Route: route, SourceStatus: 200, Outcome: "content_mismatch", ContentCheckFailed: "--not-contains #2"}
 		finish := terminal.attempt(item, &diagnosticTrace{phase: "body"})
 		finish(item)
