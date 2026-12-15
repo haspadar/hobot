@@ -10,8 +10,10 @@ The recipe starts a read-only loopback fixture and runs discovery with an isolat
 ## Guide for agents
 
 ```sh
-hobot discover --url https://example.com/ --contains 'Example Domain' --json
+hobot discover https://example.com/ --contains 'Example Domain' --json
 ```
+
+Use `hobot discover <url> [options]`; options can precede or follow the URL. The legacy `--url <url>` and `--url=<url>` forms remain supported. Missing targets, extra addresses and mixing forms are rejected without printing supplied values. `--help` and `--print-config` do not require a URL
 
 Discovery captures ordinary headers from a headed Chromium navigation aborted before contacting the source. It then tries every eligible route for plain, TLS fingerprint, each configured Cloudflare solver in order, and browser. It continues after success, refusal, mismatch and transport failure. Unreachable routes are skipped after a connection failure. Solvers require a direct route and browser excludes credentialed proxies. No successful method shortens the search, including when every proxy probe failed and direct_last permits direct
 
@@ -30,7 +32,7 @@ Browser requests retain refusal/challenge detection and child-target protection.
 ## Combine URL content checks
 
 ```sh
-hobot discover --url https://example.com/ \
+hobot discover https://example.com/ \
   --contains 'Example' --not-contains 'Access denied' \
   --matches 'Domain' --not-matches 'captcha' --json
 ```

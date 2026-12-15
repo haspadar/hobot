@@ -157,7 +157,7 @@ def main():
             assert structured.returncode == 0 and len(report["attempts"]) == 3, report
             assert not (config_dir / "replays").exists(), "JSON created replay records"
             assert b"\x1b" not in structured.stdout
-            text, raw, code = tty_run(binary, ["discover", "--url", source + "/stable"], env, keys=True)
+            text, raw, code = tty_run(binary, ["discover", source + "/stable"], env, keys=True)
             assert code == 0 and "200 Matched" in text, text
             assert not re.search(rb"\x1b\[[0-9;]*m", raw), "NO_COLOR ignored"
             ids = re.findall(r"hobot fetch --replay ([0-9a-f]{24})", text)

@@ -7,9 +7,11 @@ Build with `go build -o hobot ./cmd/hobot`, or install the published binary
 | `hobot serve` | Start the synchronous HTTP service |
 | `hobot fetch https://example.com/` | Fetch one URL |
 | `hobot fetch --replay <id>` | Replay a saved discovery variant locally |
-| `hobot discover --url https://example.com/ --contains "Example Domain"` | Try every eligible fetch method and summarize matching methods |
+| `hobot discover https://example.com/ --contains "Example Domain"` | Try every eligible fetch method and summarize matching methods |
 | `hobot discover --help` | Inspect discovery flags |
 | `hobot discover --print-config` | Inspect effective redacted user configuration |
+
+`hobot discover <url> [options]` accepts options before or after its single address, for example `hobot discover -v https://example.com/ --contains "Example Domain"`. The compatibility forms `--url <url>` and `--url=<url>` remain supported. Do not repeat targets or mix positional and named forms. Missing, extra and invalid addresses fail before requests without printing their values. `--help` and `--print-config` work without an address. `--` ends option parsing
 
 Discovery runs plain, TLS fingerprint, each configured Cloudflare solver, then browser, even after success or refusal. Interactive default output is colored and compact: proxy counts without aliases, header capture, then aligned numbered results for every attempt. Each row gives the eligible total, method, status/verdict and elapsed time. Unsupported routes do not count; a route that fails to connect is removed from remaining candidates. `200 Matched` differs from `200 Mismatch`, `403 Forbidden`, `429 Rate limit` and `Timeout`. The active screen fits resizing terminals and returns completed rows to normal scrollback on exit. Press `d` to show or hide safe route, phase and captured header details while running; the hint remains visible. Ctrl+C cancels and restores terminal modes; completion never waits for a key. Keyboard handling requires foreground interactive stdin and never reads a pipe. `NO_COLOR` disables color
 

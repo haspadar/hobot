@@ -19,10 +19,10 @@ type discoveryContentChecks []discoveryContentCheck
 func addDiscoveryContentFlags(flags *flag.FlagSet) *discoveryContentChecks {
 	checks := new(discoveryContentChecks)
 	descriptions := []struct{ name, help string }{
-		{"contains", "case-sensitive substring required in the body (repeatable, AND; --url only)"},
-		{"not-contains", "case-sensitive substring forbidden in the body (repeatable, AND; --url only)"},
-		{"matches", "Go regexp required to match the body (repeatable, AND; --url only)"},
-		{"not-matches", "Go regexp forbidden to match the body (repeatable, AND; --url only)"},
+		{"contains", "case-sensitive substring required in the body (repeatable, AND; requires a URL)"},
+		{"not-contains", "case-sensitive substring forbidden in the body (repeatable, AND; requires a URL)"},
+		{"matches", "Go regexp required to match the body (repeatable, AND; requires a URL)"},
+		{"not-matches", "Go regexp forbidden to match the body (repeatable, AND; requires a URL)"},
 	}
 	for _, description := range descriptions {
 		count := 0
