@@ -35,11 +35,23 @@ func (t *idleTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	out := req.Clone(ctx)
 	// Prevent net/http from hiding compressed progress inside its gzip reader.
 	// Match its automatic gzip negotiation only for a known HTTP transport.
-	transport, known := next.(*http.Transport)
-	autoGzip := known && !transport.DisableCompression && out.Header.Get("Accept-Encoding") == "" &&
-		out.Header.Get("Range") == "" && out.Method != http.MethodHead
+	auto := false
+	fingerprint := false
+	switch transport := next.(type) {
+	case *http.Transport:
+		auto = !transport.DisableCompression
+	case *fingerprintTransport:
+		auto = true
+		fingerprint = true
+		next = fingerprintWire{transport}
+	}
+	autoGzip := auto && automaticGzipRequest(out)
 	if autoGzip {
-		out.Header.Set("Accept-Encoding", "gzip")
+		encoding := "gzip"
+		if fingerprint {
+			encoding = fingerprintAcceptEncoding
+		}
+		out.Header.Set("Accept-Encoding", encoding)
 	}
 	response, err := next.RoundTrip(out)
 	if err != nil {
@@ -49,7 +61,9 @@ func (t *idleTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	guard.progress()
 	body := &idleBody{ReadCloser: response.Body, guard: guard, parent: req.Context(), ctx: ctx}
 	response.Body = body
-	if autoGzip && strings.EqualFold(response.Header.Get("Content-Encoding"), "gzip") {
+	if fingerprint {
+		decodeFingerprintResponse(response)
+	} else if autoGzip && strings.EqualFold(response.Header.Get("Content-Encoding"), "gzip") {
 		response.Body = &idleGzipBody{body: body}
 		response.Header.Del("Content-Encoding")
 		response.Header.Del("Content-Length")

@@ -7,18 +7,15 @@ Provide reusable Cloudflare clearance for protected plain HTTP requests through 
 ## Requirements
 
 ### Requirement: The solver obtains a clearance
-
-The solver SHALL pass the Cloudflare challenge for the supplied URL and return a clearance consisting of cookies joined into one string and a User-Agent.
+The solver SHALL pass the Cloudflare challenge for the supplied URL and return cookies joined into one string and a User-Agent. Failures SHALL expose stable reasons without target URLs or arbitrary solver refusal text, preserving wrapped error identity internally.
 
 #### Scenario: The solver returned a clearance
-
 - **WHEN** the solver is given a URL protected by Cloudflare
-- **THEN** it returns cookies as a `name=val; name2=val2` string and a User-Agent
+- **THEN** it returns cookies as a name=value string and a User-Agent
 
 #### Scenario: The solver refused the request
-
 - **WHEN** the solver cannot pass the challenge
-- **THEN** the call returns an error containing the URL and the solver refusal description
+- **THEN** the call returns a stable solver refusal reason without the URL or solver-provided text
 
 ### Requirement: Clearance is cached per host
 

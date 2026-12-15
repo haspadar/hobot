@@ -57,7 +57,7 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &tooLarge) {
 			writeError(w, http.StatusRequestEntityTooLarge, "request too large")
 		} else {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeError(w, http.StatusBadRequest, publicValidationMessage(err))
 		}
 		return
 	}
@@ -82,13 +82,21 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	fetcher, err := h.operationFetcher(operation)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, publicValidationMessage(err))
 		return
 	}
 	result, err := fetcher.Fetch(ctx, operation)
 	if err != nil && (result.BodyError == nil || ctx.Err() != nil) {
-		writeError(w, fetchErrorStatus(ctx, err), err.Error())
+		writeError(w, fetchErrorStatus(ctx, err), safeFetchError(err).Error())
 		return
+	}
+	if result.BodyError != nil {
+		bodyError := *result.BodyError
+		bodyError.Message = "incomplete upstream body"
+		if err != nil {
+			bodyError.Message = safeFetchError(err).Error()
+		}
+		result.BodyError = &bodyError
 	}
 	if result.Results != nil {
 		writeJSON(w, struct {
@@ -99,51 +107,6 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, result)
-}
-
-func (h *FetchHandler) operationFetcher(operation Operation) (Fetcher, error) {
-	if operation.Proxy == "" && operation.TLSFingerprint == "" {
-		if operation.Mode == "browser" {
-			return h.Browser, nil
-		}
-		return h.Plain, nil
-	}
-	name := operation.Proxy
-	if operation.Proxy != "" {
-		for _, request := range operation.Requests {
-			if request.Cloudflare {
-				return nil, errors.New("proxy routing cannot be combined with cloudflare")
-			}
-		}
-		if pool := h.pools[name]; pool != nil {
-			if operation.Mode == "browser" && !pool.browserCompatible {
-				return nil, errors.New("browser proxy pool contains an endpoint with URL credentials")
-			}
-			name = pool.choose()
-		}
-		if h.proxies[name] == nil {
-			return nil, errors.New("unknown proxy or pool")
-		}
-	}
-	if operation.Mode == "browser" {
-		if fetcher := h.browserProxies[name]; fetcher != nil {
-			return fetcher, nil
-		}
-		return nil, errors.New("browser proxy does not support URL credentials")
-	}
-	if operation.TLSFingerprint != "" {
-		transport, err := h.fingerprints.transport(operation.TLSFingerprint, h.routes.endpoints[name])
-		if err != nil {
-			return nil, err
-		}
-		fingerprint := &PlainFetcher{Transport: transport, Base64Limit: h.base64Limit}
-		inner := Fetcher(fingerprint)
-		if h.solver != nil {
-			inner = &cloudflaredFetcher{solver: h.solver, next: fingerprint}
-		}
-		return hostLimitedFetcher{next: retryFetcher{next: inner}, policy: h.policy, route: name}, nil
-	}
-	return h.proxies[name], nil
 }
 
 func decodeOperation(body io.Reader) (Operation, error) {
@@ -167,15 +130,16 @@ func decodeOperationWithDefaults(body io.Reader, defaults *requestDefaults) (Ope
 	if defaults != nil {
 		defaults.apply(&operation)
 	}
-	if err := operation.validate(); err != nil {
+	prepared, err := prepareOperation(operation)
+	if err != nil {
 		return Operation{}, err
 	}
-	return operation, nil
+	return prepared.operation, nil
 }
 
 func fetchErrorStatus(ctx context.Context, err error) int {
 	switch {
-	case errors.Is(err, errBrowserBusy), errors.Is(err, errHostBusy), errors.Is(err, errCircuitOpen):
+	case errors.Is(err, errBrowserBusy), errors.Is(err, errHostBusy), errors.Is(err, errCircuitOpen), errors.Is(err, errSolverBusy):
 		return http.StatusServiceUnavailable
 	case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded), errors.Is(err, errUpstreamIdleTimeout):
 		return http.StatusGatewayTimeout
@@ -216,62 +180,11 @@ func serve(ctx context.Context, address string, solver solverConfig, headed, all
 	if host != "localhost" && (ip == nil || (ip.IsUnspecified() && !allowWildcard)) {
 		return errors.New("addr must name a loopback or explicit trusted interface IP")
 	}
-	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		return errors.New("HTTP transport cannot be cloned")
+	handler, closeExecutors, err := assembleExecutors(solver, headed, hostConcurrency, plainBase64Limit, circuit, config, routes)
+	if err != nil {
+		return err
 	}
-	transport := defaultTransport.Clone()
-	defer transport.CloseIdleConnections()
-	browserConcurrency := shippedConfiguration().Serve.BrowserConcurrency
-	if config.BrowserConcurrency != nil {
-		browserConcurrency = *config.BrowserConcurrency
-	}
-	browser := newBrowserFetcher("", headed, browserConcurrency)
-	browser.Base64Limit = config.browserBase64Limit
-	defer browser.Close()
-
-	policy := &hostPolicy{hosts: make(map[string]*hostState), concurrency: hostConcurrency, circuit: circuit}
-	fingerprints := newFingerprintPool()
-	defer fingerprints.close()
-	plainHTTP := &PlainFetcher{Transport: transport, Base64Limit: plainBase64Limit}
-	inner := Fetcher(plainHTTP)
-	var pass *cachedPass
-	if solver.baseURL != "" {
-		solverImpl := newFlareSolverr(solver.baseURL, solver.timeout)
-		pass = newCachedPass(newRetryingSolver(solverImpl, solver.attempts, solver.backoff))
-		inner = &cloudflaredFetcher{solver: pass, next: plainHTTP}
-	}
-	plain := hostLimitedFetcher{next: retryFetcher{next: inner}, policy: policy}
-	handler := &FetchHandler{
-		Plain:        plain,
-		defaults:     config.requestDefaults,
-		Browser:      hostLimitedFetcher{next: browser, policy: policy},
-		routes:       routes,
-		policy:       policy,
-		base64Limit:  plainBase64Limit,
-		fingerprints: fingerprints,
-		solver:       pass,
-	}
-	handler.pools = routes.pools
-	handler.proxies = make(map[string]Fetcher, len(routes.endpoints))
-	handler.browserProxies = make(map[string]Fetcher, len(routes.endpoints))
-	if config.MaxConcurrency > 0 {
-		handler.slots = make(chan struct{}, config.MaxConcurrency)
-	}
-	for name, endpoint := range routes.endpoints {
-		proxyTransport := transport.Clone()
-		proxyTransport.Proxy = http.ProxyURL(endpoint)
-		defer proxyTransport.CloseIdleConnections()
-		proxyHTTP := &PlainFetcher{Transport: proxyTransport, Base64Limit: plainBase64Limit}
-		handler.proxies[name] = hostLimitedFetcher{next: retryFetcher{next: proxyHTTP}, policy: policy, route: name}
-		if endpoint.User == nil {
-			proxy := endpoint.Scheme + "://" + endpoint.Host
-			if endpoint.Scheme == "socks5h" {
-				proxy = "socks5://" + endpoint.Host
-			}
-			handler.browserProxies[name] = hostLimitedFetcher{next: browserProxyFetcher{browser: browser, proxy: proxy}, policy: policy, route: name}
-		}
-	}
+	defer closeExecutors()
 	server := &http.Server{
 		Addr:              address,
 		Handler:           handler,

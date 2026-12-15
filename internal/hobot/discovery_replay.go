@@ -104,14 +104,14 @@ func saveDiscoveryReplay(operation Operation, solver diagnosticSolver) (string, 
 }
 
 func (s *discoveryReplayStore) save(operation Operation, solver diagnosticSolver) (string, error) {
+	operation = operation.wireOperation()
 	if operation.Request != nil && operation.Request.Cloudflare && solver.Name == "" {
 		return "", errors.New("one-off solver override cannot be replayed locally; configure a named solver and run discover again")
 	}
 	if !safeReplayOperation(operation) || !safeReplaySolver(operation, solver.Name, solverDigest(solver)) {
 		return "", errors.New("operation is not safe for local replay")
 	}
-	checked := operation
-	if err := checked.validate(); err != nil {
+	if err := operation.validate(); err != nil {
 		return "", errors.New("operation is not valid for local replay")
 	}
 	if s.err != nil {
@@ -205,8 +205,6 @@ func readReplayRecord(root *os.Root, name string, now time.Time) (discoveryRepla
 	if err := record.Operation.validate(); err != nil {
 		return discoveryReplay{}, invalid
 	}
-	// validate populates Requests for execution, but callers validate again.
-	record.Operation.Requests = nil
 	return record, nil
 }
 

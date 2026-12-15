@@ -52,9 +52,6 @@ func runFetchFixtures(ctx context.Context, r diagnosticRun, fixtures []transport
 		trace := &diagnosticTrace{phase: "setup"}
 		attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), fixture.Operation.timeout())
 		result, err := r.fetch(attempt, diagnosticCase{Transport: fixture.Transport, Operation: fixture.Operation}, trace)
-		if trace.browserCleanup != nil {
-			trace.browserCleanup()
-		}
 		item := fixtureResult{ClientStatus: "ok", Phase: trace.phase, SourceStatus: trace.status, Route: "direct"}
 		if item.SourceStatus == 0 {
 			item.SourceStatus = result.Status

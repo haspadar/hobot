@@ -23,11 +23,11 @@ type diagnosticRun struct {
 }
 
 func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagnosticTrace) (Result, error) {
-	o := c.Operation
-	// validate() populates internal Requests for the shared fetchers.
-	if err := o.validate(); err != nil {
+	prepared, err := prepareOperation(c.Operation)
+	if err != nil {
 		return Result{}, err
 	}
+	o := prepared.operation
 	if o.Proxy != "" {
 		endpoint := r.routes.endpoints[o.Proxy]
 		if endpoint == nil {
@@ -72,7 +72,7 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 		}
 		next = fingerprint
 	}
-	return (&PlainFetcher{Transport: diagnosticTransport{next: next, trace: trace}}).Fetch(ctx, o)
+	return (&PlainFetcher{Transport: next, trace: trace}).Fetch(ctx, o)
 }
 
 // cloudflareFetch reproduces serve's `cloudflare: true` path: solve a pass through
@@ -93,7 +93,7 @@ func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *
 	defer transport.CloseIdleConnections()
 	shipped := shippedConfiguration().Serve
 	solver := newRetryingSolver(newFlareSolverr(solverURL, shipped.SolverTimeout.Duration), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
-	plain := PlainFetcher{Transport: diagnosticTransport{next: transport, trace: trace}}
+	plain := PlainFetcher{Transport: transport, trace: trace}
 	plain.doRequest = func(client *http.Client, req *http.Request, protected bool) (*http.Response, error) {
 		if !protected {
 			return client.Do(req)
@@ -110,7 +110,7 @@ func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *
 }
 
 func diagnosticPublicOperation(o Operation) Operation {
-	o.Requests = nil
+	o = o.wireOperation()
 	if o.Request != nil {
 		request := *o.Request
 		request.URL = diagnosticURL(request.URL)

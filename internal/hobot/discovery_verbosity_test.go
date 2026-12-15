@@ -21,7 +21,7 @@ func TestDiscoverySummary(t *testing.T) {
 		want   string
 	}{
 		{"success", discoveryReport{proxyCount: 2, Attempts: []discoveryAttempt{{Method: "plain", Outcome: "success", Route: "proxy:west", Command: "private command"}, {Method: "plain", Outcome: "success"}, {Method: "browser", Outcome: "error"}}}, "2 proxies\nMatched content via plain\n"},
-		{"no match", discoveryReport{proxyCount: 1, StopReason: "no_match"}, "1 proxy\nStopped: attempted methods returned no matching content\n"},
+		{"no match", discoveryReport{proxyCount: 1, StopReason: "no_match"}, "1 proxy\nStopped: no eligible attempts completed\n"},
 		{"budget after match", discoveryReport{Attempts: []discoveryAttempt{{Method: "browser", Outcome: "success"}}, StopReason: "budget"}, "0 proxies\nMatched content via browser\nStopped: total time budget exhausted\n"},
 		{"headers", discoveryReport{StopReason: "headers_unavailable"}, "0 proxies\nStopped: no usable Chromium User-Agent (check Chrome and the display)\n"},
 		{"cancelled", discoveryReport{proxyCount: 2, StopReason: "cancelled"}, "2 proxies\nStopped: cancelled\n"},
@@ -109,7 +109,7 @@ func TestDiscoveryVerbosityCommand(t *testing.T) {
 				if len(flags) > 0 && flags[0] == "-vv" && match && strings.Count(text, "curl -sS") != 3 {
 					t.Fatal(text)
 				}
-				if !match && !strings.Contains(text, "attempted methods returned no matching content") {
+				if !match && !strings.Contains(text, "3 attempts did not match content") {
 					t.Fatal(text)
 				}
 			})
@@ -168,10 +168,10 @@ func TestDiscoveryOutputErrors(t *testing.T) {
 func TestDiscoveryOutputSelection(t *testing.T) {
 	var out bytes.Buffer
 	for _, level := range []int{0, 1, 2} {
-		if view := newDiscoveryTerminal(&out, "http://127.0.0.1/", true, level); view != nil {
+		if view := newDiscoveryTerminal("http://127.0.0.1/", discoveryOutput{writer: &out, json: true, verbosity: level}); view != nil {
 			t.Fatal("JSON enabled progress")
 		}
-		view := newDiscoveryTerminal(&out, "http://127.0.0.1/", false, level)
+		view := newDiscoveryTerminal("http://127.0.0.1/", discoveryOutput{writer: &out, verbosity: level})
 		if (view != nil) != (level == 1) {
 			t.Fatalf("level=%d view=%+v", level, view)
 		}

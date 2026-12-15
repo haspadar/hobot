@@ -50,6 +50,7 @@ func (p *fingerprintPool) transport(profileName string, proxy *url.URL) (*finger
 		tls_client.WithTimeoutMilliseconds(0),
 		// Only TLS and HTTP/2 are emulated; QUIC is not part of the contract.
 		tls_client.WithDisableHttp3(),
+		tls_client.WithTransportOptions(&tls_client.TransportOptions{DisableCompression: true}),
 	}
 	if proxy != nil {
 		options = append(options, tls_client.WithProxyUrl(proxy.String()))
@@ -80,6 +81,33 @@ type fingerprintTransport struct {
 }
 
 func (t *fingerprintTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if automaticGzipRequest(req) {
+		req = req.Clone(req.Context())
+		req.Header.Set("Accept-Encoding", fingerprintAcceptEncoding)
+	}
+	response, err := (fingerprintWire{t}).RoundTrip(req)
+	if err == nil {
+		decodeFingerprintResponse(response)
+	}
+	return response, err
+}
+
+const fingerprintAcceptEncoding = "gzip, deflate, br, zstd"
+
+// Keep fhttp's decoding semantics, including manually negotiated encodings,
+// but allow the idle observer to sit below these lazy decoding readers.
+func decodeFingerprintResponse(response *http.Response) {
+	decoded := &fhttp.Response{Header: fhttp.Header(response.Header), Body: response.Body, ContentLength: response.ContentLength, Uncompressed: response.Uncompressed}
+	response.Body = fhttp.DecompressBody(decoded)
+	response.ContentLength = decoded.ContentLength
+	response.Uncompressed = decoded.Uncompressed
+}
+
+// fingerprintWire exposes compressed reads to idleTransport, which owns decoding.
+type fingerprintWire struct{ transport *fingerprintTransport }
+
+func (wire fingerprintWire) RoundTrip(req *http.Request) (*http.Response, error) {
+	t := wire.transport
 	request, err := toFhttpRequest(req)
 	if err != nil {
 		return nil, err
@@ -149,4 +177,8 @@ func fromFhttpHeader(header fhttp.Header) http.Header {
 		out[name] = append([]string(nil), values...)
 	}
 	return out
+}
+
+func automaticGzipRequest(req *http.Request) bool {
+	return req.Header.Get("Accept-Encoding") == "" && req.Header.Get("Range") == "" && req.Method != http.MethodHead
 }

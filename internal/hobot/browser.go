@@ -13,7 +13,6 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
@@ -73,26 +72,9 @@ func (f *BrowserFetcher) fetch(ctx context.Context, operation Operation, proxy s
 		return Result{}, err
 	}
 
-	tab, closeTab := chromedp.NewContext(browser, chromedp.WithNewBrowserContext(func(params *target.CreateBrowserContextParams) {
-		if proxy != "" {
-			params.ProxyServer = proxy
-			params.ProxyBypassList = "<-loopback>"
-		}
-	}))
-	defer closeTab()
-	work, cancel := context.WithCancel(tab)
-	if deadline, ok := ctx.Deadline(); ok {
-		cancel()
-		work, cancel = context.WithDeadline(tab, deadline)
-	}
-	defer cancel()
-	if lease, ok := ctx.Value(retryLeaseKey{}).(hostLease); ok {
-		work = context.WithValue(work, retryLeaseKey{}, lease)
-	}
-	stopCancellation := context.AfterFunc(ctx, cancel)
-	defer stopCancellation()
-
-	return browse(diagnosticBrowserContext(work, ctx), operation, f.base64Limit())
+	work := newBrowserOperation(ctx, browser, proxy)
+	defer work.Close()
+	return browse(work.ctx, operation, f.base64Limit())
 }
 
 func (f *BrowserFetcher) browserContext(ctx context.Context) (context.Context, error) {
@@ -224,7 +206,7 @@ func watchDocument(ctx context.Context) (*documentWatcher, error) {
 		return nil, err
 	}
 	watcher := &documentWatcher{frame: frameTree.FrameTree.Frame.ID}
-	return watcher, chromedp.Listen(ctx, watcher.observe)
+	return watcher, listenBrowserOperation(ctx, watcher.observe)
 }
 
 func (w *documentWatcher) observe(event any) {
@@ -293,7 +275,7 @@ func runBrowserSteps(ctx context.Context, steps []Step, sources map[string]Resul
 	for index, step := range steps {
 		result, err := runBrowserStep(ctx, step, sources)
 		if err != nil {
-			return fmt.Errorf("step %d (%s): %w", index+1, step.Action, err)
+			return &operationError{fmt.Sprintf("step %d (%s)", index+1, step.Action), err}
 		}
 		if step.WaitForResponse != nil {
 			name := step.WaitForResponse.SaveAs

@@ -26,6 +26,7 @@ var defaultPlainBase64Limit = shippedConfiguration().Serve.PlainBase64Limit
 type PlainFetcher struct {
 	Transport   http.RoundTripper
 	Base64Limit int
+	trace       *diagnosticTrace
 	doRequest   func(*http.Client, *http.Request, bool) (*http.Response, error)
 }
 
@@ -63,6 +64,10 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 	if o.IdleTimeoutMS > 0 {
 		transport = &idleTransport{next: transport, timeout: time.Duration(o.IdleTimeoutMS) * time.Millisecond}
 	}
+	// Inspect decoded bytes while the idle guard observes compressed reads.
+	if f.trace != nil {
+		transport = diagnosticTransport{next: transport, trace: f.trace}
+	}
 	var cookies http.CookieJar = jar
 	state, redirectRetry := ctx.Value(redirectRetryKey{}).(*redirectRetryState)
 	if redirectRetry {
@@ -77,7 +82,7 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 			return fmt.Errorf("invalid redirect URL")
 		}
 		if redirectRetry && (!o.RetryPolicy.allowsRedirectURL(req.URL.String()) ||
-			(req.Response != nil && len(req.Response.Header.Values("Cf-Mitigated")) != 0)) {
+			(req.Response != nil && responseFactsFor(Result{Status: req.Response.StatusCode, Headers: req.Response.Header}, nil).challenge)) {
 			return http.ErrUseLastResponse
 		}
 		if readOnlyPostOperation(o) && !sameOrigin(req.URL, via[0].URL) {

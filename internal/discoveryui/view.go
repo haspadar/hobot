@@ -5,6 +5,7 @@ package discoveryui
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -222,14 +223,28 @@ func (v *View) render() {
 		v.details(n, block)
 	}
 	v.renderStatus()
-	// Commands are selectable report leaves, so they scroll with the ordinary tree.
-	if m.Completed && v.nodes["commands"] == nil {
-		n := v.branch("Commands", true)
+	if m.Completed {
+		v.renderCommands(m.Commands, width)
+	}
+}
+
+// Keep the same selectable leaves across resizes so keyboard focus survives.
+func (v *View) renderCommands(lines []string, width int) {
+	n := v.nodes["commands"]
+	if n == nil {
+		n = v.branch("Commands", true)
 		v.nodes["commands"] = n
 		v.root.AddChild(n)
-		for _, line := range m.Commands {
-			n.AddChild(tview.NewTreeNode(tview.Escape(line)).SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true)))
+		for range lines {
+			n.AddChild(tview.NewTreeNode("").SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true)))
 		}
+	}
+	for i, leaf := range n.GetChildren() {
+		line := lines[i]
+		if strings.HasPrefix(line, "hobot fetch ") && tview.TaggedStringWidth(line)+2 > width {
+			line = "Copy after exit"
+		}
+		leaf.SetText(tview.Escape(line))
 	}
 }
 
@@ -253,7 +268,12 @@ func (v *View) renderStatus() {
 	hint := "Click / Enter expand · wheel / arrows scroll · d details · Ctrl+C stop"
 	if m.Completed {
 		status = m.Summary
-		hint = "Completed · q / Esc exit · click / Enter expand · wheel / arrows scroll · d details"
+		if v.width < 45 && len(m.Commands) > 0 {
+			status = "q / Esc: exit"
+			hint = "Full commands on exit"
+		} else {
+			hint = "Completed · q / Esc exit · full commands on exit · click / Enter expand · wheel / arrows scroll · d details"
+		}
 	}
 	v.hint.SetText(status + "\n" + hint)
 }
@@ -265,5 +285,27 @@ func attemptLabel(b Block, total, width int) string {
 	if width >= 45 {
 		return fmt.Sprintf("%d/%d %-15s %-16s %.1fs", b.Ordinal, total, b.Method, b.Verdict, b.Elapsed.Seconds())
 	}
-	return fmt.Sprintf("%d/%d %s %s %.1fs", b.Ordinal, total, b.Method, b.Verdict, b.Elapsed.Seconds())
+	// At narrow widths put the status before the method. Tree indentation and
+	// the branch marker consume six columns. Keep time only after the verdict.
+	method := b.Method
+	switch method {
+	case "tls_fingerprint":
+		method = "TLS"
+	case "flaresolverr", "cloudflare":
+		method = "solver"
+	}
+	status, verdict, hasStatus := strings.Cut(b.Verdict, " ")
+	if !hasStatus {
+		status, verdict = b.Verdict, ""
+	}
+	label := status + " " + method
+	available := max(0, width-6)
+	if verdict != "" && tview.TaggedStringWidth(label)+1+tview.TaggedStringWidth(verdict) <= available {
+		label += " " + verdict
+	}
+	withTime := fmt.Sprintf("%s %.1fs", label, b.Elapsed.Seconds())
+	if tview.TaggedStringWidth(withTime) <= available {
+		return withTime
+	}
+	return label
 }

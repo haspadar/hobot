@@ -320,3 +320,32 @@ func TestDiscoveryReplayEmptyIDNeverFallsBackToGET(t *testing.T) {
 		t.Fatalf("empty replay made %d source requests", hits.Load())
 	}
 }
+
+func TestDiscoveryReplayRepeatedPreparationPreservesExplicitOptions(t *testing.T) {
+	replayTestDirectory(t)
+	var operation Operation
+	input := `{"mode":"plain","request":{"url":"http://127.0.0.1:1/page"},"timeout_ms":1000,"idle_timeout_ms":0,"retry_policy":{"attempts":2,"backoff_ms":1,"errors":[]}}`
+	if err := json.Unmarshal([]byte(input), &operation); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		prepared, err := prepareOperation(operation)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := saveDiscoveryReplay(prepared.operation, diagnosticSolver{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		record, err := readDiscoveryReplay(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		operation = record.Operation
+		defaults := requestDefaults{TimeoutMS: 1000, IdleTimeoutMS: 700}
+		defaults.apply(&operation)
+		if operation.IdleTimeoutMS != 0 || !operation.idleTimeoutSet || operation.RetryPolicy == nil || operation.RetryPolicy.Errors == nil || len(operation.RetryPolicy.Errors) != 0 {
+			t.Fatalf("replay lost explicit options: %+v", operation)
+		}
+	}
+}

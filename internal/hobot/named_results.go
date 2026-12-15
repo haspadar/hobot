@@ -17,7 +17,7 @@ func readNamedResults(ctx context.Context, document Result, selections map[strin
 		}
 		value, err := read(selections[name])
 		if err != nil {
-			return document, fmt.Errorf("result %q: %w", name, err)
+			return document, resultError(name, err)
 		}
 		size += len(value)
 		if size > maxOutput {

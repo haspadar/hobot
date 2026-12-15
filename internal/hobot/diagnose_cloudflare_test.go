@@ -296,9 +296,11 @@ func TestDiscoverCloudflareCancellationStopsSolverRetries(t *testing.T) {
 
 	run := diagnosticRun{}
 	operation := Operation{Mode: "plain", Request: &Request{URL: "https://donor.invalid/", Cloudflare: true}}
-	if err := operation.validate(); err != nil {
+	prepared, err := prepareOperation(operation)
+	if err != nil {
 		t.Fatal(err)
 	}
+	operation = prepared.operation
 	if _, err := run.cloudflareFetch(ctx, operation, &diagnosticTrace{}, solver.URL); err == nil {
 		t.Fatal("expected cancellation error")
 	}

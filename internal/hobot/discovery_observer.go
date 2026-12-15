@@ -62,9 +62,6 @@ func (t *discoveryTerminal) observe(event discoveryEvent) {
 	case discoveryHeadersStarted:
 		t.step(2, "Capture browser headers")
 		t.stop = t.live(func() string {
-			if t.verbosity == 0 {
-				return "Capture headers"
-			}
 			return "Chromium  Preparing request headers"
 		})
 	case discoveryHeadersFinished:

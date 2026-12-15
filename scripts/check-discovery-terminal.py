@@ -152,7 +152,7 @@ class Terminal:
 
 
 def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=True,
-            background=False, close_key=b"q", completed_signal=False):
+            background=False, close_key=b"q", completed_signal=False, narrow=False):
     terminal = Terminal(binary, args, env, stdin=stdin, background=background)
     try:
         if exercise:
@@ -197,6 +197,14 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
                 terminal.wait(lambda text: "▶ Headers" in text)
                 terminal.send(b"d")
                 terminal.wait(lambda text: "▼ Headers" in text)
+            if narrow:
+                terminal.resize(24, 16)
+                terminal.wait(lambda text: "Full commands on exit" in text)
+                for verdict in ["403 plain", "200 TLS", "429 solver", "Timeout browser"]:
+                    assert verdict in terminal.text, (verdict, terminal.text)
+                assert "Copy after exit" in terminal.text and "hobot fetch" not in terminal.text, terminal.text
+                terminal.resize(100, 24)
+                terminal.wait(lambda text: re.search(r"hobot fetch --replay [0-9a-f]{24}", text))
             if completed_signal:
                 os.kill(terminal.pid, signal.SIGTERM)
             else:
@@ -256,11 +264,26 @@ def main():
                 assert replay.returncode == 0 and b"<main>pear</main>" in replay.stdout, replay
             config["diagnose"]["solvers"] = [{"name": "fixture", "url": source}]
             config_file.write_text(json.dumps(config))
-            text, _, code = tty_run(binary, ["discover", "--url", source + "/sequence"], env)
+            text, _, code = tty_run(binary, ["discover", "--url", source + "/sequence"], env,
+                                    narrow=True, close_key=b"\x1b")
             assert code == 0, text
             for verdict in ["403 Forbidden", "200 Matched", "429 Rate limit", "Timeout"]:
                 assert verdict in text, (verdict, text)
             config["diagnose"]["solvers"] = []
+            config["request_defaults"]["timeout_ms"] = 1500
+            config_file.write_text(json.dumps(config))
+            timed = subprocess.run([binary, "discover", source + "/hang", "--json"],
+                                   env=env, capture_output=True, timeout=20)
+            timed_report = json.loads(timed.stdout)
+            assert timed.returncode == 1 and timed_report["stop_reason"] == "no_match", timed_report
+            assert len(timed_report["attempts"]) == 3, timed_report
+            assert all(item["outcome"] == "timeout" and "source_status" not in item
+                       for item in timed_report["attempts"]), timed_report
+            timed_text = subprocess.run([binary, "discover", source + "/hang"],
+                                        env=env, capture_output=True, timeout=20)
+            assert timed_text.returncode == 1 and b"3 attempts timed out" in timed_text.stdout, timed_text
+            assert b"matching content" not in timed_text.stdout + timed_text.stderr, timed_text
+            config["request_defaults"]["timeout_ms"] = 10000
             config_file.write_text(json.dumps(config))
             tty_run(binary, ["discover", "--url", source + "/hang"], env, cancel="key")
             with tempfile.TemporaryFile() as redirected:
@@ -309,7 +332,7 @@ def main():
                 _, raw, code = tty_run(binary, ["discover", source + "/stable", *extra_args],
                                        dict(env, **extra_env), tree=False, background=background)
                 assert code == 0 and b"?1049h" not in raw
-            print("Terminal fixtures passed: mouse, fast clicks, wheel, arrows, Enter, d, resize, completed q/Esc/Ctrl+C, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, replay, JSON, verbosity, background and redirected stdin")
+            print("Terminal fixtures passed: mouse, fast clicks, wheel, arrows, Enter, d, resize, 24-column statuses and command hint, timeout summaries, completed q/Esc/Ctrl+C, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, replay, JSON, verbosity, background and redirected stdin")
     finally:
         server.shutdown()
         server.server_close()

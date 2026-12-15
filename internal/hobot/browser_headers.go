@@ -6,11 +6,9 @@ import (
 	"github.com/chromedp/cdproto/fetch"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
@@ -27,21 +25,12 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 	if err != nil {
 		return nil, err
 	}
-	tab, closeTab := chromedp.NewContext(browser, chromedp.WithNewBrowserContext(func(params *target.CreateBrowserContextParams) {
-		params.ProxyServer = "direct://"
-	}))
-	defer closeTab()
-	work, cancel := context.WithCancel(tab)
-	if deadline, ok := ctx.Deadline(); ok {
-		cancel()
-		work, cancel = context.WithDeadline(tab, deadline)
-	}
-	defer cancel()
-	stopCancellation := context.AfterFunc(ctx, cancel)
-	defer stopCancellation()
+	operation := newBrowserOperation(ctx, browser, "direct://")
+	defer operation.Close()
+	work := operation.ctx
 
 	captured := make(chan *fetch.EventRequestPaused, 1)
-	if err := chromedp.Listen(work, func(event any) {
+	if err := listenBrowserOperation(work, func(event any) {
 		request, ok := event.(*fetch.EventRequestPaused)
 		if !ok || request.ResourceType != network.ResourceTypeDocument || request.Request == nil {
 			return
@@ -59,8 +48,7 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 	// Page.navigate may wait for the intercepted request. Let cancellation
 	// release the command without ever continuing that request.
 	navigated := make(chan error, 1)
-	var navigation sync.WaitGroup
-	navigation.Go(func() {
+	operation.Go(func() {
 		response, err := chromedp.Call(work, page.Navigate, page.NavigateParams{URL: rawURL})
 		if err == nil && response.ErrorText != "" {
 			err = errors.New("could not start navigation")
@@ -68,10 +56,7 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 		navigated <- err
 	})
 	var pending <-chan error = navigated
-	defer func() {
-		cancel()
-		navigation.Wait()
-	}()
+
 	for {
 		select {
 		case request := <-captured:

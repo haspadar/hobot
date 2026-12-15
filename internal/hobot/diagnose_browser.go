@@ -29,7 +29,7 @@ func diagnosticBrowser(ctx context.Context) error {
 		return err
 	}
 	mainFrame := tree.FrameTree.Frame.ID
-	err = chromedp.Listen(ctx, func(event any) {
+	err = listenBrowserOperation(ctx, func(event any) {
 		switch e := event.(type) {
 		case *network.EventRequestWillBeSent:
 			if e.FrameID == mainFrame && e.Type == network.ResourceTypeDocument && e.RedirectResponse != nil {
@@ -42,9 +42,8 @@ func diagnosticBrowser(ctx context.Context) error {
 				trace.response(e.Response.URL, result.Status, result.Headers)
 			}
 		case *fetch.EventRequestPaused:
-			// CDP listeners must not synchronously call CDP. Work is bounded by the tab
-			// context; closeTab cancels outstanding calls before Fetch returns.
-			go func() {
+			// The operation waits for asynchronous CDP calls before returning.
+			browserOperationFrom(ctx).Go(func() {
 				allowed := safeDiagnosticMethod(e.Request.Method) || (trace.allowPagePOST && e.Request.Method == http.MethodPost)
 				if !allowed || trace.stopped() {
 					trace.mu.Lock()
@@ -56,7 +55,7 @@ func diagnosticBrowser(ctx context.Context) error {
 				} else {
 					_, _ = chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: e.RequestID})
 				}
-			}()
+			})
 		}
 	})
 	if err != nil {
@@ -104,7 +103,7 @@ func diagnosticBrowserTargets(ctx context.Context, trace *diagnosticTrace) error
 	for _, info := range existing.TargetInfos {
 		allowed[info.TargetID] = true
 	}
-	if err := chromedp.ListenBrowser(ctx, func(event any) {
+	if err := listenBrowserProcess(ctx, func(event any) {
 		attached, ok := event.(*target.EventAttachedToTarget)
 		if !ok || allowed[attached.TargetInfo.TargetID] || diagnosticInternalBrowserUI(attached.TargetInfo) {
 			return
@@ -112,20 +111,22 @@ func diagnosticBrowserTargets(ctx context.Context, trace *diagnosticTrace) error
 		trace.mu.Lock()
 		trace.childTarget = true
 		trace.mu.Unlock()
-		go func() {
+		browserOperationFrom(ctx).Go(func() {
 			_, _ = cdp.Call(ctx, browser, target.CloseTarget, target.CloseTargetParams{TargetID: attached.TargetInfo.TargetID})
-		}()
+		})
 	}); err != nil {
 		return err
 	}
 	flatten := true
-	if _, err := cdp.Call(ctx, browser, target.SetAutoAttach, target.SetAutoAttachParams{AutoAttach: true, WaitForDebuggerOnStart: true, Flatten: &flatten}); err != nil {
-		return err
-	}
-	trace.browserCleanup = func() {
+	// Register rollback before sending: cancellation can lose the reply after
+	// Chromium has already enabled auto-attachment.
+	browserOperationFrom(ctx).addCleanup(func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		_, _ = cdp.Call(cleanup, browser, target.SetAutoAttach, target.SetAutoAttachParams{AutoAttach: false, WaitForDebuggerOnStart: false, Flatten: &flatten})
+	})
+	if _, err := cdp.Call(ctx, browser, target.SetAutoAttach, target.SetAutoAttachParams{AutoAttach: true, WaitForDebuggerOnStart: true, Flatten: &flatten}); err != nil {
+		return err
 	}
 	return nil
 }

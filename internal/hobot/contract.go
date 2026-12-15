@@ -24,6 +24,9 @@ const (
 )
 
 type Operation struct {
+	// singleRequest preserves the accepted wire form on an execution copy.
+	singleRequest bool
+
 	DelayBeforeMS    int          `json:"delay_before_ms,omitempty"`
 	RetryPolicy      *RetryPolicy `json:"retry_policy,omitempty"`
 	OverallTimeoutMS int          `json:"overall_timeout_ms,omitempty"`
@@ -147,7 +150,12 @@ func (r *Request) validate() error {
 	}
 	return nil
 }
-func (o *Operation) validate() error {
+func (o Operation) validate() error {
+	_, err := prepareOperation(o)
+	return err
+}
+
+func (o *Operation) validatePrepared() error {
 	if o.Mode == "" {
 		o.Mode = "plain"
 	}

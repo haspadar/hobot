@@ -31,7 +31,7 @@ func domContentResponse(ctx context.Context, address string, reload bool) (*netw
 	w := &readinessWatcher{frame: frame.ID, previous: frame.LoaderID, done: make(chan struct{})}
 	listen, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if err := chromedp.Listen(listen, w.observe); err != nil {
+	if err := listenBrowserOperation(listen, w.observe); err != nil {
 		return nil, err
 	}
 	if reload {
