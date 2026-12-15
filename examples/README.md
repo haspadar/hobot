@@ -23,6 +23,7 @@ Run commands from the repository root. Replace `.invalid` URLs with authorized t
 | [Set request headers](request-headers/) | [Request](request-headers/request.json) |
 | [Chain requests with shared cookies](http-chain/) | [Request](http-chain/request.json) |
 | [Select fields with CSS or XPath](html-extraction/) | `go run ./examples/html-extraction` |
+| [Read ready text and JSON assignments](ready-values/) | `go run ./examples/ready-values` |
 | [Download binary data](binary-download/) | [Request](binary-download/request.json) |
 | [Delay the start of a request](plain-delay/) | [Request](plain-delay/request.json) |
 

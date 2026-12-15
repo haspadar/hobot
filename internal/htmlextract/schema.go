@@ -4,7 +4,10 @@ package htmlextract
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
+
+	"github.com/haspadar/hobot/internal/jsonpointer"
 
 	"github.com/andybalholm/cascadia"
 	"github.com/antchfx/xpath"
@@ -21,22 +24,33 @@ const (
 // Schema selects elements inside its parent with CSS or XPath; empty paths use the parent.
 // All returns an array. Missing optional singles become null, while required values fail.
 type Schema struct {
-	XPath     string            `json:"xpath,omitempty"`
-	Selector  string            `json:"selector,omitempty"`
-	All       bool              `json:"all,omitempty"`
-	Type      string            `json:"type,omitempty"`
-	Attribute string            `json:"attribute,omitempty"`
-	Fields    map[string]Schema `json:"fields,omitempty"`
-	Required  bool              `json:"required,omitempty"`
+	SearchAll  bool              `json:"search_all,omitempty"`
+	XPath      string            `json:"xpath,omitempty"`
+	Selector   string            `json:"selector,omitempty"`
+	All        bool              `json:"all,omitempty"`
+	Type       string            `json:"type,omitempty"`
+	Attribute  string            `json:"attribute,omitempty"`
+	Fields     map[string]Schema `json:"fields,omitempty"`
+	Pointer    string            `json:"pointer,omitempty"`
+	ValueType  string            `json:"value_type,omitempty"`
+	ItemsType  string            `json:"items_type,omitempty"`
+	Assignment string            `json:"assignment,omitempty"`
+	Exclude    string            `json:"exclude,omitempty"`
+	StopBefore string            `json:"stop_before,omitempty"`
+	Required   bool              `json:"required,omitempty"`
 }
 
 type compiled struct {
-	xpath           *xpath.Expr
-	selector        []chain
-	all, required   bool
-	kind, attribute string
-	fields          map[string]*compiled
-	names           []string
+	searchAll                     bool
+	pointer, valueType, itemsType string
+	xpath                         *xpath.Expr
+	selector                      []chain
+	all, required                 bool
+	kind, attribute               string
+	fields                        map[string]*compiled
+	names                         []string
+	assignment                    *regexp.Regexp
+	exclude, stopBefore           []chain
 }
 
 // Validate checks a schema without parsing HTML.
@@ -67,6 +81,9 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 		kind = "text"
 	}
 	c := &compiled{xpath: expression, selector: selectors, all: s.All, required: s.Required, kind: kind, attribute: s.Attribute}
+	if err := c.compileReadyOptions(s); err != nil {
+		return nil, err
+	}
 	switch kind {
 	case "object":
 		if len(s.Fields) == 0 || s.Attribute != "" {
@@ -84,14 +101,14 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 			}
 			c.fields[name] = field
 		}
-	case "text", "int", "attr", "inner_html":
+	case "text", "int", "attr", "inner_html", "spaced_text", "json_assignment":
 		if len(s.Fields) != 0 {
 			return nil, fmt.Errorf("fields require object")
 		}
 		if kind == "attr" && s.Attribute == "" {
 			return nil, fmt.Errorf("attr requires attribute")
 		}
-		if (kind == "text" || kind == "inner_html") && s.Attribute != "" {
+		if (kind == "text" || kind == "inner_html" || kind == "spaced_text" || kind == "json_assignment") && s.Attribute != "" {
 			return nil, fmt.Errorf("%s does not accept attribute", kind)
 		}
 		if len(s.Attribute) > 128 {
@@ -204,4 +221,50 @@ func compileSelector(selector string) ([]chain, error) {
 		return nil, fmt.Errorf("incomplete CSS selector")
 	}
 	return append(groups, terms), nil
+}
+
+// Assignment syntax is deliberately limited to names, never executable expressions.
+var assignmentName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`)
+
+func (c *compiled) compileReadyOptions(s Schema) error {
+	if (s.SearchAll || s.Assignment != "" || s.Pointer != "" || s.ValueType != "" || s.ItemsType != "") && c.kind != "json_assignment" {
+		return fmt.Errorf("assignment requires json_assignment")
+	}
+	if (s.Exclude != "" || s.StopBefore != "") && c.kind != "spaced_text" {
+		return fmt.Errorf("exclude and stop_before require spaced_text")
+	}
+	if c.kind == "json_assignment" {
+		if s.SearchAll && s.All {
+			return fmt.Errorf("search_all cannot combine with all")
+		}
+		c.searchAll = s.SearchAll
+		if !jsonpointer.Valid(s.Pointer) {
+			return fmt.Errorf("invalid assignment JSON pointer")
+		}
+		if !validJSONType(s.ValueType) || !validJSONType(s.ItemsType) {
+			return fmt.Errorf("invalid JSON type constraint")
+		}
+		if s.ItemsType != "" && s.ValueType != "array" {
+			return fmt.Errorf("items_type requires value_type array")
+		}
+		c.pointer, c.valueType, c.itemsType = s.Pointer, s.ValueType, s.ItemsType
+		if len(s.Assignment) > 128 || !assignmentName.MatchString(s.Assignment) {
+			return fmt.Errorf("json_assignment requires a dotted identifier of 1..128 bytes")
+		}
+		c.assignment = regexp.MustCompile(`^` + regexp.QuoteMeta(s.Assignment) + `\s*=\s*`)
+	}
+	var err error
+	c.exclude, err = compileSelector(s.Exclude)
+	if err != nil {
+		return fmt.Errorf("exclude: %w", err)
+	}
+	c.stopBefore, err = compileSelector(s.StopBefore)
+	if err != nil {
+		return fmt.Errorf("stop_before: %w", err)
+	}
+	return nil
+}
+
+func validJSONType(value string) bool {
+	return value == "" || value == "array" || value == "object" || value == "string" || value == "number" || value == "boolean" || value == "null"
 }

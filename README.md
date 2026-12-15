@@ -78,6 +78,7 @@ Try asking “Check which method returns the product title and save a verified r
 | Send a saved Operation from Go | [Go HTTP client](examples/fetch-go/) |
 | Read JSON fields | [HTTP and JSON Pointer](examples/http-json/) |
 | Extract rows from HTML I already have | [Offline CSS and XPath](examples/html-extraction/) |
+| Read text ranges and embedded JSON assignments | [Ready values](examples/ready-values/) |
 | Keep cookies between requests | [HTTP chain](examples/http-chain/) |
 | Read a JavaScript page | [First Chromium request](reference/browser-start.md) |
 | Capture JSON after a click | [AJAX capture](examples/ajax-capture/) |

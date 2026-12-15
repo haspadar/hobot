@@ -1,0 +1,37 @@
+{
+  "html": "<script>// window.data is assigned below</script><script type=\"text/plain\">window.data={\"name\":\"Pear\",\"photos\":[],\"unused\":\"not returned\"}; throw \"never executed\";</script><div><div class=\"start\"><span class=\"ad\">Ad</span>One<br>Two</div></div><div>Three</div><section>Stop</section>",
+  "results": {
+    "bio": {
+      "type": "html_value",
+      "schema": {
+        "selector": ".start",
+        "type": "spaced_text",
+        "exclude": ".ad",
+        "stop_before": "section"
+      }
+    },
+    "name": {
+      "type": "html_value",
+      "schema": {
+        "selector": "script",
+        "type": "json_assignment",
+        "assignment": "window.data",
+        "search_all": true,
+        "pointer": "/name",
+        "value_type": "string"
+      }
+    },
+    "photos": {
+      "type": "html_value",
+      "schema": {
+        "selector": "script",
+        "type": "json_assignment",
+        "assignment": "window.data",
+        "search_all": true,
+        "pointer": "/photos",
+        "value_type": "array",
+        "items_type": "object"
+      }
+    }
+  }
+}
