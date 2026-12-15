@@ -2,6 +2,7 @@ package hobot
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ func TestDiscoveryDefaultProgress(t *testing.T) {
 				t.Fatal(err)
 			}
 			text := out.String()
-			for _, want := range []string{"Checking 2 proxies", "Preparing request headers", "Attempt 01  plain", "0.0s"} {
+			for _, want := range []string{"Checking 2 proxies", "Preparing request headers", "#01 plain", "0.0s"} {
 				if !strings.Contains(text, want) {
 					t.Fatalf("missing %q in %q", want, text)
 				}
@@ -86,5 +87,27 @@ func TestDiscoveryDefaultProgressUpdatesAndStops(t *testing.T) {
 	text := out.String()
 	if strings.Count(text, "Checking 2 proxies") < 2 || !strings.HasSuffix(text, "\r\033[2K") {
 		t.Fatalf("output=%q", text)
+	}
+}
+
+func TestDiscoveryCancelledBeforeHeaderCapture(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	captured := false
+	var out bytes.Buffer
+	run := diagnosticRun{terminal: &discoveryTerminal{out: &out, width: 80}, capture: func(context.Context, string) (map[string]string, error) { captured = true; return nil, nil }}
+	_, reason := run.prepareHeaders(ctx, "http://127.0.0.1/", requestDefaults{})
+	if reason != "cancelled" || captured || out.Len() != 0 {
+		t.Fatalf("reason=%q captured=%v output=%q", reason, captured, out.String())
+	}
+}
+
+func TestDiscoveryNarrowProgressKeepsMethod(t *testing.T) {
+	var out bytes.Buffer
+	view := &discoveryTerminal{out: &out, width: 24}
+	item := discoveryAttempt{Method: "tls_fingerprint", Route: "secret-route"}
+	view.attempt(item, &diagnosticTrace{})(item)
+	if !strings.Contains(out.String(), "#01 tls_fingerprint") {
+		t.Fatalf("method hidden: %q", out.String())
 	}
 }

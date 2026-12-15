@@ -109,6 +109,9 @@ func portableHeaders(headers network.Headers) map[string]string {
 }
 
 func (r *diagnosticRun) prepareHeaders(ctx context.Context, target string, defaults requestDefaults) (map[string]string, string) {
+	if reason := discoveryStop(ctx); reason != "" {
+		return nil, reason
+	}
 	capture := r.capture
 	if capture == nil {
 		capture = r.captureBrowserHeaders

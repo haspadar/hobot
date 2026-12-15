@@ -94,6 +94,9 @@ func (t *discoveryTerminal) live(label func() string) func() {
 				width = current
 			}
 		}
+		if t.verbosity == 0 && width < 40 {
+			row = fmt.Sprintf("%.0fs %s", elapsed.Seconds(), label())
+		}
 		row = discoveryProgressRow(row, width)
 		t.write("\r\033[2K%s", t.paint(cyan, row))
 	}
@@ -210,7 +213,7 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 			phase = "reading response"
 		}
 		if t.verbosity == 0 {
-			return fmt.Sprintf("Attempt %02d  %s", t.count, item.Method)
+			return fmt.Sprintf("#%02d %s", t.count, item.Method)
 		}
 		return fmt.Sprintf("%02d  %s  %s  %s", t.count, item.Method, safeLabel(item.Route), strings.ReplaceAll(phase, "_", " "))
 	})
