@@ -33,10 +33,9 @@ func TestNarrowScreenAfterResize(t *testing.T) {
 	m := v.snapshot()
 	m.Completed = true
 	m.Total = 4
-	m.Commands = []string{"hobot fetch --replay 0123456789abcdef01234567"}
 	m.Attempts = []Block{
 		{ID: "1", Method: "plain", Verdict: "403 Forbidden", Ordinal: 1},
-		{ID: "2", Method: "tls_fingerprint", Verdict: "200 Matched", Ordinal: 2},
+		{ID: "2", Method: "tls_fingerprint", Verdict: "200 Matched", Ordinal: 2, Command: "hobot fetch --replay 0123456789abcdef01234567"},
 		{ID: "3", Method: "cloudflare", Verdict: "429 Rate limit", Ordinal: 3},
 		{ID: "4", Method: "browser", Verdict: "Timeout", Ordinal: 4},
 	}

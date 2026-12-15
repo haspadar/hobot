@@ -45,6 +45,7 @@ func (o discoveryOutput) start(rawURL string, cancel func()) (discoveryPresentat
 func (p discoveryPresentation) close() {
 	if p.tree != nil {
 		p.tree.view.Close()
+		p.tree.replays.close()
 	}
 }
 

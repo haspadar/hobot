@@ -29,6 +29,7 @@ type Block struct {
 	Tone            Tone
 	ID, Label       string
 	Method, Verdict string
+	Command, Notice string
 	Ordinal         int
 	Elapsed         time.Duration
 	Details         []string
@@ -41,7 +42,6 @@ type Model struct {
 	Started          time.Time
 	Completed, Exit  bool
 	Summary          string
-	Commands         []string
 }
 
 // View owns the application, its widgets and all terminal resources. Producers
@@ -221,31 +221,53 @@ func (v *View) render() {
 			}
 		}
 		v.details(n, block)
+		v.renderCommand(block, width)
 	}
 	v.renderStatus()
-	if m.Completed {
-		v.renderCommands(m.Commands, width)
-	}
 }
 
-// Keep the same selectable leaves across resizes so keyboard focus survives.
-func (v *View) renderCommands(lines []string, width int) {
-	n := v.nodes["commands"]
-	if n == nil {
-		n = v.branch("Commands", true)
-		v.nodes["commands"] = n
-		v.root.AddChild(n)
-		for range lines {
-			n.AddChild(tview.NewTreeNode("").SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true)))
+// A command is a sibling of its attempt so collapsed route details stay hidden.
+// Stable leaves preserve native selection when updates and resizes arrive.
+func (v *View) renderCommand(block Block, width int) {
+	if block.Command == "" && block.Notice == "" {
+		return
+	}
+	key := "command:" + block.ID
+	leaf := v.nodes[key]
+	if leaf == nil {
+		leaf = tview.NewTreeNode("").SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true))
+		v.nodes[key] = leaf
+		v.attempts.AddChild(leaf)
+	}
+	if block.Notice != "" {
+		leaf.SetText(tview.Escape("  " + block.Notice))
+		if v.color {
+			leaf.SetTextStyle(tcell.StyleDefault.Foreground(tview.Styles.SecondaryTextColor))
+		}
+		return
+	}
+	label := fmt.Sprintf("  #%d", block.Ordinal)
+	command := block.Command
+	if tview.TaggedStringWidth(label+"  "+command)+4 > width {
+		command = "Copy after exit"
+	}
+	if v.color {
+		label = fmt.Sprintf("[%s::D]%s[-::-]", tview.Styles.SecondaryTextColor.String(), label)
+	}
+	separator := "  "
+	if command == "Copy after exit" {
+		separator = " "
+	}
+	leaf.SetText(label + separator + tview.Escape(command))
+}
+
+func hasCommands(m Model) bool {
+	for _, b := range m.Attempts {
+		if b.Command != "" {
+			return true
 		}
 	}
-	for i, leaf := range n.GetChildren() {
-		line := lines[i]
-		if strings.HasPrefix(line, "hobot fetch ") && tview.TaggedStringWidth(line)+2 > width {
-			line = "Copy after exit"
-		}
-		leaf.SetText(tview.Escape(line))
-	}
+	return false
 }
 
 func (v *View) renderStatus() {
@@ -268,7 +290,7 @@ func (v *View) renderStatus() {
 	hint := "Click / Enter expand · wheel / arrows scroll · d details · Ctrl+C stop"
 	if m.Completed {
 		status = m.Summary
-		if v.width < 45 && len(m.Commands) > 0 {
+		if v.width < 45 && hasCommands(m) {
 			status = "q / Esc: exit"
 			hint = "Full commands on exit"
 		} else {
