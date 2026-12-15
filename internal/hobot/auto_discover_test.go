@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -97,7 +98,7 @@ func TestPortableHeaders(t *testing.T) {
 	}
 }
 
-func TestDiscoverRefusalIsBoundedByAttemptLimit(t *testing.T) {
+func TestDiscoverExhaustsMethodsAfterRefusalOrMismatch(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, header string
 		status             int
@@ -118,11 +119,13 @@ func TestDiscoverRefusalIsBoundedByAttemptLimit(t *testing.T) {
 				_, _ = io.WriteString(w, tc.body)
 			}))
 			defer donor.Close()
-			var out bytes.Buffer
-			err := diagnoseCommand([]string{"--url", donor.URL, "--max-attempts", "1", "--contains", "missing", "--json"}, &out, io.Discard)
-			var report discoveryReport
-			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != "attempt_limit" || hits.Load() != 1 || len(report.Attempts) != 1 || report.Attempts[0].Outcome != tc.outcome {
-				t.Fatalf("report=%s error=%v decode=%v hits=%d", &out, err, decodeErr, hits.Load())
+			browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
+			defer browser.Close()
+			fingerprints := newFingerprintPool()
+			defer fingerprints.close()
+			report := (diagnosticRun{browser: browser, fingerprints: fingerprints, budget: time.Second}).discover(t.Context(), donor.URL, "missing", requestDefaults{TimeoutMS: 1000})
+			if report.StopReason != "no_match" || hits.Load() != 2 || len(report.Attempts) != 4 || report.Attempts[0].Outcome != tc.outcome {
+				t.Fatalf("отчёт=%+v запросов=%d", report, hits.Load())
 			}
 		})
 	}
@@ -142,7 +145,6 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	c.Proxies = map[string]string{"a": proxy.URL}
 	c.Diagnose.ProxyLimit = 1
 	c.Diagnose.DirectLast = true
-	c.Diagnose.MaxAttempts = 4
 	var out bytes.Buffer
 	if err := diagnoseURL(source.URL, "ready", "", c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
@@ -170,7 +172,6 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	c.Proxies = map[string]string{"a": refusing.URL, "b": working.URL}
 	c.Diagnose.ProxyLimit = 2
 	c.Diagnose.DirectLast = false
-	c.Diagnose.MaxAttempts = 4
 	var out bytes.Buffer
 	// The target is the same loopback server that backs proxy "b"; with
 	// direct_last=false there is no direct route, so success proves the ladder
@@ -264,7 +265,7 @@ func TestDiscoverCapturesHeadersWithoutSendingNavigation(t *testing.T) {
 	defer donor.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{browser: browser, fingerprints: fingerprints, budget: 15 * time.Second, attempts: 3}
+	run := diagnosticRun{browser: browser, fingerprints: fingerprints, budget: 15 * time.Second}
 	report := run.discover(context.Background(), donor.URL, "matching content", requestDefaults{TimeoutMS: 10000})
 	if report.Method != "plain+headers" || hits.Load() != 3 {
 		t.Fatalf("report=%+v hits=%d", report, hits.Load())

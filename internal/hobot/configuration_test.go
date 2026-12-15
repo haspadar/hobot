@@ -186,7 +186,7 @@ func TestDiagnoseAndServeShareDefaultsAndExplicitIdleZero(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			report := (diagnosticRun{routes: routes, budget: shippedConfiguration().Diagnose.Budget.Duration, attempts: 1}).execute(t.Context(), cases)
+			report := (diagnosticRun{routes: routes, budget: shippedConfiguration().Diagnose.Budget.Duration}).execute(t.Context(), cases)
 			path := filepath.Join(t.TempDir(), "operation.json")
 			if err := exportDiagnostic(cases, report, "local", path); err != nil {
 				t.Fatal(err)

@@ -91,9 +91,6 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 			if reason := discoveryStop(ctx); reason != "" {
 				return discoveryReport{Attempts: attempts, StopReason: reason}
 			}
-			if len(attempts) >= r.attempts {
-				return discoveryReport{Attempts: attempts, StopReason: "attempt_limit"}
-			}
 			transport, operation := discoveryOperation(method, route, target)
 			defaults.apply(&operation)
 			if operation.Mode == "plain" {

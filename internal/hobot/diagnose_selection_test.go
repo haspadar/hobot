@@ -32,7 +32,6 @@ func TestDiagnoseSelectionCommand(t *testing.T) {
 		{name: "selected mismatch", body: "other", selected: "comparison", wantError: true, wantCases: 2},
 		{name: "missing selection", body: "other", selected: "missing", wantError: true, wantCases: 2},
 		{name: "existing output", body: "other", selected: "chosen", existing: true, wantError: true, wantCases: 2},
-		{name: "attempt limit", body: "other", selected: "chosen", extra: []string{"--max-attempts", "1"}, wantError: true, wantStop: "attempt_limit", wantCases: 1},
 		{name: "unauthorized", status: 401, body: "other", selected: "chosen", wantError: true, wantStop: "refusal", wantCases: 2},
 		{name: "forbidden", status: 403, body: "other", selected: "chosen", wantError: true, wantStop: "refusal", wantCases: 2},
 		{name: "challenge", body: "_cf_chl_opt", selected: "chosen", wantError: true, wantStop: "refusal", wantCases: 2},
@@ -185,7 +184,7 @@ func TestDiagnoseContextStopOnFinalCase(t *testing.T) {
 }
 
 func TestDiagnoseSelectionOutcome(t *testing.T) {
-	for _, reason := range []string{"refusal", "cancelled", "budget", "attempt_limit"} {
+	for _, reason := range []string{"refusal", "cancelled", "budget"} {
 		t.Run(reason, func(t *testing.T) {
 			report := diagnosticReport{StopReason: reason, Cases: []diagnosticResult{{Name: "chosen", ClientStatus: "ok", CheckStatus: "pass"}}}
 			if err := diagnosticOutcome(report, true); err == nil || !strings.Contains(err.Error(), reason) {

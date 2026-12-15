@@ -67,8 +67,6 @@ func discoveryStopText(reason string) string {
 	switch reason {
 	case "budget":
 		return "исчерпан общий бюджет времени"
-	case "attempt_limit":
-		return "достигнут лимит попыток"
 	case "no_match":
 		return "выполненные способы не дали подходящего содержимого"
 	default:

@@ -57,7 +57,7 @@ func TestDiscoverPlainDoesNotLaunchBrowser(t *testing.T) {
 		_, _ = io.WriteString(w, "catalog")
 	}))
 	defer donor.Close()
-	run := diagnosticRun{browser: browser, budget: time.Second, attempts: 64}
+	run := diagnosticRun{browser: browser, budget: time.Second}
 	report := run.discover(t.Context(), donor.URL, "catalog", requestDefaults{TimeoutMS: 1000})
 	want := []discoveryAttempt{{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "success"}}
 	if report.Method != "plain" || report.StopReason != "" || hits.Load() != 1 || !reflect.DeepEqual(report.Attempts, want) {
@@ -78,7 +78,7 @@ func TestDiscoverRetainsAttemptsBeforeWinner(t *testing.T) {
 	defer donor.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{fingerprints: fingerprints, budget: time.Second, attempts: 2}
+	run := diagnosticRun{fingerprints: fingerprints, budget: time.Second}
 	report := run.discover(t.Context(), donor.URL, "catalog", requestDefaults{TimeoutMS: 1000})
 	want := []discoveryAttempt{
 		{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "empty_body"},
@@ -99,7 +99,7 @@ func TestDiscoverCancellationPreservesStartedAttempt(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer donor.Close()
-	report := (diagnosticRun{budget: time.Second, attempts: 64}).discover(ctx, donor.URL, "", requestDefaults{TimeoutMS: 1000})
+	report := (diagnosticRun{budget: time.Second}).discover(ctx, donor.URL, "", requestDefaults{TimeoutMS: 1000})
 	if report.StopReason != "cancelled" || hits.Load() != 1 || len(report.Attempts) != 1 || report.Attempts[0].Outcome != "cancelled" {
 		t.Fatalf("report=%+v requests=%d", report, hits.Load())
 	}
@@ -108,7 +108,7 @@ func TestDiscoverCancellationPreservesStartedAttempt(t *testing.T) {
 func TestDiscoverPrecancelledHasNoAttempts(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	report := (diagnosticRun{budget: time.Second, attempts: 64}).discover(ctx, "http://unused.invalid/", "", requestDefaults{})
+	report := (diagnosticRun{budget: time.Second}).discover(ctx, "http://unused.invalid/", "", requestDefaults{})
 	if report.StopReason != "cancelled" || len(report.Attempts) != 0 {
 		t.Fatalf("report=%+v", report)
 	}
@@ -118,12 +118,12 @@ func TestDiscoveryReportExplainsOutcomesAndStop(t *testing.T) {
 	report := discoveryReport{Attempts: []discoveryAttempt{
 		{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "empty_body"},
 		{Method: "tls_fingerprint", Route: "direct", SourceStatus: 200, Outcome: "content_mismatch"},
-	}, StopReason: "attempt_limit"}
+	}, StopReason: "budget"}
 	var text bytes.Buffer
 	if err := writeDiscoveryReport(&text, report, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"1. plain | direct | источник=200 | пустой ответ", "2. tls_fingerprint", "содержимое не совпало", "достигнут лимит попыток (attempt_limit)"} {
+	for _, want := range []string{"1. plain | direct | источник=200 | пустой ответ", "2. tls_fingerprint", "содержимое не совпало", "исчерпан общий бюджет времени (budget)"} {
 		if !strings.Contains(text.String(), want) {
 			t.Fatalf("missing %q: %s", want, &text)
 		}
@@ -142,7 +142,11 @@ func TestDiscoverErrorDoesNotDiscloseTarget(t *testing.T) {
 	// Close a loopback listener to obtain a deterministic connection failure.
 	donor := httptest.NewServer(http.NotFoundHandler())
 	donor.Close()
-	run := diagnosticRun{budget: time.Second, attempts: 1}
+	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
+	defer browser.Close()
+	fingerprints := newFingerprintPool()
+	defer fingerprints.close()
+	run := diagnosticRun{budget: time.Second, browser: browser, fingerprints: fingerprints}
 	report := run.discover(t.Context(), donor.URL+"/private-path?q=private-query#private-fragment", "private-content", requestDefaults{TimeoutMS: 1000})
 	for _, asJSON := range []bool{false, true} {
 		var out bytes.Buffer
@@ -155,7 +159,7 @@ func TestDiscoverErrorDoesNotDiscloseTarget(t *testing.T) {
 			}
 		}
 	}
-	if len(report.Attempts) != 1 || report.Attempts[0].Outcome != "error" {
+	if len(report.Attempts) != 4 || report.StopReason != "no_match" || report.Attempts[0].Outcome != "error" {
 		t.Fatalf("report=%+v", report)
 	}
 }

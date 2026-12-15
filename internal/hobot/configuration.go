@@ -70,9 +70,11 @@ type requestDefaults struct {
 	TimeoutMS     int `json:"timeout_ms"`
 	IdleTimeoutMS int `json:"idle_timeout_ms"`
 }
+
+const maxDiagnosticProxies = 256
+
 type diagnoseConfiguration struct {
 	Budget      configDuration `json:"budget"`
-	MaxAttempts int            `json:"max_attempts"`
 	ProxyConfig string         `json:"proxy_config,omitempty"`
 	ProxyLimit  int            `json:"proxy_limit,omitempty"`
 	DirectLast  bool           `json:"direct_last,omitempty"`
@@ -165,10 +167,10 @@ func (c configuration) validate() error {
 	if c.Fetch.TimeoutMS < 1 || c.Fetch.TimeoutMS > 300000 {
 		return errors.New("fetch timeout_ms must be 1..300000")
 	}
-	if c.Diagnose.Budget.Duration < time.Millisecond || c.Diagnose.Budget.Duration > 30*time.Minute || c.Diagnose.MaxAttempts < 1 || c.Diagnose.MaxAttempts > maxDiagnosticAttempts {
-		return fmt.Errorf("diagnose budget must be 1ms..30m, max_attempts 1..%d", maxDiagnosticAttempts)
+	if c.Diagnose.Budget.Duration < time.Millisecond || c.Diagnose.Budget.Duration > 30*time.Minute {
+		return errors.New("diagnose budget must be 1ms..30m")
 	}
-	if c.Diagnose.ProxyLimit < 0 || c.Diagnose.ProxyLimit > maxDiagnosticAttempts {
+	if c.Diagnose.ProxyLimit < 0 || c.Diagnose.ProxyLimit > maxDiagnosticProxies {
 		return errors.New("diagnose proxy_limit must be 0..256")
 	}
 	if c.Diagnose.DirectLast && c.Diagnose.ProxyLimit == 0 {

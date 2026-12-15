@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const maxDiagnosticAttempts = 256
+const maxDiagnosticPlanCases = 256
 
 // A plan is deliberately a list, never a product of transport/header/route options.
 type diagnosticPlan struct {
@@ -63,8 +63,8 @@ func (p diagnosticPlan) prepare(routes proxyRoutes) ([]diagnosticCase, error) {
 	return p.prepareWithDefaults(routes, shippedConfiguration().RequestDefaults)
 }
 func (p diagnosticPlan) prepareWithDefaults(routes proxyRoutes, defaults requestDefaults) ([]diagnosticCase, error) {
-	if len(p.Cases) < 1 || len(p.Cases) > maxDiagnosticAttempts {
-		return nil, fmt.Errorf("план должен содержать 1..%d случаев", maxDiagnosticAttempts)
+	if len(p.Cases) < 1 || len(p.Cases) > maxDiagnosticPlanCases {
+		return nil, fmt.Errorf("план должен содержать 1..%d случаев", maxDiagnosticPlanCases)
 	}
 	names := map[string]bool{}
 	cases := make([]diagnosticCase, 0, len(p.Cases))

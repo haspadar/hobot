@@ -31,7 +31,7 @@ func diagnosticCases(t *testing.T, raw string, routes proxyRoutes) []diagnosticC
 }
 func diagnosticTestRun(t *testing.T, routes proxyRoutes) diagnosticRun {
 	t.Helper()
-	return diagnosticRun{routes: routes, budget: 10 * time.Second, attempts: 8, fingerprints: newFingerprintPool()}
+	return diagnosticRun{routes: routes, budget: 10 * time.Second, fingerprints: newFingerprintPool()}
 }
 func TestDiagnoseRefusalStopsEveryVariant(t *testing.T) {
 	for _, fixture := range []struct {
@@ -104,7 +104,7 @@ func TestDiagnoseRedirectAndExport(t *testing.T) {
 		t.Fatal("существующий файл перезаписан")
 	}
 }
-func TestDiagnoseNamedProxyAndAttemptLimit(t *testing.T) {
+func TestDiagnoseNamedProxyExecutesEveryCase(t *testing.T) {
 	var hits atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -120,9 +120,8 @@ func TestDiagnoseNamedProxyAndAttemptLimit(t *testing.T) {
 	}
 	cases := diagnosticCases(t, `{"cases":[{"name":"one","transport":"plain","operation":{"proxy":"fixture","request":{"url":"http://source.invalid/"}},"check":{"status":200,"contains":"proxy"}},{"name":"two","transport":"plain","operation":{"proxy":"fixture","request":{"url":"http://source.invalid/"}},"check":{"status":200,"contains":"proxy"}}]}`, routes)
 	run := diagnosticTestRun(t, routes)
-	run.attempts = 1
 	report := run.execute(context.Background(), cases)
-	if hits.Load() != 1 || len(report.Cases) != 1 || report.StopReason != "attempt_limit" || report.Cases[0].Route != "proxy:fixture" || report.Cases[0].CheckStatus != "pass" {
+	if hits.Load() != 2 || len(report.Cases) != 2 || report.StopReason != "" || report.Cases[0].Route != "proxy:fixture" || report.Cases[0].CheckStatus != "pass" {
 		t.Fatalf("%+v hits=%d", report, hits.Load())
 	}
 }
