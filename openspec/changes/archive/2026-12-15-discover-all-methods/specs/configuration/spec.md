@@ -14,5 +14,3 @@ The serve command SHALL preserve `--proxy-config` support without `--config`, sh
 #### Scenario: Preview without network requests
 - **WHEN** the command receives `--print-config`
 - **THEN** effective settings are printed with endpoints masked, without starting the service or making a request
-
-

@@ -23,7 +23,7 @@ Browser Operation SHALL accept wait_until with values load and domcontentloaded.
 - **WHEN** the initial response is 401, 403 or has Cf-Mitigated
 - **THEN** its status and headers remain terminal and no scenario action runs
 
-#### Scenario: Diagnose and export
+#### Scenario: Removed diagnostic plan is rejected
 - **WHEN** a caller supplies the removed diagnostic plan option
 - **THEN** the command rejects the option before network activity; normal browser Operations still support the selected readiness
 
@@ -43,8 +43,6 @@ The service SHALL accept a browser step with action `wait` and integer `duration
 - **WHEN** initial navigation returns 401, 403 or Cf-Mitigated, or diagnostics detects a challenge
 - **THEN** existing refusal handling runs before every scenario step
 
-#### Scenario: Explicit diagnostic plans preserve waits
+#### Scenario: Removed diagnostic plans are rejected
 - **WHEN** a caller supplies the removed diagnostic plan option
 - **THEN** the command rejects the option before network activity; normal browser Operations still support wait steps and discovery does not insert them
-
-

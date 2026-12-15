@@ -254,7 +254,7 @@ Discover SHALL load os.UserConfigDir()/hobot/diagnose.json, ignoring cwd configu
 #### Scenario: Shared proxy configuration
 
 - **WHEN** diagnose.proxy_config names an absolute existing legacy proxy file
-- **THEN** diagnose reads it at each startup and rejects conflicts with inline proxies or pools before sending requests
+- **THEN** discover reads it at each startup and rejects conflicts with inline proxies or pools before sending requests
 
 
 ### Requirement: keep-diagnostic-proxy-limit-in-config
@@ -328,7 +328,7 @@ The browser attempt of `discover --url` SHALL allow page-initiated POST without 
 - **THEN** the POST reaches the source and the resulting rendered content can qualify the browser attempt
 - **AND** no address list, flag or confirmation is required
 
-#### Scenario: Explicit plans still block POST
+#### Scenario: Removed plan option is rejected
 
 - **WHEN** a caller supplies a removed --plan option
 - **THEN** the command is rejected before any source or browser request
@@ -342,4 +342,3 @@ The browser attempt of `discover --url` SHALL allow page-initiated POST without 
 
 - **WHEN** more than one browser attempt executes a page action
 - **THEN** the caller accepts the risk of repeated actions as documented in help, documentation and skill
-
