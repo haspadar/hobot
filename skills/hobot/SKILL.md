@@ -22,6 +22,8 @@ Add repeated `--contains`, `--not-contains`, `--matches` and `--not-matches` whe
 
 URL discovery requires Chromium and, on Linux without a working display, Xvfb and xauth. Treat `headers_unavailable` as a preparation failure. Proxy checks and header capture do not count as source attempts. Read started attempts in order. Report the selected method and route or the stop reason. A budget stop leaves candidates untested. Distinguish an upstream refusal, a transport error and a successful response with missing content. Do not infer success from HTTP 200 alone. Keep redacted URLs redacted and never replay a stripped query as if it were the original.
 
+For URL discovery, `unsafe_method_blocked` and `child_target_blocked` fail the individual browser attempt while the remaining eligible routes continue. Keep browser guards enabled. Exhaustion without a successful method reports `no_match`; explicit plan behavior is unchanged
+
 ## Compare or export
 
 For a discovery result, keep the JSON report and use [plan.json](references/plan.json) as a template in a private working directory.

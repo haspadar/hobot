@@ -89,8 +89,10 @@ Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`
 | `refusal` | Access refusal or recognized challenge; recorded and the ladder continues |
 | `timeout` | Attempt, idle or total deadline reached |
 | `cancelled` | Attempt cancelled |
-| `unsafe_method_blocked` | Existing diagnostic method guard stopped the run |
-| `child_target_blocked` | Existing diagnostic browser target guard stopped the run |
+| `unsafe_method_blocked` | Diagnostic method guard blocked this attempt; the ladder continues |
+| `child_target_blocked` | Diagnostic browser target guard blocked this attempt; the ladder continues |
+
+In URL discovery, both browser guard outcomes remain unsuccessful attempts. The guards stay enabled while discovery tries remaining eligible routes until success, budget expiry, cancellation or exhaustion (`no_match`). A blocked attempt cannot produce the selected Operation. Explicit `--plan` behavior is unchanged
 
 To include a FlareSolverr reference, supply `--flare-solverr http://127.0.0.1:8191 --control-fixture` with a loopback source. This checks the solver response on the fixture and yields a reference result without an Operation.
 

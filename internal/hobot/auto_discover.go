@@ -202,10 +202,10 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		return discoveryReport{}
 	case unsafe:
 		item.Outcome = "unsafe_method_blocked"
-		return discoveryReport{StopReason: "unsafe_method_blocked"}
+		return discoveryReport{StopReason: discoveryStop(ctx)}
 	case childTarget:
 		item.Outcome = "child_target_blocked"
-		return discoveryReport{StopReason: "child_target_blocked"}
+		return discoveryReport{StopReason: discoveryStop(ctx)}
 	}
 	if reason := discoveryStop(ctx); reason != "" {
 		return discoveryReport{StopReason: reason}
