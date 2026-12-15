@@ -34,11 +34,11 @@ type discoveryTerminal struct {
 
 func newDiscoveryTerminal(out io.Writer, raw string, json bool, level int) *discoveryTerminal {
 	f, ok := out.(*os.File)
-	if json || level == 0 {
+	if json {
 		return nil
 	}
 	if !ok || os.Getenv("TERM") == "dumb" || !term.IsTerminal(int(f.Fd())) {
-		if level >= 2 {
+		if level != 1 {
 			return nil
 		}
 		return &discoveryTerminal{out: out, verbosity: level, plain: true}
@@ -87,11 +87,15 @@ func (t *discoveryTerminal) live(label func() string) func() {
 		elapsed := time.Since(start)
 		frames := []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 		frame := frames[int(elapsed/(100*time.Millisecond))%len(frames)]
-		row := fmt.Sprintf("%5.1fs  %s", elapsed.Seconds(), label())
-		if runes, limit := []rune(row), max(1, t.width-6); len(runes) > limit {
-			row = string(runes[:limit-1]) + "…"
+		row := fmt.Sprintf("  %c %5.1fs  %s", frame, elapsed.Seconds(), label())
+		width := t.width
+		if f, ok := t.out.(*os.File); ok {
+			if current, _, err := term.GetSize(int(f.Fd())); err == nil && current > 0 {
+				width = current
+			}
 		}
-		t.write("\r\033[2K  %s", t.paint(cyan, string(frame)+" "+row))
+		row = discoveryProgressRow(row, width)
+		t.write("\r\033[2K%s", t.paint(cyan, row))
 	}
 	draw()
 	stop, done := make(chan struct{}), make(chan struct{})
@@ -111,6 +115,20 @@ func (t *discoveryTerminal) live(label func() string) func() {
 	return func() { close(stop); <-done; t.write("\r\033[2K") }
 }
 
+// All progress labels are ASCII except the single-cell spinner and ellipsis.
+// Leave the final cell unused to avoid terminal autowrap.
+func discoveryProgressRow(row string, width int) string {
+	limit := max(0, width-1)
+	runes := []rune(row)
+	if len(runes) <= limit {
+		return row
+	}
+	if limit == 0 {
+		return ""
+	}
+	return string(runes[:limit-1]) + "…"
+}
+
 func (t *discoveryTerminal) step(n int, title string) {
 	t.stepNumber = n
 	if t.verbosity < 2 {
@@ -124,6 +142,9 @@ func (t *discoveryTerminal) probes(total int) func([]string, []string) {
 	stop := t.live(func() string { return fmt.Sprintf("Checking %d proxies", total) })
 	return func(routes, down []string) {
 		stop()
+		if t.verbosity == 0 {
+			return
+		}
 		if routes == nil && down == nil && total > 0 {
 			t.write("    %s\n", t.paint(amber, "Check interrupted"))
 			return
@@ -188,10 +209,16 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 		if phase == "body" {
 			phase = "reading response"
 		}
+		if t.verbosity == 0 {
+			return fmt.Sprintf("Attempt %02d  %s", t.count, item.Method)
+		}
 		return fmt.Sprintf("%02d  %s  %s  %s", t.count, item.Method, safeLabel(item.Route), strings.ReplaceAll(phase, "_", " "))
 	})
 	return func(result discoveryAttempt) {
 		stop()
+		if t.verbosity == 0 {
+			return
+		}
 		code, mark, description := red, "×", discoveryAttemptText(result)
 		switch result.Outcome {
 		case "success":
@@ -246,6 +273,9 @@ func (t *discoveryTerminal) finish(report discoveryReport) error {
 }
 
 func (t *discoveryTerminal) headers(headers map[string]string, virtual bool) {
+	if t.verbosity == 0 {
+		return
+	}
 	if t.verbosity < 2 {
 		t.write("Browser headers captured\n")
 		return

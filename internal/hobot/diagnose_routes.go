@@ -49,6 +49,9 @@ func (r diagnosticRun) availableRoutes(ctx context.Context) (selected, unavailab
 		r.terminal.step(1, "Check proxies")
 	}
 	if policy.ProxyLimit == nil {
+		if r.terminal != nil && r.terminal.verbosity == 0 {
+			r.terminal.probes(0)(nil, nil)
+		}
 		if r.terminal != nil && r.terminal.verbosity >= 2 {
 			r.terminal.write("    %s\n\n", r.terminal.paint(muted, "Skipped · direct only"))
 		}
