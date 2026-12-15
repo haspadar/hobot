@@ -115,10 +115,10 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 	case discoveryAttemptFinished:
 		i := len(t.model.Attempts) - 1
 		tone := discoveryui.Bad
-		switch e.item.Outcome {
-		case "success":
+		switch describeDiscoveryAttempt(e.item).category {
+		case discoverySuccess:
 			tone = discoveryui.Good
-		case "refusal", "source_status", "content_mismatch", "empty_body":
+		case discoveryWarning:
 			tone = discoveryui.Warning
 		}
 		t.model.Attempts[i] = discoveryui.Block{Tone: tone, Method: e.item.Method, Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: []string{safeLabel(e.item.Route), safeLabel(discoveryAttemptText(e.item))}}
@@ -131,7 +131,7 @@ func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit b
 	t.model.Exit = autoExit || ctx.Err() != nil
 	t.model.Summary = fmt.Sprintf("%d attempts in %.1fs", len(report.Attempts), time.Since(t.started).Seconds())
 	if report.StopReason != "" {
-		t.model.Summary += " · Stopped: " + discoveryStopText(report.StopReason)
+		t.model.Summary += " · Stopped: " + discoveryStopDescription(report)
 	}
 	t.model.Commands = replay
 	t.publish()
