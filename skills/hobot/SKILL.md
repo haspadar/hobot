@@ -24,7 +24,7 @@ URL discovery requires Chromium and, on Linux without a working display, Xvfb an
 
 For a discovery result, keep the JSON report and use [plan.json](references/plan.json) as a template in a private working directory.
 
-1. Stop if `url_redacted` is true or `operation` is missing. A stripped URL or solver result cannot reproduce the original request
+1. Stop if `url_redacted` is true or `operation` is missing. A stripped URL or a FlareSolverr result cannot reproduce the original request
 2. Replace the entire `cases[0].operation` with the report's `operation`. Preserve its request headers, named proxy or direct route, TLS profile and timeouts. Copying only the URL loses the browser User-Agent and can change the route
 3. Set `cases[0].transport` to `operation.mode`. A `tls_fingerprint` result still uses `plain`. Set the expected status and a stable content marker for the check
 4. Verify the plan. Export only if the selected case passes. Export runs the plan again, so use a fresh output path and expect another request
@@ -34,6 +34,6 @@ hobot diagnose --plan plan.json --json
 hobot diagnose --plan plan.json --select page --output operation.json
 ```
 
-Compare the saved request, headers, route and result selection with the intended operation. Do not export secrets. Report the evidence, remaining uncertainty and saved path. Applications send the operation directly to `POST /fetch`.
+Compare the saved request, headers, route and result selection with the intended operation. Confirm the consuming service maps the proxy alias to the intended route. Do not export secrets. Report the evidence, remaining uncertainty and saved path. Applications send the operation directly to `POST /fetch`.
 
 For an independent comparison, use distinct case names for one authorized URL. The example uses a direct request and a sample client identity. Supply the approved route and headers explicitly. Plans do not capture browser headers or inherit discovery routes.
