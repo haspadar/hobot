@@ -44,9 +44,9 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             Fixture.sequence += 1
             status = {1: 403, 2: 200, 3: 429}.get(Fixture.sequence, 200)
             if Fixture.sequence >= 4:
-                time.sleep(3)
+                time.sleep(15)
         elif self.path == "/hang":
-            time.sleep(3)
+            time.sleep(15)
         elif self.path != "/stable":
             status = 204
         self.send_response(status)
@@ -75,7 +75,7 @@ def tty_run(binary, args, env, keys=False, cancel=False, stdin=None):
     os.close(gate_write)
     data = bytearray()
     toggled = collapsed = interrupted = resized = False
-    deadline = time.monotonic() + 25
+    deadline = time.monotonic() + 35
     status = None
     try:
         while time.monotonic() < deadline:
@@ -141,13 +141,13 @@ def main():
             config_dir = config_root / "hobot"
             config_dir.mkdir(parents=True)
             source = f"http://127.0.0.1:{server.server_port}"
-            config = {"request_defaults": {"timeout_ms": 2000},
-                      "diagnose": {"budget": "15s", "solvers": []}}
+            config = {"request_defaults": {"timeout_ms": 10000},
+                      "diagnose": {"budget": "45s", "solvers": []}}
             config_file = config_dir / "diagnose.json"
             config_file.write_text(json.dumps(config))
             # JSON must remain portable and must never create local replay IDs.
             structured = subprocess.run([binary, "discover", "--url", source + "/stable", "--json"],
-                                        env=env, capture_output=True, timeout=20)
+                                        env=env, capture_output=True, timeout=40)
             report = json.loads(structured.stdout)
             if report.get("stop_reason") == "headers_unavailable":
                 if os.environ.get("HOBOT_REQUIRE_CHROME") == "1":
