@@ -223,15 +223,15 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		return discoveryReport{proxyUnavailable: true}
 	}
 	switch {
-	case refused || discoveryRefused(result):
-		item.Outcome = "refusal"
-		return discoveryReport{}
 	case unsafe:
 		item.Outcome = "unsafe_method_blocked"
 		return discoveryReport{StopReason: "unsafe_method_blocked"}
 	case childTarget:
 		item.Outcome = "child_target_blocked"
 		return discoveryReport{StopReason: discoveryStop(ctx)}
+	case refused || discoveryRefused(result):
+		item.Outcome = "refusal"
+		return discoveryReport{}
 	}
 	if reason := discoveryStop(ctx); reason != "" {
 		return discoveryReport{StopReason: reason}

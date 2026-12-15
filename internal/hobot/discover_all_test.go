@@ -177,3 +177,25 @@ func TestDiscoverUnsafeMethodStopsAfterSuccess(t *testing.T) {
 		t.Fatalf("writes=%d report=%+v", writes.Load(), report)
 	}
 }
+
+func TestDiscoverRefusalDoesNotHideUnsafeStop(t *testing.T) {
+	browser := diagnosticWarmBrowser(t)
+	var writes atomic.Int32
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			writes.Add(1)
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, `<main>_cf_chl_opt</main><script>const req=new XMLHttpRequest();req.open('DELETE','/write',false);req.send()</script>`)
+	}))
+	defer source.Close()
+	pool := newFingerprintPool()
+	defer pool.close()
+	report := (diagnosticRun{fingerprints: pool, browser: browser}).discoverRoutes(t.Context(), source.URL, nil, requestDefaults{TimeoutMS: 5000}, []string{""}, nil)
+	if report.StopReason != "unsafe_method_blocked" {
+		t.Fatalf("refusal hid the unsafe stop: writes=%d report=%+v", writes.Load(), report)
+	}
+	if writes.Load() != 0 {
+		t.Fatalf("DELETE reached the source: writes=%d", writes.Load())
+	}
+}
