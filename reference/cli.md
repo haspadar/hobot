@@ -6,11 +6,27 @@ Build with `go build -o hobot ./cmd/hobot`, or install the published binary
 | --- | --- |
 | `hobot serve` | Start the synchronous HTTP service |
 | `hobot fetch https://example.com/` | Fetch one URL |
+| `hobot fetch --replay <id>` | Replay a saved discovery variant locally |
 | `hobot discover --url https://example.com/ --contains "Example Domain"` | Try every eligible fetch method and summarize matching methods |
 | `hobot discover --help` | Inspect discovery flags |
 | `hobot discover --print-config` | Inspect effective redacted user configuration |
 
-Discovery runs plain, TLS fingerprint, each configured Cloudflare solver, then browser, even after success or refusal. In an interactive terminal, default text shows one live row with elapsed time and the current proxy check (candidate count), header capture or numbered attempt and method. The row fits the current terminal width and is cleared on completion, failure or cancellation. It contains no proxy aliases or header values. Default final text shows the count of configured distinct proxy endpoints (zero in direct-only mode), matching methods and any stop reason. Use `-v` for attempt progress and outcomes; use `-vv` for full safe details and each successful replayable attempt's runnable serve command. The same levels apply when redirecting text to a file; redirected output contains no terminal controls. `--json` always retains the complete report, regardless of verbosity. The first success remains in top-level method and operation fields. Budget, cancellation and unsafe method stops return nonzero even after a success. Plan comparison, selection and file export are removed
+Discovery runs plain, TLS fingerprint, each configured Cloudflare solver, then browser, even after success or refusal. Interactive default output is colored and compact: proxy counts without aliases, header capture, then aligned numbered results for every attempt. Each row gives the eligible total, method, status/verdict and elapsed time. Unsupported routes do not count; a route that fails to connect is removed from remaining candidates. `200 Matched` differs from `200 Mismatch`, `403 Forbidden`, `429 Rate limit` and `Timeout`. The active screen fits resizing terminals and returns completed rows to normal scrollback on exit. Press `d` to show or hide safe route, phase and captured header details while running; the hint remains visible. Ctrl+C cancels and restores terminal modes; completion never waits for a key. Keyboard handling requires foreground interactive stdin and never reads a pipe. `NO_COLOR` disables color
+
+Use `-v` for the previous attempt progress format or `-vv` for full safe details and serve curl commands. Redirected default text remains the concise proxy count, matching methods and stop reason. Redirected verbosity output has no terminal controls. `--json` retains the complete self-contained report, including Operations and curl commands, without local replay records. The first success remains in top-level method and operation fields. Budget, cancellation and unsafe method stops return nonzero even after a success. Plan comparison, selection and file export are removed
+
+## Replay a successful variant
+
+Interactive default completion lists short commands for each safe matching HTTP 200 variant:
+
+```sh
+hobot fetch --replay 0123456789abcdef01234567
+```
+
+The ID is local to this user and machine. Replay executes the saved Operation locally, including plain/TLS fingerprint/browser mode, headers, proxy and timeouts, then writes its body like ordinary fetch. It does not need `hobot serve`. Named proxies come from the trusted diagnostic configuration. Cloudflare replay selects the original named solver only if its endpoint is unchanged; missing/changed solvers and one-off `--flare-solverr` overrides cannot silently fall back to another solver
+
+Records live under the OS user configuration directory at `hobot/replays`, with directory mode 0700 and file mode 0600. Writes are atomic and IDs contain 24 random hexadecimal characters. Records expire after seven days; subsequent saves remove stale records and temporary files. Removing that directory clears all saved replays. Insecure directories/files, missing IDs and expired records fail with a safe error. No record is created for hidden URL parameters, a mismatch, a non-200 response or a solver-owned reference. Storage failures are reported without changing the fetch verdict. Bodies, cookies, secret headers and endpoint credentials are never saved. Replay cannot be combined with a URL or fetch overrides; ordinary `hobot fetch <url>` is unchanged
+
 
 Only the trusted `hobot/diagnose.json` user file overrides shipped diagnostic settings. The configuration key remains `diagnose`. Default budget is five minutes; default solvers are flaresolverr at `http://127.0.0.1:8191` and byparr at `http://127.0.0.1:8192`. No proxy limit means direct only; a positive limit (1–256) selects responsive configured proxies and direct requires `direct_last: true`
 

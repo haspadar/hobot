@@ -20,6 +20,8 @@ const (
 )
 
 type discoveryTerminal struct {
+	compact    *discoveryCompact
+	total      int
 	verbosity  int
 	plain      bool
 	stepNumber int
@@ -48,6 +50,10 @@ func newDiscoveryTerminal(out io.Writer, raw string, json bool, level int) *disc
 		width = 80
 	}
 	t := &discoveryTerminal{verbosity: level, out: out, color: os.Getenv("NO_COLOR") == "", width: width, started: time.Now()}
+	if level == 0 {
+		t.compact = &discoveryCompact{terminal: t}
+		t.compact.open()
+	}
 	u, _ := url.Parse(raw)
 	if level >= 2 {
 		t.write("\n  %s  %s  %s\n\n", t.paint("1;36", "hobot"), t.paint(muted, "/ discover"), safeLabel(u.Host))
@@ -79,6 +85,9 @@ func (t *discoveryTerminal) write(format string, args ...any) {
 
 // Only the ticker writes while the attempt runs. Join it before committing a row.
 func (t *discoveryTerminal) live(label func() string) func() {
+	if t.compact != nil {
+		return t.compact.live(label)
+	}
 	if t.plain {
 		return func() {}
 	}
@@ -134,6 +143,9 @@ func discoveryProgressRow(row string, width int) string {
 
 func (t *discoveryTerminal) step(n int, title string) {
 	t.stepNumber = n
+	if t.compact != nil {
+		return
+	}
 	if t.verbosity < 2 {
 		return
 	}
@@ -145,6 +157,27 @@ func (t *discoveryTerminal) probes(total int) func([]string, []string) {
 	stop := t.live(func() string { return fmt.Sprintf("Checking %d proxies", total) })
 	return func(routes, down []string) {
 		stop()
+		if t.compact != nil {
+			text := fmt.Sprintf("Proxies  %d/%d reachable", total-len(down), total)
+			if total == 0 {
+				text = "Proxies  0 · direct only"
+			}
+			if routes == nil && down == nil && total > 0 {
+				text = fmt.Sprintf("Proxies  %d · interrupted", total)
+			}
+			t.compact.proxy = text
+			t.compact.proxyCode = green
+			if len(down) > 0 {
+				t.compact.proxyCode = amber
+			}
+			if total > 0 && total == len(down) {
+				t.compact.proxyCode = red
+			}
+			if total > 0 && routes == nil && down == nil {
+				t.compact.proxyCode = amber
+			}
+			return
+		}
 		if t.verbosity == 0 {
 			return
 		}
@@ -186,6 +219,9 @@ func (t *discoveryTerminal) probes(total int) func([]string, []string) {
 }
 
 func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrace) func(discoveryAttempt) {
+	if t.compact != nil {
+		return t.compact.attempt(item, trace)
+	}
 	if t.count == 0 {
 		t.step(3, "Try every method")
 	}
@@ -240,6 +276,9 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 }
 
 func (t *discoveryTerminal) finish(report discoveryReport) error {
+	if t.compact != nil {
+		return t.compact.finish(report)
+	}
 	if t.verbosity < 2 {
 		if t.err != nil {
 			return t.err
@@ -276,6 +315,15 @@ func (t *discoveryTerminal) finish(report discoveryReport) error {
 }
 
 func (t *discoveryTerminal) headers(headers map[string]string, virtual bool) {
+	if t.compact != nil {
+		t.compact.header = "Headers  captured from Chromium"
+		for _, name := range []string{"User-Agent", "Accept", "Accept-Language"} {
+			if value := headers[name]; value != "" {
+				t.compact.headers = append(t.compact.headers, name+": "+safeLabel(value))
+			}
+		}
+		return
+	}
 	if t.verbosity == 0 {
 		return
 	}

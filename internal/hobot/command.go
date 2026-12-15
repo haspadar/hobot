@@ -51,10 +51,26 @@ func fetchCommand(args []string, out io.Writer) error {
 	c := shippedConfiguration()
 	flags := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	options := addConfigurationFlags(flags)
+	replay := flags.String("replay", "", "replay a private discovery ID locally using trusted diagnostic configuration")
 	delay := flags.Int("delay-before-ms", 0, "delay before GET, ms (0..30000)")
 	flags.IntVar(&c.Fetch.TimeoutMS, "timeout-ms", c.Fetch.TimeoutMS, "direct GET timeout, ms")
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
 		return err
+	}
+	if *replay != "" {
+		if flags.NArg() != 0 || options.print {
+			return errors.New("use fetch --replay <id> without a URL or --print-config")
+		}
+		conflict := false
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name != "replay" {
+				conflict = true
+			}
+		})
+		if conflict {
+			return errors.New("replay preserves saved options; do not combine it with fetch overrides")
+		}
+		return fetchDiscoveryReplay(*replay, out)
 	}
 	if options.print {
 		return printConfiguration(out, c)
