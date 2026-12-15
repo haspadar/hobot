@@ -74,10 +74,11 @@ type requestDefaults struct {
 const maxDiagnosticProxies = 256
 
 type diagnoseConfiguration struct {
-	Budget      configDuration `json:"budget"`
-	ProxyConfig string         `json:"proxy_config,omitempty"`
-	ProxyLimit  *int           `json:"proxy_limit,omitempty"`
-	DirectLast  bool           `json:"direct_last,omitempty"`
+	Budget       configDuration `json:"budget"`
+	ProxyConfig  string         `json:"proxy_config,omitempty"`
+	ProxyLimit   *int           `json:"proxy_limit,omitempty"`
+	DirectLast   bool           `json:"direct_last,omitempty"`
+	FlareSolverr string         `json:"flare_solverr,omitempty"`
 }
 type fetchConfiguration struct {
 	TimeoutMS int `json:"timeout_ms"`
@@ -274,6 +275,9 @@ func printConfiguration(out io.Writer, c configuration) error {
 	// Endpoints may contain credentials, query tokens or secrets in paths.
 	if c.Serve.FlareSolverr != "" {
 		c.Serve.FlareSolverr = "[configured]"
+	}
+	if c.Diagnose.FlareSolverr != "" {
+		c.Diagnose.FlareSolverr = "[configured]"
 	}
 	redacted := make(map[string]string, len(c.Proxies))
 	for name := range c.Proxies {

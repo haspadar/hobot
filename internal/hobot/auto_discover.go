@@ -79,7 +79,11 @@ func (r diagnosticRun) discover(ctx context.Context, target string, checks disco
 func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks discoveryContentChecks, defaults requestDefaults, routes []string, headers map[string]string) discoveryReport {
 	stages := []string{"plain", "tls_fingerprint"}
 	if r.solver != "" {
-		stages = append(stages, "flaresolverr")
+		if r.solverPass {
+			stages = append(stages, "cloudflare")
+		} else {
+			stages = append(stages, "flaresolverr")
+		}
 	}
 	stages = append(stages, "browser")
 
@@ -138,6 +142,9 @@ func discoveryOperation(method, route, target string) (transport string, operati
 		operation.Mode = "browser"
 	case "flaresolverr":
 		transport = "flaresolverr"
+	case "cloudflare":
+		transport = "cloudflare"
+		operation.Request.Cloudflare = true
 	}
 	return transport, operation
 }
@@ -154,7 +161,7 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 		return false
 	}
 	switch method {
-	case "flaresolverr":
+	case "flaresolverr", "cloudflare":
 		return false
 	case "browser":
 		return endpoint.User == nil
