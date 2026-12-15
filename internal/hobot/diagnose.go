@@ -47,6 +47,7 @@ type diagnosticRun struct {
 	discoveryPolicy diagnoseConfiguration
 	browser         *BrowserFetcher
 	solver          string
+	solverPass      bool
 	budget          time.Duration
 	fingerprints    *fingerprintPool
 }
@@ -196,6 +197,9 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 	if c.Transport == "flaresolverr" {
 		return diagnosticSolverFetch(ctx, r.solver, o, trace)
 	}
+	if c.Transport == "cloudflare" {
+		return r.cloudflareFetch(ctx, o, trace)
+	}
 	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return Result{}, errors.New("default HTTP transport unavailable")
@@ -219,6 +223,25 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 	}
 	return (&PlainFetcher{Transport: diagnosticTransport{next: next, trace: trace}}).Fetch(ctx, o)
 }
+
+// cloudflareFetch reproduces serve's `cloudflare: true` path: solve a pass through
+// FlareSolverr and apply its cookie and User-Agent to a direct plain GET. It runs
+// only on a direct route, mirroring the solver defaults shipped with serve.
+func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *diagnosticTrace) (Result, error) {
+	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return Result{}, errors.New("default HTTP transport unavailable")
+	}
+	transport := defaultTransport.Clone()
+	transport.Proxy = nil
+	defer transport.CloseIdleConnections()
+	shipped := shippedConfiguration().Serve
+	solver := newFlareSolverr(r.solver, shipped.SolverTimeout.Duration)
+	pass := newCachedPass(newRetryingSolver(solver, shipped.SolverAttempts, shipped.SolverBackoff.Duration))
+	inner := &PlainFetcher{Transport: diagnosticTransport{next: transport, trace: trace}}
+	return (&cloudflaredFetcher{solver: pass, next: inner}).Fetch(ctx, o)
+}
+
 func diagnosticPublicOperation(o Operation) Operation {
 	o.Requests = nil
 	if o.Request != nil {

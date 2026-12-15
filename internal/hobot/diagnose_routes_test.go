@@ -124,7 +124,7 @@ func TestDiagnoseProxyDiscovery(t *testing.T) {
 			c.Diagnose.ProxyLimit = new(1)
 			c.Diagnose.DirectLast = true
 			var out bytes.Buffer
-			err = diagnoseURL(source.URL, "ready", "", c, &out, true)
+			err = diagnoseURL(source.URL, "ready", "", false, c, &out, true)
 			var report discoveryReport
 			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
 				t.Fatal(decodeErr)
@@ -161,7 +161,7 @@ func TestDiagnoseDirectLast(t *testing.T) {
 			c.Diagnose.ProxyLimit = new(1)
 			c.Diagnose.DirectLast = direct
 			var out bytes.Buffer
-			err := diagnoseURL(source.URL, "ready", "", c, &out, true)
+			err := diagnoseURL(source.URL, "ready", "", false, c, &out, true)
 			var report discoveryReport
 			if e := json.Unmarshal(out.Bytes(), &report); e != nil {
 				t.Fatal(e)
@@ -270,7 +270,7 @@ func TestDiagnoseMidRequestDisconnectContinuesNextRoute(t *testing.T) {
 	c.Diagnose.ProxyLimit = new(2)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
-	err := diagnoseURL(other.URL, "ready", "", c, &out, true)
+	err := diagnoseURL(other.URL, "ready", "", false, c, &out, true)
 	var report discoveryReport
 	if e := json.Unmarshal(out.Bytes(), &report); e != nil {
 		t.Fatal(e)
@@ -301,7 +301,7 @@ func TestDiagnoseDiscoveryContinuesPastFormerDefault(t *testing.T) {
 		c.Proxies[name] = strings.Replace(proxy.URL, "http://", "http://"+name+":secret@", 1)
 	}
 	var out bytes.Buffer
-	err := diagnoseURL("http://source.invalid/", "ready", "", c, &out, true)
+	err := diagnoseURL("http://source.invalid/", "ready", "", false, c, &out, true)
 	var report discoveryReport
 	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
 		t.Fatal(decodeErr)

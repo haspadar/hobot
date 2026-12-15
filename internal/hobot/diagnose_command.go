@@ -25,12 +25,12 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 
 	jsonOutput := flags.Bool("json", false, "machine-readable report without bodies, cookies or URL query")
 	curlEnabled := flags.Bool("enable-curl", false, "explicitly enable reference curl if installed")
-	solver := flags.String("flare-solverr", "", "explicit loopback FlareSolverr endpoint for the control fixture")
-	control := flags.Bool("control-fixture", false, "confirm a local control fixture for the solver")
+	solver := flags.String("flare-solverr", "", "FlareSolverr endpoint for the cloudflare method (or the loopback control fixture with --control-fixture)")
+	control := flags.Bool("control-fixture", false, "confirm a local loopback control fixture for the solver-owned reference")
 	selected := flags.String("select", "", "successful case name for manual Operation export")
 	output := flags.String("output", "", "new Operation file; requires --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (capture Chromium headers → plain → fingerprint → local FlareSolverr reference → browser); direct route only without diagnose.proxy_limit; set the limit in the user configuration (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against --contains when specified\nSettings: user configuration directory, hobot/diagnose.json (budget, timeouts and routes)\n--url requires Chromium and a display or xvfb-run on Linux\n--url report: proxy checks, captured headers and live attempts in a terminal; use --json for automation\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
+		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (capture Chromium headers → plain → fingerprint → cloudflare pass → browser); the cloudflare pass runs only when --flare-solverr is supplied without --control-fixture; direct route only without diagnose.proxy_limit; set the limit in the user configuration (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against --contains when specified\nSettings: user configuration directory, hobot/diagnose.json (budget, timeouts and routes)\n--url requires Chromium and a display or xvfb-run on Linux\n--url report: proxy checks, captured headers and live attempts in a terminal; use --json for automation\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
@@ -52,10 +52,15 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		if *selected != "" || *output != "" || *curlEnabled {
 			return errors.New("--select, --output and --enable-curl apply only with --plan")
 		}
-		if *solver != "" && (!*control || !diagnosticLoopback(*solver) || sensitiveDiagnosticURL(*solver) || !diagnosticLoopback(*discoverURL)) {
-			return errors.New("FlareSolverr requires --control-fixture and loopback source and solver URLs")
+		if *solver != "" && !*control {
+			if !validURL(*solver) || sensitiveDiagnosticURL(*solver) {
+				return errors.New("--flare-solverr requires an http(s) address without credentials")
+			}
 		}
-		return diagnoseURL(*discoverURL, *contains, *solver, c, out, *jsonOutput)
+		if *solver != "" && *control && (!diagnosticLoopback(*solver) || sensitiveDiagnosticURL(*solver) || !diagnosticLoopback(*discoverURL)) {
+			return errors.New("FlareSolverr control fixture requires loopback source and solver URLs")
+		}
+		return diagnoseURL(*discoverURL, *contains, *solver, *control, c, out, *jsonOutput)
 	}
 	if *contains != "" {
 		return errors.New("--contains applies only with --url")
@@ -119,7 +124,7 @@ func diagnosticOutcome(report diagnosticReport, selecting bool) error {
 	return nil
 }
 
-func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer, asJSON bool) error {
+func diagnoseURL(rawURL, contains, solver string, control bool, c configuration, out io.Writer, asJSON bool) error {
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -129,7 +134,7 @@ func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer
 	if err != nil {
 		return errors.New("invalid proxy-config")
 	}
-	run := diagnosticRun{routes: routes, discoveryPolicy: c.Diagnose, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
+	run := diagnosticRun{routes: routes, discoveryPolicy: c.Diagnose, solver: solver, solverPass: solver != "" && !control, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
 	run.terminal = newDiscoveryTerminal(out, rawURL, asJSON)
 	report := run.discover(ctx, rawURL, contains, c.RequestDefaults)
 	if run.terminal != nil {

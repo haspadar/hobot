@@ -148,7 +148,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	c.Diagnose.ProxyLimit = new(1)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
-	if err := diagnoseURL(source.URL, "ready", "", c, &out, true); err != nil {
+	if err := diagnoseURL(source.URL, "ready", "", false, c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -179,7 +179,7 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	// The target is the same loopback server that backs proxy "b"; with
 	// direct_last=false there is no direct route, so success proves the ladder
 	// advanced past the refusing proxy "a" to proxy "b".
-	if err := diagnoseURL(working.URL, "ready", "", c, &out, true); err != nil {
+	if err := diagnoseURL(working.URL, "ready", "", false, c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -243,7 +243,7 @@ func TestDiscoverValidatesBeforeFetching(t *testing.T) {
 	defer donor.Close()
 	for _, args := range [][]string{
 		{"--url", donor.URL + "?token=hidden"},
-		{"--url", donor.URL, "--flare-solverr", donor.URL},
+		{"--url", donor.URL, "--flare-solverr", "http://example.invalid?token=hidden"},
 		{"--url", donor.URL, "--flare-solverr", "http://example.invalid", "--control-fixture"},
 		{"--url", "http://example.invalid", "--flare-solverr", donor.URL, "--control-fixture"},
 		{"--url", donor.URL, "--select", "plain"},

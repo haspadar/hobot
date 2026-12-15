@@ -35,7 +35,7 @@ Interactive discovery shows three steps. Only requests in the last step count as
 
 1. Check proxies. The terminal shows how many endpoints responded, selected aliases and offline aliases. Direct-only runs skip the check
 2. Capture headers. A separate Chromium profile prepares a navigation and aborts it before sending. Hobot keeps the browser User-Agent and the available Accept and Accept-Language values, then closes Chromium. If no usable browser User-Agent is available, discovery stops with `headers_unavailable` and zero attempts
-3. Try plain HTTP and a TLS fingerprint with those same headers, then an optional local solver fixture and finally a browser fetch. Each attempt shows its method, route, phase and elapsed time. Discovery stops on the first nonempty matching 2xx response. A refusal is recorded separately from a connection failure
+3. Try plain HTTP and a TLS fingerprint with those same headers, then an optional Cloudflare pass and finally a browser fetch. Each attempt shows its method, route, phase and elapsed time. Discovery stops on the first nonempty matching 2xx response. A refusal is recorded separately from a connection failure
 
 Install Chrome or Chromium for URL discovery. Linux without a working display also needs `xvfb-run` and `xauth`, included in the container. Preparation uses the request timeout and counts toward the overall budget. Use `NO_COLOR=1` for a monochrome terminal.
 
@@ -92,7 +92,9 @@ Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`
 | `unsafe_method_blocked` | Existing diagnostic method guard stopped the run |
 | `child_target_blocked` | Existing diagnostic browser target guard stopped the run |
 
-To include a FlareSolverr reference, supply `--flare-solverr http://127.0.0.1:8191 --control-fixture` with a loopback source. This checks the solver response on the fixture and yields a reference result without an Operation.
+To add a Cloudflare pass to the ladder, supply `--flare-solverr http://127.0.0.1:8191` without `--control-fixture`. Between the fingerprinted plain attempt and browser, discovery asks the solver for a pass for the real target and applies its cookie and User-Agent to a direct plain GET, exactly as serve does for `cloudflare: true`. The method succeeds only when that applied request returns matching nonempty 2xx content without a challenge; the solver's own reply does not prove the fetch. A refusal keeps the ladder moving to browser. A successful method exports a plain Operation with `cloudflare: true`, which a serve with a configured solver can replay.
+
+To include a FlareSolverr reference on a local fixture, supply `--flare-solverr http://127.0.0.1:8191 --control-fixture` with a loopback source. This checks the solver response on the fixture and yields a reference result without an Operation.
 
 ## Guide for agents
 
