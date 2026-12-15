@@ -17,28 +17,33 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Получить код
+      - name: Check out code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Установить Go
+      - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
-      - name: Проверить уязвимости в Go
+      - name: Scan Go dependencies
         env:
           # renovate: datasource=go depName=golang.org/x/vuln
           GOVULNCHECK_VERSION: "v1.11.0"
         run: |
           GOBIN="$RUNNER_TEMP/go-tools" go install "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION"
           "$RUNNER_TEMP/go-tools/govulncheck" ./...
-      - name: Проверить код
+      - name: Check code and documentation
         env:
           HOBOT_REQUIRE_CHROME: "1"
-        run: make check
-      - name: Сохранить отчёт покрытия
+        run: make check docs-check
+      - name: Validate OpenAPI examples
+        run: |
+          python3 -m venv "$RUNNER_TEMP/api-check"
+          "$RUNNER_TEMP/api-check/bin/pip" install openapi-spec-validator==0.9.0 jsonschema==4.26.0
+          "$RUNNER_TEMP/api-check/bin/python" scripts/check-openapi.py
+      - name: Upload coverage
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: coverage
@@ -52,23 +57,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Получить код
+      - name: Check out code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Проверить описание контейнера
+      - name: Validate the container definition
         env:
           # renovate: datasource=docker depName=hadolint/hadolint
           HADOLINT_IMAGE: "hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d"
         run: |
           docker run --rm -i "$HADOLINT_IMAGE" < Dockerfile
           docker compose config --quiet
-      - name: Собрать образ
+      - name: Build image
         run: docker build --pull --check . && docker compose build --pull
-      - name: Проверить HTTP и Chromium
+      - name: Exercise HTTP and Chromium
         run: bash scripts/check-container.sh
 
-      - name: Проверить уязвимости собранного образа
+      - name: Scan image
         env:
           # renovate: datasource=docker depName=aquasec/trivy
           TRIVY_IMAGE: "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
@@ -84,7 +89,7 @@ jobs:
           jq -r '[.Results[].Vulnerabilities[]?] | group_by(.Severity)
             | .[] | "\(.[0].Severity): \(length)"' "$scan/trivy.json"
           cp "$scan/trivy.json" "$RUNNER_TEMP/trivy.json"
-      - name: Сохранить отчёт Trivy
+      - name: Upload Trivy report
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: trivy
@@ -95,13 +100,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Получить историю коммитов
+      - name: Check out history
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Проверить коммиты на секреты
+      - name: Scan commits for secrets
         env:
           # renovate: datasource=docker depName=ghcr.io/gitleaks/gitleaks
           GITLEAKS_IMAGE: "ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"

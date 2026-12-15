@@ -24,7 +24,7 @@ func main() {
 	}
 }
 func run() error {
-	binary := flag.String("hobot", "/tmp/hobot", "путь к собранному Hobot")
+	binary := flag.String("hobot", "/tmp/hobot", "path to the built Hobot binary")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -83,9 +83,9 @@ func exercise(ctx context.Context, binary string, configured bool) error {
 			return err
 		}
 		if calls.Load() != 3 {
-			return fmt.Errorf("дефолт: fixture получил %d вызовов вместо 3", calls.Load())
+			return fmt.Errorf("default: fixture received %d calls instead of 3", calls.Load())
 		}
-		fmt.Println("Дефолт 3/30s: три итоговых503, четвёртая операция — service503 без обращения к fixture")
+		fmt.Println("Default 3/30s: three final 503s, fourth operation returns service503 without calling the fixture")
 		return nil
 	}
 	if err := post(client, api, target.URL+"/refusal", 200, 403); err != nil {
@@ -100,9 +100,9 @@ func exercise(ctx context.Context, binary string, configured bool) error {
 		return err
 	}
 	if calls.Load() != 9 {
-		return fmt.Errorf("override: fixture получил %d вызовов вместо 9", calls.Load())
+		return fmt.Errorf("override: fixture received %d calls instead of 9", calls.Load())
 	}
-	fmt.Println("Override 5/30s: после трёх ошибок403 достиг fixture и сбросил серию; затем пять итоговых503, шестая операция — service503")
+	fmt.Println("Override 5/30s: after three failures, 403 reached the fixture and reset the series; then five final 503s, sixth operation returns service503")
 	return nil
 }
 func waitReady(ctx context.Context, client *http.Client, api string) error {
@@ -119,7 +119,7 @@ func waitReady(ctx context.Context, client *http.Client, api string) error {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	return errors.New("локальный Hobot не запустился")
+	return errors.New("local Hobot did not start")
 }
 func post(client *http.Client, api, target string, wantAPI, wantStatus int) error {
 	// Disable the extra request attempt so counts represent final operations exactly.
@@ -137,7 +137,7 @@ func post(client *http.Client, api, target string, wantAPI, wantStatus int) erro
 		return err
 	}
 	if response.StatusCode != wantAPI || result.Status != wantStatus || (wantAPI == 503 && result.Error != "upstream circuit is open") {
-		return fmt.Errorf("API=%d upstream=%d error=%q; ожидались API=%d upstream=%d", response.StatusCode, result.Status, result.Error, wantAPI, wantStatus)
+		return fmt.Errorf("API=%d upstream=%d error=%q; expected API=%d upstream=%d", response.StatusCode, result.Status, result.Error, wantAPI, wantStatus)
 	}
 	return nil
 }

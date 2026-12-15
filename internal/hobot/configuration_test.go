@@ -239,10 +239,10 @@ func TestFetchConfigAndPrintDoNotUseServerDefaults(t *testing.T) {
 }
 
 func TestDiagnoseRejectsInheritedCurlIdle(t *testing.T) {
-	config := configFile(t, `{"request_defaults":{"idle_timeout_ms":75}}`)
+	setDiagnosticConfig(t, `{"request_defaults":{"idle_timeout_ms":75}}`)
 	plan := configFile(t, `{"cases":[{"name":"curl","transport":"curl","operation":{"request":{"url":"http://127.0.0.1:1"}},"check":{"status":200,"contains":"local"}}]}`)
 	var out, stderr bytes.Buffer
-	err := diagnoseCommand([]string{"--config", config, "--plan", plan, "--enable-curl"}, &out, &stderr)
+	err := diagnoseCommand([]string{"--plan", plan, "--enable-curl"}, &out, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "idle_timeout_ms") {
 		t.Fatalf("inherited idle was not rejected before reference fetch: %v", err)
 	}

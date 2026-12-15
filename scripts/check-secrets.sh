@@ -18,16 +18,16 @@ fi
 git --git-dir="$scratch/repo" fetch --quiet --no-tags "$PWD" "${revisions[@]}"
 commits=$(git --git-dir="$scratch/repo" rev-list --count "$range")
 if [[ "$commits" == 0 ]]; then
-    printf 'В диапазоне Gitleaks нет коммитов\n' >&2
+    printf 'No commits in the Gitleaks range\n' >&2
     exit 1
 fi
-printf 'Коммитов в диапазоне Gitleaks: %s\n' "$commits"
+printf 'Commits in the Gitleaks range: %s\n' "$commits"
 
 docker run --rm --network none --volume "$scratch/repo:/repo:ro" \
     --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/repo \
     "$GITLEAKS_IMAGE" git --redact --no-banner --no-color --ignore-gitleaks-allow \
     --log-opts="--diff-merges=first-parent $range" /repo 2>&1 | tee "$scratch/scan.log"
 if grep -Eq '(^|[[:space:]])(ERR|FTL)([[:space:]]|$)' "$scratch/scan.log"; then
-    printf 'Gitleaks сообщил об ошибке сканирования\n' >&2
+    printf 'Gitleaks scan failed\n' >&2
     exit 1
 fi

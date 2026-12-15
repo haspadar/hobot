@@ -181,8 +181,8 @@ func (c configuration) validate() error {
 }
 
 func addRequestFlags(flags *flag.FlagSet, c *configuration) {
-	flags.IntVar(&c.RequestDefaults.TimeoutMS, "timeout-ms", c.RequestDefaults.TimeoutMS, "дефолт общего тайм-аута операции, мс")
-	flags.IntVar(&c.RequestDefaults.IdleTimeoutMS, "idle-timeout-ms", c.RequestDefaults.IdleTimeoutMS, "дефолт plain idle тайм-аута, мс (0 — выключен)")
+	flags.IntVar(&c.RequestDefaults.TimeoutMS, "timeout-ms", c.RequestDefaults.TimeoutMS, "default total operation timeout, ms")
+	flags.IntVar(&c.RequestDefaults.IdleTimeoutMS, "idle-timeout-ms", c.RequestDefaults.IdleTimeoutMS, "default plain idle timeout, ms (0 disables it)")
 }
 
 type configurationFlags struct {
@@ -192,11 +192,13 @@ type configurationFlags struct {
 
 func addConfigurationFlags(flags *flag.FlagSet) *configurationFlags {
 	options := &configurationFlags{}
-	flags.StringVar(&options.path, "config", "", "частичный JSON override штатной конфигурации")
-	if flags.Name() != "fetch" {
-		flags.StringVar(&options.legacy, "proxy-config", "", "прежний JSON прокси; несовместим с --config")
+	if flags.Name() != "diagnose" {
+		flags.StringVar(&options.path, "config", "", "partial JSON override of the default configuration")
 	}
-	flags.BoolVar(&options.print, "print-config", false, "показать эффективную конфигурацию без endpoint и завершиться")
+	if flags.Name() == "serve" {
+		flags.StringVar(&options.legacy, "proxy-config", "", "legacy proxy JSON; incompatible with --config")
+	}
+	flags.BoolVar(&options.print, "print-config", false, "print effective configuration without endpoints and exit")
 	return options
 }
 func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, options *configurationFlags) error {
@@ -211,7 +213,7 @@ func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, op
 		return errors.New("use --config or --proxy-config, not both")
 	}
 	path := options.path
-	if flags.Name() == "diagnose" && path == "" && options.legacy == "" {
+	if flags.Name() == "diagnose" {
 		dir, dirErr := os.UserConfigDir()
 		if dirErr != nil || !filepath.IsAbs(dir) {
 			return errors.New("cannot locate diagnose user config directory")
@@ -242,7 +244,7 @@ func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, op
 		if !filepath.IsAbs(loaded.Diagnose.ProxyConfig) {
 			return errors.New("diagnose proxy_config must be an absolute path")
 		}
-		if len(loaded.Proxies) != 0 || len(loaded.Pools) != 0 || options.legacy != "" {
+		if len(loaded.Proxies) != 0 || len(loaded.Pools) != 0 {
 			return errors.New("diagnose proxy_config conflicts with inline proxies or pools")
 		}
 		proxy, proxyErr := loadProxyConfig(loaded.Diagnose.ProxyConfig)
@@ -293,25 +295,25 @@ func (d requestDefaults) apply(o *Operation) {
 
 func addServeFlags(flags *flag.FlagSet, c *configuration) {
 	s := &c.Serve
-	flags.StringVar(&s.Addr, "addr", s.Addr, "адрес HTTP-сервиса")
-	flags.BoolVar(&s.AllowWildcard, "allow-wildcard", s.AllowWildcard, "разрешить привязку ко всем интерфейсам")
-	flags.BoolVar(&s.Headed, "headed", s.Headed, "показывать окно Chromium для локальной отладки")
-	flags.IntVar(&s.BrowserConcurrency, "browser-concurrency", s.BrowserConcurrency, "максимум одновременных заданий Chromium")
-	flags.IntVar(&s.MaxConcurrency, "max-concurrency", s.MaxConcurrency, "максимум одновременных операций (0 — без общего лимита)")
-	flags.IntVar(&s.HostConcurrency, "host-concurrency", s.HostConcurrency, "максимум параллельных операций на исходный хост")
-	flags.IntVar(&s.HostFailureThreshold, "host-failure-threshold", s.HostFailureThreshold, "порог итоговых временных отказов на хост и выход (1..100)")
-	flags.DurationVar(&s.HostFailureCooldown.Duration, "host-failure-cooldown", s.HostFailureCooldown.Duration, "пауза circuit и окно старения серии (1ms..30m)")
-	flags.IntVar(&s.BrowserBase64Limit, "browser-base64-limit", s.BrowserBase64Limit, "максимум исходных байтов ответа browser/base64")
-	flags.IntVar(&s.PlainBase64Limit, "plain-base64-limit", s.PlainBase64Limit, "максимум исходных байтов последнего ответа plain/base64")
-	flags.StringVar(&s.FlareSolverr, "flare-solverr", s.FlareSolverr, "адрес решателя Cloudflare (пусто — выключено)")
-	flags.DurationVar(&s.SolverTimeout.Duration, "flare-solverr-timeout", s.SolverTimeout.Duration, "сколько решателю даётся на одну попытку")
-	flags.IntVar(&s.SolverAttempts, "flare-solverr-attempts", s.SolverAttempts, "сколько попыток решения подряд")
-	flags.DurationVar(&s.SolverBackoff.Duration, "flare-solverr-backoff", s.SolverBackoff.Duration, "пауза между попытками решения")
+	flags.StringVar(&s.Addr, "addr", s.Addr, "HTTP service address")
+	flags.BoolVar(&s.AllowWildcard, "allow-wildcard", s.AllowWildcard, "allow binding to all interfaces")
+	flags.BoolVar(&s.Headed, "headed", s.Headed, "show Chromium window for local debugging")
+	flags.IntVar(&s.BrowserConcurrency, "browser-concurrency", s.BrowserConcurrency, "maximum concurrent Chromium tasks")
+	flags.IntVar(&s.MaxConcurrency, "max-concurrency", s.MaxConcurrency, "maximum concurrent operations (0 means no global limit)")
+	flags.IntVar(&s.HostConcurrency, "host-concurrency", s.HostConcurrency, "maximum concurrent operations per source host")
+	flags.IntVar(&s.HostFailureThreshold, "host-failure-threshold", s.HostFailureThreshold, "final transient failure threshold per host and exit (1..100)")
+	flags.DurationVar(&s.HostFailureCooldown.Duration, "host-failure-cooldown", s.HostFailureCooldown.Duration, "circuit cooldown and failure series expiry window (1ms..30m)")
+	flags.IntVar(&s.BrowserBase64Limit, "browser-base64-limit", s.BrowserBase64Limit, "maximum raw response bytes for browser/base64")
+	flags.IntVar(&s.PlainBase64Limit, "plain-base64-limit", s.PlainBase64Limit, "maximum raw bytes of the final plain/base64 response")
+	flags.StringVar(&s.FlareSolverr, "flare-solverr", s.FlareSolverr, "Cloudflare solver address (empty disables it)")
+	flags.DurationVar(&s.SolverTimeout.Duration, "flare-solverr-timeout", s.SolverTimeout.Duration, "time allowed per solver attempt")
+	flags.IntVar(&s.SolverAttempts, "flare-solverr-attempts", s.SolverAttempts, "number of consecutive solver attempts")
+	flags.DurationVar(&s.SolverBackoff.Duration, "flare-solverr-backoff", s.SolverBackoff.Duration, "delay between solver attempts")
 	addRequestFlags(flags, c)
 }
 
 func configurationError(command string) error {
-	return fmt.Errorf("лишние аргументы команды %s", command)
+	return fmt.Errorf("unexpected arguments for command %s", command)
 }
 
 func (s serveConfiguration) hostCircuit() hostCircuitConfig {

@@ -1,0 +1,25 @@
+# Command line
+
+Install from a checkout with `go install ./cmd/hobot` or use the latest published module:
+
+```sh
+go install github.com/haspadar/hobot/cmd/hobot@latest
+```
+
+Ensure the Go binary directory is on `PATH`. Install Chromium for browser operations.
+
+| Command | Purpose |
+| --- | --- |
+| `hobot serve` | Start the [HTTP service](configuration.md) on loopback |
+| `hobot fetch https://example.com` | Make one direct GET and write the body to stdout |
+| `hobot diagnose --url https://example.com --contains "Example Domain"` | Stop at the first successful content check |
+| `hobot diagnose --plan plan.json --json` | Compare specified cases for a single authorized URL |
+| `hobot diagnose --help` | Inspect available flags and defaults |
+
+## Upgrading diagnostic settings
+
+Move settings from `--config` or `--proxy-config` into the [diagnostic user file](../examples/diagnose/#persistent-diagnostic-routes). Set `diagnose.budget` and `request_defaults` there instead of passing `--budget`, `--timeout-ms` or `--idle-timeout-ms`. Remove `--max-attempts` and `diagnose.max_attempts`. The total time budget defaults to five minutes. An explicit plan accepts 1–256 cases.
+
+Set `diagnose.proxy_limit` only in configuration (1–256). Remove an old value of zero for direct-only discovery. With a limit, direct access is allowed only if `direct_last` is true. Check trusted per-user settings with `hobot diagnose --print-config` before accessing a source.
+
+See the [local exercise and report format](../examples/diagnose/) or the [diagnostic skill](../skills/hobot/SKILL.md).

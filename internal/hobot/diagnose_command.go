@@ -19,20 +19,18 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	c := shippedConfiguration()
 	options := addConfigurationFlags(flags)
-	addRequestFlags(flags, &c)
-	planPath := flags.String("plan", "", "JSON с явным списком cases для одного разрешённого URL")
-	discoverURL := flags.String("url", "", "один URL для автоматического подбора способа (взаимоисключающий с --plan)")
-	contains := flags.String("contains", "", "признак настоящей страницы: текст, который должен быть в теле")
+	planPath := flags.String("plan", "", "JSON with an explicit cases list for one authorized URL")
+	discoverURL := flags.String("url", "", "one URL for automatic method discovery (mutually exclusive with --plan)")
+	contains := flags.String("contains", "", "real page marker: text required in the body")
 
-	flags.DurationVar(&c.Diagnose.Budget.Duration, "budget", c.Diagnose.Budget.Duration, "общий бюджет, от 1ms до 30m")
-	jsonOutput := flags.Bool("json", false, "машиночитаемый отчёт без тел, cookies и URL query")
-	curlEnabled := flags.Bool("enable-curl", false, "явно разрешить эталонный curl, если установлен")
-	solver := flags.String("flare-solverr", "", "явный loopback endpoint FlareSolverr для контрольного стенда")
-	control := flags.Bool("control-fixture", false, "подтвердить локальный контрольный стенд для решателя")
-	selected := flags.String("select", "", "имя успешного случая для ручного экспорта Operation")
-	output := flags.String("output", "", "новый файл Operation; требует --select")
+	jsonOutput := flags.Bool("json", false, "machine-readable report without bodies, cookies or URL query")
+	curlEnabled := flags.Bool("enable-curl", false, "explicitly enable reference curl if installed")
+	solver := flags.String("flare-solverr", "", "explicit loopback FlareSolverr endpoint for the control fixture")
+	control := flags.Bool("control-fixture", false, "confirm a local control fixture for the solver")
+	selected := flags.String("select", "", "successful case name for manual Operation export")
+	output := flags.String("output", "", "new Operation file; requires --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: полное сравнение явного списка случаев для одного URL; 200 требует явной проверки содержимого\n--url: авто-подбор способа (plain → отпечаток → headers → локальный эталон FlareSolverr → browser), без diagnose.proxy_limit — только прямой маршрут; лимит задаётся только в конфиге (1–256), прямой после прокси — только при direct_last=true; успех — непустой 2xx без challenge, с проверкой --contains при её наличии\nОтчёт --url: только выполненные попытки по порядку, затем выбранный способ или причина остановки\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge: в --plan останавливают серию, в --url записываются как отказ и подбор продолжается\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
+		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (plain → fingerprint → headers → local FlareSolverr reference → browser); direct route only without diagnose.proxy_limit; set the limit in the user configuration (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against --contains when specified\nSettings: user configuration directory, hobot/diagnose.json (budget, timeouts and routes)\n--url report: executed attempts in order, followed by the selected method or stop reason\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
@@ -42,32 +40,32 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		return printConfiguration(out, c)
 	}
 	if flags.NArg() != 0 || (*planPath == "" && *discoverURL == "") {
-		return errors.New("укажите --plan или --url; справка: hobot diagnose --help")
+		return errors.New("specify --plan or --url; help: hobot diagnose --help")
 	}
 	if *planPath != "" && *discoverURL != "" {
-		return errors.New("--plan и --url взаимоисключающие")
+		return errors.New("--plan and --url are mutually exclusive")
 	}
 	if *discoverURL != "" {
 		if !validURL(*discoverURL) || sensitiveDiagnosticURL(*discoverURL) {
-			return errors.New("--url требует http(s) адрес без credentials и секретных параметров")
+			return errors.New("--url requires an http(s) address without credentials or secret parameters")
 		}
 		if *selected != "" || *output != "" || *curlEnabled {
-			return errors.New("--select, --output и --enable-curl применимы только с --plan")
+			return errors.New("--select, --output and --enable-curl apply only with --plan")
 		}
 		if *solver != "" && (!*control || !diagnosticLoopback(*solver) || sensitiveDiagnosticURL(*solver) || !diagnosticLoopback(*discoverURL)) {
-			return errors.New("FlareSolverr требует --control-fixture и loopback URL источника и решателя")
+			return errors.New("FlareSolverr requires --control-fixture and loopback source and solver URLs")
 		}
 		return diagnoseURL(*discoverURL, *contains, *solver, c, out, *jsonOutput)
 	}
 	if *contains != "" {
-		return errors.New("--contains применим только с --url")
+		return errors.New("--contains applies only with --url")
 	}
 	if (*selected == "") != (*output == "") {
-		return errors.New("--select и --output задаются вместе")
+		return errors.New("--select and --output must be specified together")
 	}
 	file, err := os.Open(*planPath)
 	if err != nil {
-		return errors.New("не удалось открыть план")
+		return errors.New("could not open plan")
 	}
 	plan, err := readDiagnosticPlan(file)
 	closeErr := file.Close()
@@ -80,7 +78,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	config := c.proxyConfig()
 	routes, err := config.routes()
 	if err != nil {
-		return errors.New("некорректный proxy-config")
+		return errors.New("invalid proxy-config")
 	}
 	cases, err := plan.prepareWithDefaults(routes, c.RequestDefaults)
 	if err != nil {
@@ -111,11 +109,11 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 
 func diagnosticOutcome(report diagnosticReport, selecting bool) error {
 	if report.StopReason != "" {
-		return fmt.Errorf("серия остановлена: %s; см. отчёт", report.StopReason)
+		return fmt.Errorf("series stopped: %s; see report", report.StopReason)
 	}
 	for _, item := range report.Cases {
 		if item.ClientStatus != "ok" || (!selecting && item.CheckStatus != "pass") {
-			return errors.New("диагностика содержит неуспешные случаи; см. отчёт")
+			return errors.New("diagnostics contain unsuccessful cases; see report")
 		}
 	}
 	return nil
@@ -131,7 +129,7 @@ func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer
 
 	routes, err := c.proxyConfig().routes()
 	if err != nil {
-		return errors.New("некорректный proxy-config")
+		return errors.New("invalid proxy-config")
 	}
 	selectedRoutes, err := diagnosticRoutes(c.Diagnose, routes)
 	if err != nil {
@@ -143,7 +141,7 @@ func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer
 		return err
 	}
 	if report.StopReason != "" {
-		return errors.New("автоподбор завершился без результата; см. отчёт")
+		return errors.New("automatic discovery finished without a result; see report")
 	}
 	return nil
 }
@@ -152,17 +150,17 @@ func diagnosticCapabilities(cases []diagnosticCase, curlEnabled bool, solver str
 	for _, c := range cases {
 		if c.Transport == "curl" {
 			if !curlEnabled {
-				return errors.New("curl требует явного --enable-curl")
+				return errors.New("curl requires explicit --enable-curl")
 			}
 			if _, err := exec.LookPath("curl"); err != nil {
-				return errors.New("curl недоступен")
+				return errors.New("curl unavailable")
 			}
 			if c.Operation.IdleTimeoutMS != 0 {
-				return errors.New("эталонный curl не поддерживает idle_timeout_ms")
+				return errors.New("reference curl does not support idle_timeout_ms")
 			}
 		}
 		if c.Transport == "flaresolverr" && (!control || !diagnosticLoopback(solver) || !diagnosticLoopback(c.Operation.Request.URL)) {
-			return errors.New("FlareSolverr требует --control-fixture и loopback URL источника и решателя")
+			return errors.New("FlareSolverr requires --control-fixture and loopback source and solver URLs")
 		}
 	}
 	return nil

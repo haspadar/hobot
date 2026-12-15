@@ -1,0 +1,72 @@
+# cloudflare-pass Specification
+
+## Purpose
+
+Provide reusable Cloudflare clearance for protected plain HTTP requests through a bounded external solver, a per-host cache and request-specific pass application and eviction.
+
+## Requirements
+
+### Requirement: The solver obtains a clearance
+
+The solver SHALL pass the Cloudflare challenge for the supplied URL and return a clearance consisting of cookies joined into one string and a User-Agent.
+
+#### Scenario: The solver returned a clearance
+
+- **WHEN** the solver is given a URL protected by Cloudflare
+- **THEN** it returns cookies as a `name=val; name2=val2` string and a User-Agent
+
+#### Scenario: The solver refused the request
+
+- **WHEN** the solver cannot pass the challenge
+- **THEN** the call returns an error containing the URL and the solver refusal description
+
+### Requirement: Clearance is cached per host
+
+The same clearance SHALL be reused across all URLs on a host without solving the challenge again.
+
+#### Scenario: Multiple URLs on one host
+
+- **WHEN** multiple URLs on one host are requested
+- **THEN** the solver is called once per host
+
+#### Scenario: Clearance eviction
+
+- **WHEN** a host clearance is evicted
+- **THEN** the next request to that host obtains a new clearance
+
+### Requirement: Clearance is applied to HTTP requests
+
+The clearance SHALL be applied to every HTTP request as `Cookie` and `User-Agent` headers.
+
+#### Scenario: Request with clearance
+
+- **WHEN** an HTTP request is sent through a chain with clearance
+- **THEN** the request is sent with the clearance `Cookie` and `User-Agent` headers
+
+#### Scenario: Failure evicts clearance
+
+- **WHEN** a request using clearance fails
+- **THEN** the clearance is evicted and the next attempt obtains a fresh one
+
+### Requirement: Solve attempts and shared work are bounded independently
+
+Each solver attempt SHALL enforce its configured timeout locally (at least 1ms). Shared work SHALL have its own finite timeout independent of all caller contexts. Only temporary solver errors SHALL be retried. A pass SHALL contain both a nonempty cf_clearance and User-Agent.
+
+#### Scenario: Leader leaves shared solve
+
+- **WHEN** the first caller cancels while another caller waits
+- **THEN** the first caller returns its own cancellation and the other caller receives the shared result
+
+### Requirement: Pass eviction follows each outgoing request
+
+The service SHALL apply and evict a pass at the individual outgoing request boundary, preserving the operation cookie jar. Eviction SHALL follow a network failure or a 403/Cf-Mitigated response, excluding caller cancellation and result processing errors.
+
+#### Scenario: Intermediate challenge
+
+- **WHEN** an intermediate protected request returns a challenge and a later request returns 200
+- **THEN** the challenged host pass is evicted
+
+#### Scenario: Unrelated or local failure
+
+- **WHEN** a later unprotected request fails or JSON extraction fails after HTTP 200
+- **THEN** the successfully used pass remains cached

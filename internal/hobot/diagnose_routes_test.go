@@ -43,7 +43,8 @@ func TestDiagnoseProxyLimitConfiguration(t *testing.T) {
 		{"direct without limit", `{"diagnose":{"direct_last":true}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := diagnoseCommand([]string{"--config", configFile(t, tc.config), "--print-config"}, io.Discard, io.Discard)
+			setDiagnosticConfig(t, tc.config)
+			err := diagnoseCommand([]string{"--print-config"}, io.Discard, io.Discard)
 			if (err == nil) != tc.valid {
 				t.Fatalf("valid=%t error=%v", tc.valid, err)
 			}
@@ -53,7 +54,8 @@ func TestDiagnoseProxyLimitConfiguration(t *testing.T) {
 
 func TestDiagnoseOmittedProxyLimitOutput(t *testing.T) {
 	var out bytes.Buffer
-	if err := diagnoseCommand([]string{"--config", configFile(t, `{}`), "--print-config"}, &out, io.Discard); err != nil {
+	setDiagnosticConfig(t, `{}`)
+	if err := diagnoseCommand([]string{"--print-config"}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), `"proxy_limit"`) {
@@ -72,9 +74,9 @@ func TestDiagnoseOmittedProxyLimitUsesDirectOnly(t *testing.T) {
 		_, _ = io.WriteString(w, "ready")
 	}))
 	defer source.Close()
-	config := configFile(t, fmt.Sprintf(`{"proxies":{"edge":%q}}`, proxy.URL))
+	setDiagnosticConfig(t, fmt.Sprintf(`{"proxies":{"edge":%q}}`, proxy.URL))
 	var out bytes.Buffer
-	if err := diagnoseCommand([]string{"--config", config, "--url", source.URL, "--json"}, &out, io.Discard); err != nil {
+	if err := diagnoseCommand([]string{"--url", source.URL, "--json"}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	var report discoveryReport
@@ -186,8 +188,11 @@ func TestDiagnoseUnsupportedProxyNeverDirect(t *testing.T) {
 	}
 }
 
-func TestDiagnoseUserConfiguration(t *testing.T) {
+func diagnosticConfigPath(t *testing.T) string {
+	t.Helper()
+
 	dir := t.TempDir()
+	t.Setenv("AppData", dir)
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	configDir, err := os.UserConfigDir()
@@ -198,7 +203,17 @@ func TestDiagnoseUserConfiguration(t *testing.T) {
 	if err = os.MkdirAll(filepath.Dir(userPath), 0700); err != nil {
 		t.Fatal(err)
 	}
-	proxyPath := filepath.Join(dir, "proxies.json")
+	return userPath
+}
+func setDiagnosticConfig(t *testing.T, data string) {
+	t.Helper()
+	if err := os.WriteFile(diagnosticConfigPath(t), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestDiagnoseUserConfiguration(t *testing.T) {
+	userPath := diagnosticConfigPath(t)
+	proxyPath := filepath.Join(t.TempDir(), "proxies.json")
 	write := func(path, data string) {
 		t.Helper()
 		if e := os.WriteFile(path, []byte(data), 0600); e != nil {
@@ -217,13 +232,6 @@ func TestDiagnoseUserConfiguration(t *testing.T) {
 		}
 	}
 	write(userPath, `invalid`)
-	explicit := filepath.Join(dir, "explicit.json")
-	write(explicit, `{}`)
-	for _, flag := range []string{"--config", "--proxy-config"} {
-		if e := diagnoseCommand([]string{flag, explicit, "--print-config"}, io.Discard, io.Discard); e != nil {
-			t.Fatal(e)
-		}
-	}
 	if e := diagnoseCommand([]string{"--print-config"}, io.Discard, io.Discard); e == nil {
 		t.Fatal("invalid user config accepted")
 	}

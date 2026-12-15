@@ -2,9 +2,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-: "${GOLANGCI_LINT:?Запустите make check}"
+: "${GOLANGCI_LINT:?Run make check}"
 
-# Удаляем предыдущий отчёт, чтобы отказ не оставлял видимость свежего покрытия
+# Remove stale coverage before running checks
 rm -rf .coverage
 go run -mod=readonly ./cmd/check-go-layout
 "$GOLANGCI_LINT" config verify
@@ -19,7 +19,7 @@ unformatted=$(
         xargs -0 gofmt -l
 )
 if [[ -n "$unformatted" ]]; then
-    printf 'Требуется gofmt:\n%s\n' "$unformatted" >&2
+    printf 'Run gofmt on these files:\n%s\n' "$unformatted" >&2
     exit 1
 fi
 
@@ -33,6 +33,6 @@ go test -mod=readonly -race -shuffle=on -covermode=atomic -coverpkg=./... -cover
 go tool cover -func=.coverage/coverage.out
 go tool cover -html=.coverage/coverage.out -o .coverage/coverage.html
 
-# Оба файла обязательны и для локального отчёта, и для артефакта CI
+# Both files are required locally and in CI
 test -s .coverage/coverage.out
 test -s .coverage/coverage.html

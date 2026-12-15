@@ -1,0 +1,100 @@
+# HTML extraction
+
+[Reference](README.md) · [Recipes](../examples/)
+
+## Structured HTML extraction
+
+Use named `results` with `type: "html_value"` to extract JSON from the final plain response or the final browser DOM after `steps`. The same schema works with supplied HTML through `POST /extract`, without fetching a URL or starting Chromium. Omitting result selection preserves the existing raw-body behavior
+
+```json
+{
+  "request": {"url": "http://127.0.0.1:8081/products"},
+  "results": {
+    "products": {
+      "type": "html_value",
+      "schema": {
+        "selector": ".product",
+        "all": true,
+        "type": "object",
+        "fields": {
+          "name": {"selector": "h2"},
+          "price": {"selector": ".price", "type": "int"},
+          "url": {"selector": "a", "type": "attr", "attribute": "href"},
+          "photo": {"selector": "img", "type": "attr", "attribute": "src"}
+        }
+      }
+    }
+  }
+}
+```
+
+A successful fetch returns `{"status":200,"headers":{...},"results":{"products":[{"name":"Pear","price":17,"url":"/pear","photo":"pear.jpg"}]}}`. There is no `body` or implicit second copy of the HTML. `html_value` requires a named selection; `result`, `pointer`, selection-level `selector`, `from` and `body_encoding` cannot combine with it. Other named result types can be requested explicitly alongside it, sharing the existing aggregate output limit
+
+For offline extraction, replace the operation envelope with `{"html":"<article class=product>...</article>","results":{...}}` and post to `/extract` using `Content-Type: application/json`. Success is `{"results":{...}}`, without an invented upstream status or headers. Only `html` and 1–8 named `html_value` results are accepted. This endpoint uses no fetcher, proxy, solver or browser. It works in the normal server, whose Chromium process still starts only on a browser request
+
+| Schema option | Meaning |
+| --- | --- |
+| `selector` | CSS descendants relative to the current element; cannot combine a nonempty value with `xpath` |
+| `xpath` | Alternative element path at any schema level; see [XPath selection](#xpath-element-selection). If both selection strings are omitted or empty, use the current element (document at the root) |
+| `all` | Default false: first match or null; true: every match in document order as an array |
+| `type` | `text` (default), `inner_html`, `attr`, `int` or `object` |
+| `fields` | Required nonempty named schemas for `object`, evaluated relative to each matched element |
+| `attribute` | Required for `attr`; optional for `int` to convert an attribute instead of text |
+| `required` | Default false; true makes a missing element, empty match set or missing attribute an error |
+
+Text concatenates descendant text nodes, decodes HTML entities, collapses Unicode whitespace and trims edges. It skips script/style/template subtrees; it does not calculate browser visibility or add separators for block elements or `<br>`. Attributes are entity-decoded literal strings, including whitespace and relative URLs; no URL resolution, fetching or normalization occurs. A present empty string stays `""`, even with `required:true`. Missing optional attributes become null, including individual entries in `all` arrays
+
+`inner_html` returns a string containing only the selected element's serialized children, preserving markup and whitespace, including `<p>`, `<a>` and `<br>`. It uses Go's `golang.org/x/net/html` serializer on the shared DOM in plain, browser and offline extraction, so HTML5 recovery, escaping and void-element formatting apply (for example, `<br>` becomes `<br/>`); it is not a byte-for-byte source slice. Script/style/template markup is retained as inert data. Domain-specific cleanup stays with the caller. It rejects `attribute` and `fields`, and follows the same selection, nested scope, `all`, optional missing/null, required and present-empty rules as `text`. No source page is added to the response
+
+For example, `{"type":"html_value","schema":{"selector":".bio","type":"inner_html"}}` in named `results` extracts `<p>First<br>Next</p>` inside `.bio` as the JSON string `"<p>First<br/>Next</p>"`, without the `.bio` wrapper or neighboring content. Rendered bytes and traversal consume the existing output/work budgets and observe context cancellation
+
+`inner_html` requires an element: a bare schema at document scope fails extraction. An empty selector can read the current element inside a selected record. Selected HTML raw-text elements such as `script` and `style` retain literal child text under the Go serializer's HTML namespace rules
+
+`int` trims surrounding whitespace and accepts only a signed base-ten int64 (optional `+`/`-`, leading zeros allowed). Empty strings, separators, units, decimals and overflow are errors; they never silently become zero or null. `object` accepts only `fields`, with no attribute; scalar types reject fields. One failure aborts all named results, with a result name and field/index path where applicable
+
+Supported CSS includes type, universal, class, ID and attribute selectors, descendant/child/adjacent/general sibling combinators, and comma groups. Selectors stay within their current scope, exclude the scope itself unless empty, preserve document order and deduplicate group matches. Pseudo-classes, pseudo-elements and CSS escapes are rejected. This deliberately bounded subset has the same behavior in plain, browser and offline extraction
+
+### XPath element selection
+
+Use `xpath` instead of `selector` at any schema node. Fields may mix CSS and XPath freely; `all`, `required`, `fields`, `text`, `inner_html`, `attr` and `int` keep the same behavior. XPath selects elements, then the existing type converts them; select attributes with `type:"attr",attribute:"href"`, not a terminal `/@href`. This [executable mixed CSS/XPath recipe](../examples/html-extraction/) includes a complete offline HTTP request and checked expected response
+
+```json
+{"selector":".product","all":true,"type":"object","fields":{"name":{"xpath":".//h2","required":true},"price":{"xpath":".//b[normalize-space(.)=\"Price\"]/../i","type":"int"},"url":{"selector":"a","type":"attr","attribute":"href"}}}
+```
+
+The supported subset uses XPath 1.0-style element paths and predicates on the same HTML5 DOM in `/extract`, plain `/fetch` and browser `/fetch`. Outer paths use ASCII element names and contiguous path tokens; whitespace is supported around the expression and inside predicates. Function argument counts are validated. It is not a full XPath 1.0 implementation or a browser `document.evaluate` wrapper
+
+| Supported syntax | Examples and behavior |
+| --- | --- |
+| Absolute/relative element paths, wildcard, `.` and `..` | `//tr[td]`, `.//a`, `div/h2`, `./h2`, `*`, `self::article` |
+| Axes | `child`, `descendant`, `descendant-or-self`, `self`, `parent`, `ancestor`, `ancestor-or-self`, `following-sibling`, `preceding-sibling`; `attribute` or `@` inside predicates only |
+| Predicates | Existence, comparisons, `and`/`or`, numbers and nested paths, including `//h1[span[contains(@class,"is_online")]]` |
+| Position predicates | `//h3[normalize-space(.)="Introduction"]/following-sibling::div[1]`; `[1]` is relative to each step's context, not a global first match |
+| Predicate functions/node tests | Only `normalize-space`, `contains`, `concat`, `starts-with`, `not`, `boolean`, `position`, `last`, `count`, `true`, `false`, `text`, `node` |
+| Class tokens and labels | `//div[contains(concat(" ",normalize-space(@class)," ")," info ")]/h2`, `.//b[normalize-space(.)="Price"]/../i` |
+
+Each nested object record is an isolated root, without copying or detaching the DOM. `/h2` reads its direct h2 children and `//h2` searches inside that record; `..`, ancestors and sibling axes cannot inspect outside it, even inside predicates or absolute paths. `.` may select the record itself. Results are deduplicated and returned in document order; reverse sibling `[1]` still means the nearest preceding sibling. All matches are evaluated even when `all` is false, then the first in document order is returned
+
+Unsupported expressions are rejected: namespaces/prefixed names, variables, unions (`|`), grouped outer paths, scalar outer expressions, terminal attribute/text/node selection, extension functions (including regex, `document()` and XPath 2+ functions), and the `following`, `preceding` and `namespace` axes. In addition, `position()` or `last()` cannot appear anywhere in an expression containing a reverse axis (`ancestor`, `ancestor-or-self`, `preceding-sibling`); use numeric predicates such as `[1]`. These restrictions avoid observed incorrect engine results for general following/preceding positions and reverse-axis `position()`; they are not claims of XPath equivalence
+
+The engine is pinned to [antchfx/xpath](https://github.com/antchfx/xpath) with a bounded in-memory navigator. Known deviation: its `normalize-space()` collapses Unicode whitespace (including NBSP), whereas XPath 1.0 specifies XML whitespace only. Predicate string-values concatenate all descendant text without extraction normalization and include script/style/template text; the final `text` conversion still excludes those subtrees and collapses Unicode whitespace. Tag names follow HTML5 parsing, normally lowercase; this is HTML extraction, not namespace-aware XML processing. Expressions never resolve entities externally, fetch documents or load resources
+
+| Bound | Limit |
+| --- | --- |
+| HTML source, after plain decompression or browser DOM snapshot | 4 MiB UTF-8 bytes |
+| Offline JSON request | 8 MiB including escaped HTML and schemas |
+| HTML tokens and resulting DOM nodes | 50,000 each |
+| DOM depth | 256 |
+| Schema nodes and depth | 128 nodes and 8 levels per named schema |
+| Field/result names | 1–64 bytes |
+| CSS selectors | 256 bytes, 16 compounds per group, 8 groups |
+| XPath expressions | 256 bytes; documented element-path and predicate subset |
+| Attribute names | 128 bytes |
+| Extraction work | 2,000,000 units shared across schemas for one document: CSS traversal/matching, XPath navigator calls/order comparisons, inner HTML node traversal and writes, plus 1 unit per 64 bytes read for XPath string-values or written for inner HTML |
+| Values | 4 MiB conservative intermediate budget per schema and 4 MiB encoded JSON across all named results |
+
+All HTML schemas for one source share one parsed HTML5 tree. Malformed markup uses HTML5 recovery within these bounds. Extraction observes context cancellation; offline evaluation has a fixed 30-second ceiling and uses configured global operation slots before reading input. Scripts and resource URLs are inert in the Go extractor. Ordinary browser navigation and caller steps retain their existing JavaScript behavior; schemas never contain executable code
+
+Invalid JSON, unknown fields, invalid schemas or unsupported selectors return service HTTP 400. Offline oversized JSON/source returns 413, and invalid HTML structure, work/output limits or missing/invalid extracted values return 422 with `error` and no partial results. A full global slot limit returns 503. Fetched extraction failures keep the existing service-error mapping (normally 502, deadline 504); network status/headers and retry/refusal policy are unchanged. In particular a plain HEAD/non-2xx/no-content response or initial browser refusal/no-content response retains the existing response shape instead of synthesizing structured values. Always check the API HTTP code and, for `/fetch`, upstream `status`
+
+Run the [executable synthetic recipe](../examples/html-extraction/) for offline Go, offline HTTP, plain HTTP and optional final browser DOM extraction. No external targets are needed

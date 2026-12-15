@@ -1,33 +1,59 @@
-# Hobot examples
+# Choose a Hobot recipe
 
-Start Hobot with the [quick start](../README.md#quick-start-with-docker). Run recipe commands from the repository root. Replace the `.invalid` URLs in the request files with authorized targets. For browser examples, match the selectors and Ajax URL to your page.
+[Start the service](../README.md#quick-start) · [Request fields](../reference/http.md) · [Read a response](../reference/errors.md)
 
-| Scenario | Request |
+Run commands from the repository root. Replace `.invalid` URLs with authorized targets and adapt selectors before sending a template. For a local exercise, start with `go run ./examples/html-extraction`.
+
+## First decision
+
+| I have… | Use |
 | --- | --- |
-| [Preserve refusal status after an interrupted HTTP body](incomplete-refusal/) | Executable loopback diagnostic |
-| [Configure the shared safety circuit and distinguish phase budgets](host-circuit/) | Executable loopback fixture and partial override |
-| [Configure defaults and verify caller overrides locally](configuration/) | Executable loopback fixture and partial override |
-| [Diagnose an authorized source and export an Operation](diagnose/) | [Plan](diagnose/plan.json), executable local fixture |
-| [Use a proxy pool or choose a specific exit](proxy-routing/) | [JSON](proxy-routing/request.json) |
-| [Pause before ordinary HTTP without Chromium](plain-delay/) | [JSON](plain-delay/request.json), executable library/HTTP/CLI fixture |
-| [Send an ordered HTTP chain](http-chain/) | [JSON](http-chain/request.json) |
-| [Set HTTP headers for a target request](request-headers/) | [JSON](request-headers/request.json) |
-| [Execute a bounded retry policy with a local 500/500/200 fixture](retry-policy/) | Go example |
-| [Wait for Retry-After on selected safe-read 5xx](retry-after-5xx/) | Executable loopback redirect fixture |
-| [Retry guaranteed read-only POST or pre-response browser failures](explicit-retry/) | Two executable loopback fixtures |
-| [Control plain retries per operation](retry-control/) | [JSON](retry-control/request.json) |
-| [Capture original successful response bytes through Chromium](browser-bytes/) | [JSON](browser-bytes/request.json), executable loopback fixture |
-| [Download files and validate both HTTP statuses](binary-download/) | [JSON](binary-download/request.json) |
-| [Request a pass through a configured FlareSolverr](cloudflare/) | [JSON](cloudflare/request.json) |
-| [Extract structured HTML with CSS and XPath offline or after plain/browser fetch](html-extraction/) | Executable mixed CSS/XPath fixture, HTTP request and expected JSON |
-| [Extract fields from an HTTP JSON response](http-json/) | [JSON](http-json/request.json) |
-| [Extract JSON values from a page element](embedded-json/) | [JSON](embedded-json/request.json) |
-| [Allow time for optional asynchronous sections](browser-wait/) | Executable loopback fixture with a valid empty page |
-| [Read initial DOM while an image hangs](browser-readiness/) | Executable loopback fixture |
-| [Capture an Ajax response while running Chromium steps](ajax-capture/) | [JSON](ajax-capture/request.json) |
+| An unknown source | [Diagnose it](diagnose/) with a [checked plan](diagnose/plan.json) |
+| HTML already in memory | [POST /extract](html-extraction/extract-request.json) → [expected JSON](html-extraction/expected.json) |
+| An HTTP endpoint | `plain` by default, with [JSON fields](http-json/request.json) or [HTML selections](html-extraction/results.json) |
+| Content rendered by JavaScript | [Browser walkthrough](../reference/browser-start.md) |
+| Data returned after a click | [Wait for a matching response](ajax-capture/request.json) |
 
-See the [result contract](../SCENARIOS.md#result-contract) for response fields and limits, and [the HTTP API](../README.md#http-api) for operation options.
+## HTTP and extraction
 
-[Initial browser navigation retries](browser-navigation-retry/) reuse `retry_policy` before scenario actions, with no replay after successful navigation.
+| Task | Start with |
+| --- | --- |
+| [Read fields from JSON](http-json/) | [Request](http-json/request.json) |
+| [Set request headers](request-headers/) | [Request](request-headers/request.json) |
+| [Chain requests with shared cookies](http-chain/) | [Request](http-chain/request.json) |
+| [Select fields with CSS or XPath](html-extraction/) | `go run ./examples/html-extraction` |
+| [Download binary data](binary-download/) | [Request](binary-download/request.json) |
+| [Delay the start of a request](plain-delay/) | [Request](plain-delay/request.json) |
 
-[Allowlisted redirect retries](redirect-retries/) keep safe plain reads under one route and retry budget while admitting every actual host.
+## Chromium
+
+| Task | Start with |
+| --- | --- |
+| [Read JSON embedded in the DOM](embedded-json/) | [Request](embedded-json/request.json) |
+| [Capture AJAX after a click](ajax-capture/) | [Fields](ajax-capture/request.json) or [body](ajax-capture/response-body-request.json) |
+| [Read the page before a slow image finishes](browser-readiness/) | `go run ./examples/browser-readiness` |
+| [Wait for optional content](browser-wait/) | `go run ./examples/browser-wait` |
+| [Return original response bytes](browser-bytes/) | [Request](browser-bytes/request.json) |
+
+## Failures and retries
+
+| Task | Start with |
+| --- | --- |
+| [Control retries per operation](retry-control/) | [Request](retry-control/request.json) |
+| [Exercise a bounded retry policy](retry-policy/) | `go run ./examples/retry-policy` |
+| [Honor Retry-After on selected 5xx responses](retry-after-5xx/) | `go run ./examples/retry-after-5xx` |
+| [Handle a read-only POST or a navigation failure](explicit-retry/) | `go run ./examples/explicit-retry` |
+| [Retry initial navigation only](browser-navigation-retry/) | [Request](browser-navigation-retry/request.json) |
+| [Allow retries across known redirects](redirect-retries/) | [Request](redirect-retries/request.json) |
+| [Recognize an interrupted refusal](incomplete-refusal/) | `go run ./examples/incomplete-refusal --hobot /tmp/hobot` |
+
+## Configuration
+
+Build the local fixture binary with `go build -o /tmp/hobot ./cmd/hobot` for recipes that take a binary path.
+
+| Task | Start with |
+| --- | --- |
+| [Override service defaults](configuration/) | [Partial config](configuration/override.json) |
+| [Configure the host circuit](host-circuit/) | [Partial config](host-circuit/override.json) |
+| [Choose a named route](proxy-routing/) | [Plain](proxy-routing/plain-request.json) or [browser](proxy-routing/request.json) |
+| [Use a configured solver](cloudflare/) | [Request](cloudflare/request.json) |

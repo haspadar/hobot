@@ -34,7 +34,7 @@ func run() error {
 	start := time.Now()
 	result, err := (&hobot.PlainFetcher{}).Fetch(ctx, operation)
 	if err != nil || result.Status != 200 || result.Body != "local proof" || time.Since(start) < delayMS*time.Millisecond {
-		return fmt.Errorf("библиотека: result=%+v error=%v", result, err)
+		return fmt.Errorf("library: result=%+v error=%v", result, err)
 	}
 	// The HTTP adapter decodes and validates the normal wire contract.
 	api := httptest.NewServer(&hobot.FetchHandler{Plain: &hobot.PlainFetcher{}})
@@ -60,12 +60,12 @@ func run() error {
 	// Run is the same command dispatcher used by cmd/hobot; output is the raw body.
 	start = time.Now()
 	if status := hobot.Run([]string{"fetch", "--delay-before-ms=40", "--timeout-ms=1000", target.URL}); status != 0 {
-		return fmt.Errorf("CLI: код=%d", status)
+		return fmt.Errorf("CLI: exit code=%d", status)
 	}
 	fmt.Println()
 	if time.Since(start) < delayMS*time.Millisecond || calls.Load() != 3 {
-		return fmt.Errorf("пауза CLI или число вызовов: %d", calls.Load())
+		return fmt.Errorf("CLI delay or call count: %d", calls.Load())
 	}
-	fmt.Println("Библиотека, HTTP API и CLI: проверены три локальных вызова с паузой 40 мс")
+	fmt.Println("Library, HTTP API and CLI: verified three local calls with a 40 ms delay")
 	return nil
 }

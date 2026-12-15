@@ -23,7 +23,7 @@ Both examples use attempts 2, backoff_ms 100, overall_timeout_ms 5000 and attemp
 
 401/403, any Cf-Mitigated header, parent cancellation, overall expiry and unselected failures remain terminal. Browser errors after headers, redirects or document commit, aborted/uncertain navigation, TLS/permanent DNS and failures in actions/extraction never qualify. No retry is promised merely because attempts remain: the next wait/pacer may exceed the remaining overall budget, or navigation safety/stopping may not be provable. POST policy rejects chains, Cloudflare and redirect_hosts; cross-origin redirects including port changes stop before forwarding
 
-[Full contract and error classes](../../README.md#explicit-read-only-post-and-failure-selection) · [Agent scenarios](../../SCENARIOS.md)
+[Full contract and error classes](../../reference/reliability.md#explicit-read-only-post-and-failure-selection) · [Agent scenarios](../)
 
 Run deterministic HTTP/Chromium regressions locally:
 
@@ -32,3 +32,13 @@ HOBOT_REQUIRE_CHROME=1 go test -race -shuffle=on -count=1 -run 'TestExplicit|Tes
 ```
 
 Chromium may transparently retry a GET when a socket closes inside one navigation. The transport regression uses Fetch.failRequest on a loopback URL to inject one terminal CDP error per Navigate; it counts navigation commands independently of HTTP requests. Step execution is always counted separately
+
+## Repeat a guaranteed read-only POST
+
+Use `retry_policy.read_only_post:true` only when the caller guarantees that the POST has no side effects and identical replay remains safe after ambiguous completion. Set `errors` explicitly to select lost-response transport failures and/or timeouts; omission selects no POST errors
+
+```json
+{"request":{"method":"POST","url":"http://127.0.0.1:8081/search","body":{"query":"pear"}},"retry_policy":{"attempts":3,"backoff_ms":100,"read_only_post":true,"errors":["transport","timeout"],"statuses":[502,503,504]},"attempt_timeout_ms":1000,"overall_timeout_ms":4000}
+```
+
+The body, header contract, route, delays and shared budget are retained. Chains, Cloudflare and `redirect_hosts` cannot combine with POST policy. All cross-origin redirects stop before forwarding, including port changes and 307/308. Without this opt-in POST is never replayed by policy. See [field defaults and the caller guarantee](../../reference/reliability.md#explicit-read-only-post-and-failure-selection)

@@ -63,14 +63,14 @@ func run() error {
 			return err
 		}
 		if result.Status != 200 || result.Headers.Get("X-Fixture") != "optional-render" || !strings.Contains(result.Body, ">General</main>") || strings.Contains(result.Body, `<section id="optional">Late review</section>`) != test.late {
-			return fmt.Errorf("карточка %s wait=%v: %+v", test.path, test.wait, result)
+			return fmt.Errorf("card %s wait=%v: %+v", test.path, test.wait, result)
 		}
-		output = append(output, map[string]any{"operation": operation, "поздний_блок": test.late})
+		output = append(output, map[string]any{"operation": operation, "late_section": test.late})
 	}
 	if calls.Load() != 3 {
-		return fmt.Errorf("начальных GET=%d, ожидалось 3", calls.Load())
+		return fmt.Errorf("initial GETs=%d, expected 3", calls.Load())
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"проверки": output, "начальных_GET": calls.Load()})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"checks": output, "initial_GETs": calls.Load()})
 }
 
 type result struct {

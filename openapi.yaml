@@ -1,0 +1,1429 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "Hobot HTTP API",
+    "version": "1.0.0",
+    "description": "Synchronous HTTP service for trusted callers. Bind to loopback or an explicitly trusted interface; the API implements no authentication. Donor HTTP refusals are returned inside HTTP 200 responses; service failures use API error statuses. There is no automatic plain-to-browser fallback. Text bodies and combined named values normally have a 4 MiB limit; JSON extraction sources allow up to 16 MiB. Plain/browser base64 byte limits are server configurable (shipped: 100 MiB each). Limits apply to source/value bytes, not necessarily the encoded JSON envelope. This document uses canonical JSON field names; Go may accept additional zero/null spellings. Runtime validation remains authoritative for constraints described in prose."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3030",
+      "description": "Shipped local address; deployments may override it"
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/fetch": {
+      "post": {
+        "operationId": "fetch",
+        "summary": "Fetch upstream content or named values",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Operation"
+              },
+              "examples": {
+                "plain": {
+                  "value": {
+                    "request": {
+                      "url": "https://example.com/"
+                    }
+                  }
+                },
+                "json": {
+                  "value": {
+                    "request": {
+                      "url": "https://example.com/data.json"
+                    },
+                    "results": {
+                      "value": {
+                        "type": "json_value",
+                        "pointer": "/items/0"
+                      }
+                    }
+                  }
+                },
+                "retry": {
+                  "value": {
+                    "request": {
+                      "url": "https://example.com/"
+                    },
+                    "retry_policy": {
+                      "attempts": 3,
+                      "backoff_ms": 500
+                    },
+                    "overall_timeout_ms": 60000,
+                    "attempt_timeout_ms": 10000
+                  }
+                },
+                "browser": {
+                  "value": {
+                    "mode": "browser",
+                    "request": {
+                      "url": "https://example.com/"
+                    },
+                    "result": {
+                      "type": "text",
+                      "selector": "h1"
+                    }
+                  }
+                },
+                "bytes": {
+                  "value": {
+                    "mode": "browser",
+                    "request": {
+                      "url": "https://example.com/image.png"
+                    },
+                    "body_encoding": "base64"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Final upstream result. API HTTP 200 does not imply upstream success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BodyResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NamedResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "body": {
+                    "value": {
+                      "status": 403,
+                      "headers": {
+                        "Content-Type": [
+                          "text/plain"
+                        ]
+                      },
+                      "body": "Forbidden"
+                    }
+                  },
+                  "named": {
+                    "value": {
+                      "status": 200,
+                      "headers": {},
+                      "results": {
+                        "value": 17
+                      }
+                    }
+                  },
+                  "binary": {
+                    "value": {
+                      "status": 200,
+                      "headers": {},
+                      "body": "AAEC",
+                      "body_encoding": "base64"
+                    }
+                  },
+                  "incomplete": {
+                    "value": {
+                      "status": 403,
+                      "headers": {},
+                      "body": "",
+                      "body_error": {
+                        "code": "incomplete_body",
+                        "message": "unexpected EOF"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, unknown field, invalid operation or extraction schema, incompatible options, or unavailable proxy route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "POST required; response includes Allow: POST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string",
+                  "const": "POST"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "JSON request exceeds the endpoint limit, or /extract HTML exceeds 4 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json (parameters are allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Operation, browser or host concurrency exhausted, or host circuit open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Cannot set operation response deadline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Fetch, browser, decoding, extraction or configured solver failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Operation/attempt deadline or upstream read-idle timeout exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extract": {
+      "post": {
+        "operationId": "extract",
+        "summary": "Extract named values from supplied HTML",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractRequest"
+              },
+              "examples": {
+                "title": {
+                  "value": {
+                    "html": "<h1>Pear</h1>",
+                    "results": {
+                      "title": {
+                        "type": "html_value",
+                        "schema": {
+                          "selector": "h1",
+                          "required": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All named HTML values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractResponse"
+                },
+                "example": {
+                  "results": {
+                    "title": "Pear"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, unknown field, invalid operation or extraction schema, incompatible options, or unavailable proxy route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "POST required; response includes Allow: POST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string",
+                  "const": "POST"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "JSON request exceeds the endpoint limit, or /extract HTML exceeds 4 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json (parameters are allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Operation concurrency limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTML parsing, required value, conversion, resource limit or extraction deadline failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Method": {
+        "type": "string",
+        "enum": [
+          "GET",
+          "HEAD",
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE",
+          "OPTIONS"
+        ]
+      },
+      "URL": {
+        "type": "string",
+        "description": "Absolute HTTP(S) URL with a hostname and no userinfo. URL syntax is checked by Go net/url.",
+        "pattern": "^https?://"
+      },
+      "Request": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "",
+              "GET",
+              "HEAD",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "OPTIONS"
+            ],
+            "default": "GET",
+            "description": "Target HTTP method; omitted or empty uses GET"
+          },
+          "url": {
+            "$ref": "#/components/schemas/URL"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Header names and values must be valid HTTP headers. Browser supports only Accept, Accept-Language and User-Agent, case insensitive, without duplicate canonical names. Set the caller identity here; Hobot does not supply a project User-Agent."
+          },
+          "body": {
+            "description": "Any JSON value. A JSON string is unquoted and sent as bytes; other values are sent as their raw JSON representation. Omit for a bodyless request. No automatic application/json Content-Type is promised."
+          },
+          "cloudflare": {
+            "type": "boolean",
+            "default": false,
+            "description": "Plain only. Use the configured Cloudflare solver; cannot be combined with an explicit proxy or pool. Solver availability is deployment dependent."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ]
+      },
+      "ResponseMatch": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "url": {
+            "$ref": "#/components/schemas/URL",
+            "description": "Exact target response URL"
+          },
+          "save_as": {
+            "type": "string",
+            "description": "Unique saved response name within this operation; 1..64 UTF-8 bytes",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "method",
+          "url",
+          "save_as"
+        ]
+      },
+      "Step": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "click"
+              },
+              "selector": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "wait_for_response": {
+                "$ref": "#/components/schemas/ResponseMatch"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "selector"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "wait_for"
+              },
+              "selector": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "selector"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "wait"
+              },
+              "duration_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30000
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "duration_ms"
+            ]
+          }
+        ],
+        "description": "Browser actions execute in order. A click response listener is registered before the click. Selector limits are UTF-8 bytes."
+      },
+      "HTMLSchema": {
+        "type": "object",
+        "properties": {
+          "selector": {
+            "type": "string",
+            "description": "Bounded CSS subset, at most 256 UTF-8 bytes: no escapes or pseudo-classes/elements; at most 8 groups and 16 compounds per group",
+            "maxLength": 256
+          },
+          "xpath": {
+            "type": "string",
+            "description": "Bounded element-path XPath subset, at most 256 UTF-8 bytes; no namespaces, variables, unions or extensions. The runtime validates allowed axes/functions. Mutually exclusive with a nonempty selector.",
+            "maxLength": 256
+          },
+          "all": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return all selected elements as an array; no matches produce []. Otherwise return the first match; an optional missing value is null."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "",
+              "text",
+              "int",
+              "attr",
+              "inner_html",
+              "object"
+            ],
+            "default": "text"
+          },
+          "attribute": {
+            "type": "string",
+            "description": "Required for attr; optional for int (otherwise integer text is read); forbidden for text, inner_html and object",
+            "maxLength": 128
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HTMLSchema"
+            },
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "Nonempty only for object; child schemas are evaluated relative to the selected parent"
+          },
+          "required": {
+            "type": "boolean",
+            "default": false,
+            "description": "Fail extraction for missing required values instead of returning null"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Recursive HTML extraction schema, at most depth 8 and 128 schema nodes total. Empty paths use the parent. Name and path limits are UTF-8 byte limits (JSON Schema maxLength counts characters). HTML is parsed, never executed. Conversion and resource-limit failures fail the operation.",
+        "allOf": [
+          {
+            "not": {
+              "allOf": [
+                {
+                  "properties": {
+                    "selector": {
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "selector"
+                  ]
+                },
+                {
+                  "properties": {
+                    "xpath": {
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "xpath"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "object"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "required": [
+                "fields"
+              ],
+              "properties": {
+                "fields": {
+                  "minProperties": 1
+                },
+                "attribute": {
+                  "const": ""
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "attr"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "required": [
+                "attribute"
+              ],
+              "properties": {
+                "attribute": {
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "HTMLSelection": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "html_value"
+          },
+          "schema": {
+            "$ref": "#/components/schemas/HTMLSchema"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "schema"
+        ]
+      },
+      "PlainSelection": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/HTMLSelection"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "json_value"
+              },
+              "pointer": {
+                "type": "string",
+                "description": "RFC 6901 JSON Pointer. Empty selects the whole document; URI fragment form is unsupported.",
+                "pattern": "^(?:/(?:[^~/]|~[01])*)*$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "pointer"
+            ]
+          }
+        ]
+      },
+      "BrowserSelection": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/HTMLSelection"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "html"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "text"
+              },
+              "selector": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "selector"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "response_body"
+              },
+              "from": {
+                "type": "string",
+                "description": "Name saved by a click wait_for_response",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "from"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "json_value"
+              },
+              "pointer": {
+                "type": "string",
+                "pattern": "^(?:/(?:[^~/]|~[01])*)*$"
+              },
+              "selector": {
+                "type": "string",
+                "description": "DOM element containing JSON text",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "from": {
+                "type": "string",
+                "description": "Saved response name",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "pointer"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "selector"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "from"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "from"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "selector"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "SingleSelection": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "html"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "text"
+              },
+              "selector": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "selector"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "response_body"
+              },
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "from"
+            ]
+          }
+        ],
+        "description": "Browser single result; omission selects rendered HTML. json_value and html_value require named results. Saved response names must refer to a click in this operation."
+      },
+      "RetryPolicy": {
+        "type": "object",
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Maximum total attempts, including the first; retries may stop earlier"
+          },
+          "backoff_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30000,
+            "description": "Initial exponential backoff; must not exceed max_backoff_ms"
+          },
+          "max_backoff_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30000,
+            "default": 30000
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "anyOf": [
+                {
+                  "const": 429
+                },
+                {
+                  "minimum": 500,
+                  "maximum": 599
+                }
+              ]
+            },
+            "uniqueItems": true,
+            "default": [
+              502,
+              503,
+              504
+            ],
+            "description": "An explicit empty array disables status retries"
+          },
+          "redirect_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Exact hostname without URL, port or wildcard; normalized case and trailing dot; must include the initial hostname"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "read_only_post": {
+            "type": "boolean",
+            "default": false,
+            "description": "Explicit replay opt-in for one plain POST; cannot be combined with tls_fingerprint"
+          },
+          "retry_after_5xx": {
+            "type": "boolean",
+            "default": false,
+            "description": "Honor Retry-After for selected 5xx statuses; only one plain bodyless GET/HEAD"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "transport",
+                "timeout"
+              ]
+            },
+            "uniqueItems": true,
+            "description": "Explicit replay error categories. Omitted defaults to both for plain bodyless GET/HEAD, none for browser and read-only POST. [] disables error retries."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "attempts",
+          "backoff_ms"
+        ],
+        "description": "Replaces the legacy retry rule. Eligible: one plain bodyless GET/HEAD, one opted-in read-only plain POST, or browser GET; cloudflare forbidden. redirect_hosts and retry_after_5xx require plain bodyless GET/HEAD. Redirect allowlist entries must be unique after normalization; all redirect hops must be allowed. Without an allowlist, retry requires the same upstream hostname. Cf-Mitigated and Retry-After can suppress retries. For opted-in 429 and retry_after_5xx, a single valid Retry-After of at most 30 seconds is honored without shortening it to max_backoff_ms; invalid, duplicate or longer values stop replay. Missing Retry-After on 429 waits at least 1 second. Backoff, pacing and attempt execution share the overall deadline; attempts are not guaranteed."
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "",
+              "plain",
+              "browser"
+            ],
+            "default": "plain"
+          },
+          "request": {
+            "$ref": "#/components/schemas/Request"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Request"
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "Plain sequence with shared cookies. Returns the final response; intermediate responses are not returned."
+          },
+          "proxy": {
+            "type": "string",
+            "description": "Configured proxy or pool name; empty uses the default route. Pool selection is server controlled. Browser routes cannot use URL credentials."
+          },
+          "tls_fingerprint": {
+            "type": "string",
+            "description": "Plain only: exact profile name from the installed tls-client profiles.MappedTLSClients; no fixed profile list is promised"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "maxItems": 16
+          },
+          "result": {
+            "$ref": "#/components/schemas/SingleSelection"
+          },
+          "results": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 8,
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PlainSelection"
+                },
+                {
+                  "$ref": "#/components/schemas/BrowserSelection"
+                }
+              ]
+            },
+            "description": "Names are 1..64 UTF-8 bytes. All selections must succeed; values are limited to 4 MiB total before the response envelope."
+          },
+          "body_encoding": {
+            "type": "string",
+            "enum": [
+              "",
+              "base64"
+            ],
+            "description": "Omitted/empty returns text. base64 returns original final response bytes encoded in body. Cannot combine with named results. Browser base64 also forbids steps, result, wait_until and retry_policy and does not execute page scripts."
+          },
+          "wait_until": {
+            "type": "string",
+            "enum": [
+              "load",
+              "domcontentloaded"
+            ],
+            "description": "Browser navigation readiness; omitted uses load. Not accepted with browser base64."
+          },
+          "retry": {
+            "type": "boolean",
+            "description": "Plain only. false disables the legacy automatic retry; true or omission allows at most one retry after 250 ms for an eligible single bodyless GET/HEAD temporary failure. Does not make POST or a sequence replayable. Mutually exclusive with retry_policy."
+          },
+          "retry_policy": {
+            "$ref": "#/components/schemas/RetryPolicy"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300000,
+            "description": "Operation budget. Omitted or zero uses configured request_defaults.timeout_ms (shipped: 10000). Cannot be supplied together with overall_timeout_ms."
+          },
+          "overall_timeout_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1800000,
+            "description": "Requires retry_policy; replaces timeout_ms as the whole-operation budget"
+          },
+          "attempt_timeout_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300000,
+            "description": "Requires retry_policy; per-attempt limit within the overall budget"
+          },
+          "idle_timeout_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300000,
+            "description": "Plain only when positive. Upstream read-idle budget; omitted uses the server default (shipped: 0). Explicit zero disables it."
+          },
+          "delay_before_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30000,
+            "description": "Plain only when positive; one pause before admission and retries, charged to the operation budget"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Send one JSON object, at most 1 MiB. Unknown fields are rejected. Use either request or requests. Plain defaults to the final response body and accepts only named json_value/html_value extraction. Browser requires request with one GET and no body, and accepts only Accept, Accept-Language and User-Agent headers. Nonempty plain steps/result are rejected. Explicit null and empty-value handling follows Go decoding; clients should omit unused options. Runtime checks also enforce cross-field eligibility, saved response references, header syntax and UTF-8 byte limits; schema validation alone is not a guarantee of acceptance.",
+        "oneOf": [
+          {
+            "required": [
+              "request"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "requests"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "required": [
+              "requests"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "request"
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "allOf": [
+          {
+            "not": {
+              "required": [
+                "result",
+                "results"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "retry",
+                "retry_policy"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "timeout_ms",
+                "overall_timeout_ms"
+              ]
+            }
+          },
+          {
+            "if": {
+              "anyOf": [
+                {
+                  "required": [
+                    "overall_timeout_ms"
+                  ]
+                },
+                {
+                  "required": [
+                    "attempt_timeout_ms"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "required": [
+                "retry_policy"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "body_encoding": {
+                  "const": "base64"
+                }
+              },
+              "required": [
+                "body_encoding"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "results"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "mode": {
+                  "const": "browser"
+                }
+              },
+              "required": [
+                "mode"
+              ]
+            },
+            "then": {
+              "required": [
+                "request"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "requests"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "retry"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "tls_fingerprint"
+                    ]
+                  }
+                ]
+              },
+              "properties": {
+                "request": {
+                  "properties": {
+                    "method": {
+                      "enum": [
+                        "",
+                        "GET"
+                      ]
+                    },
+                    "cloudflare": {
+                      "const": false
+                    }
+                  },
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "body"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "delay_before_ms": {
+                  "const": 0
+                },
+                "idle_timeout_ms": {
+                  "const": 0
+                },
+                "results": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/BrowserSelection"
+                  }
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "body_encoding": {
+                        "const": "base64"
+                      }
+                    },
+                    "required": [
+                      "body_encoding"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "steps": {
+                        "maxItems": 0
+                      }
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "result"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "results"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "wait_until"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "retry_policy"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "else": {
+              "properties": {
+                "steps": {
+                  "maxItems": 0
+                },
+                "result": {
+                  "type": "object",
+                  "maxProperties": 0
+                },
+                "results": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 8,
+                  "propertyNames": {
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/PlainSelection"
+                  },
+                  "description": "Names are 1..64 UTF-8 bytes. All selections must succeed; values are limited to 4 MiB total before the response envelope."
+                }
+              },
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "wait_until"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ExtractRequest": {
+        "type": "object",
+        "properties": {
+          "html": {
+            "type": "string",
+            "description": "HTML source, including empty HTML; at most 4 MiB in UTF-8 bytes"
+          },
+          "results": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 8,
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HTMLSelection"
+            },
+            "description": "Names are 1..64 UTF-8 bytes. All selections must succeed; values are limited to 4 MiB total before the response envelope."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "html",
+          "results"
+        ],
+        "description": "Offline HTML extraction without network access or JavaScript. JSON request limit: 8 MiB; source limit: 4 MiB; extraction deadline: 30 seconds. Uses the same html_value schemas as /fetch."
+      },
+      "Headers": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": "Final upstream response headers, with array values, not the API response headers"
+      },
+      "BodyError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "incomplete_body"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "description": "A plain upstream HTTP refusal (status >=400) had a truncated body (unexpected EOF or connection reset). Status and headers remain available, body is empty, and no partial bytes are returned. This is still API HTTP 200 unless the operation context failed."
+      },
+      "BodyResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "description": "Upstream HTTP status, including refusals such as 403 or 429"
+          },
+          "headers": {
+            "$ref": "#/components/schemas/Headers"
+          },
+          "body": {
+            "type": "string",
+            "description": "Text, selected browser content, saved response body, or base64 bytes. Text conversion is transport dependent; use base64 for binary data."
+          },
+          "body_encoding": {
+            "const": "base64"
+          },
+          "body_error": {
+            "$ref": "#/components/schemas/BodyError"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "headers",
+          "body"
+        ]
+      },
+      "NamedResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "headers": {
+            "$ref": "#/components/schemas/Headers"
+          },
+          "results": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Values may be any JSON type, including null, arrays and objects; html/text/response_body selections produce strings"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "headers",
+          "results"
+        ]
+      },
+      "ExtractResponse": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "results"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Human-readable diagnostic; messages are not a stable machine error-code enum"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      }
+    }
+  }
+}

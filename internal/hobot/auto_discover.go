@@ -237,32 +237,32 @@ func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) er
 		return encoder.Encode(report)
 	}
 	for i, item := range report.Attempts {
-		status := "неизвестен"
+		status := "unknown"
 		if item.SourceStatus != 0 {
 			status = fmt.Sprint(item.SourceStatus)
 		}
-		if _, err := fmt.Fprintf(out, "%d. %s | %s | источник=%s | %s\n", i+1, item.Method, item.Route, status, discoveryOutcomeText(item.Outcome)); err != nil {
+		if _, err := fmt.Fprintf(out, "%d. %s | %s | source=%s | %s\n", i+1, item.Method, item.Route, status, discoveryOutcomeText(item.Outcome)); err != nil {
 			return err
 		}
 	}
 	if report.StopReason != "" {
-		_, err := fmt.Fprintf(out, "Серия остановлена: %s (%s)\n", discoveryStopText(report.StopReason), report.StopReason)
+		_, err := fmt.Fprintf(out, "Series stopped: %s (%s)\n", discoveryStopText(report.StopReason), report.StopReason)
 		return err
 	}
-	if _, err := fmt.Fprintf(out, "Способ: %s\n", report.Method); err != nil || report.Operation == nil {
+	if _, err := fmt.Fprintf(out, "Method: %s\n", report.Method); err != nil || report.Operation == nil {
 		return err
 	}
 	payload, err := json.MarshalIndent(report.Operation, "", "  ")
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(out, "Операция:\n%s\n", payload); err != nil {
+	if _, err := fmt.Fprintf(out, "Operation:\n%s\n", payload); err != nil {
 		return err
 	}
 	if report.URLRedacted {
-		_, err := fmt.Fprintln(out, "Query и фрагмент URL скрыты")
+		_, err := fmt.Fprintln(out, "URL query and fragment hidden")
 		return err
 	}
-	_, err = fmt.Fprintf(out, "Команда (hobot serve):\ncurl -sS http://127.0.0.1:3030/fetch -H 'Content-Type: application/json' -d '%s'\n", strings.ReplaceAll(string(payload), "'", `'\''`))
+	_, err = fmt.Fprintf(out, "Command (hobot serve):\ncurl -sS http://127.0.0.1:3030/fetch -H 'Content-Type: application/json' -d '%s'\n", strings.ReplaceAll(string(payload), "'", `'\''`))
 	return err
 }

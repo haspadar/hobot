@@ -87,11 +87,11 @@ func run() error {
 	mu.Lock()
 	defer mu.Unlock()
 	if response.StatusCode != 200 || result.Status != 200 || result.Body != "catalog" || starts.Load() != 2 || len(arrivals) != 2 {
-		return fmt.Errorf("API=%d результат=%+v исходных запросов=%d конечных запросов=%d", response.StatusCode, result, starts.Load(), len(arrivals))
+		return fmt.Errorf("API=%d result=%+v initial requests=%d final requests=%d", response.StatusCode, result, starts.Load(), len(arrivals))
 	}
 	if arrivals[1].Before(notBefore) {
-		return fmt.Errorf("повтор раньше Retry-After: %v < %v", arrivals[1], notBefore)
+		return fmt.Errorf("retry before Retry-After: %v < %v", arrivals[1], notBefore)
 	}
-	fmt.Printf("Один вызов API: две цепочки редиректов, 503 → 200, пауза %v\n", arrivals[1].Sub(arrivals[0]))
+	fmt.Printf("One API call: two redirect chains, 503 → 200, delay %v\n", arrivals[1].Sub(arrivals[0]))
 	return nil
 }

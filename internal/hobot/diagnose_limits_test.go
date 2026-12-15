@@ -58,19 +58,21 @@ func TestDiagnosticPlanRejectsInvalidSize(t *testing.T) {
 }
 
 func TestDiagnoseLimitsPrecedence(t *testing.T) {
-	config := configFile(t, `{"diagnose":{"budget":"2m"}}`)
+
 	for _, tc := range []struct {
 		name   string
-		args   []string
+		config string
 		budget time.Duration
 	}{
-		{"defaults", nil, 5 * time.Minute},
-		{"config", []string{"--config", config}, 2 * time.Minute},
-		{"CLI before config", []string{"--budget", "3m", "--config", config}, 3 * time.Minute},
+		{"defaults", "", 5 * time.Minute},
+		{"config", `{"diagnose":{"budget":"2m"}}`, 2 * time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := diagnoseCommand(append(tc.args, "--print-config"), &out, io.Discard); err != nil {
+			if tc.config != "" {
+				setDiagnosticConfig(t, tc.config)
+			}
+			if err := diagnoseCommand([]string{"--print-config"}, &out, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			var got configuration
@@ -86,7 +88,8 @@ func TestDiagnoseLimitsPrecedence(t *testing.T) {
 
 func TestDiagnoseRejectsRemovedAttemptConfiguration(t *testing.T) {
 	for _, value := range []int{0, 1, 64, 256, 257} {
-		err := diagnoseCommand([]string{"--config", configFile(t, fmt.Sprintf(`{"diagnose":{"max_attempts":%d}}`, value)), "--print-config"}, io.Discard, io.Discard)
+		setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"max_attempts":%d}}`, value))
+		err := diagnoseCommand([]string{"--print-config"}, io.Discard, io.Discard)
 		if err == nil || err.Error() != "invalid config fields or types" {
 			t.Fatalf("значение=%d ошибка=%v", value, err)
 		}
@@ -146,12 +149,12 @@ func TestDiagnoseHelpOmitsAttemptFlag(t *testing.T) {
 	}
 }
 
-func TestDiagnosticProxyLimitIsConfigOnly(t *testing.T) {
-	for _, name := range []string{"proxy-limit", "proxy_limit"} {
+func TestDiagnosticOverridesAreConfigOnly(t *testing.T) {
+	for _, name := range []string{"proxy-limit", "proxy_limit", "proxy-config", "config", "timeout-ms", "idle-timeout-ms", "budget"} {
 		t.Run(name, func(t *testing.T) {
 			err := diagnoseCommand([]string{"--" + name + "=2", "--print-config"}, io.Discard, io.Discard)
 			if err == nil || !strings.Contains(err.Error(), "flag provided but not defined: -"+name) {
-				t.Fatalf("expected unknown proxy limit flag, got %v", err)
+				t.Fatalf("expected unknown override flag, got %v", err)
 			}
 		})
 	}

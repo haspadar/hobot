@@ -42,11 +42,11 @@ func (t diagnosticCurlTransport) RoundTrip(req *http.Request) (*http.Response, e
 	command.Stdin = strings.NewReader(config.String())
 	pipe, err := command.StdoutPipe()
 	if err != nil {
-		return nil, errors.New("не удалось открыть вывод curl")
+		return nil, errors.New("could not open curl output")
 	}
 	if err := command.Start(); err != nil {
 		_ = pipe.Close()
-		return nil, errors.New("эталонный curl не запущен")
+		return nil, errors.New("reference curl did not start")
 	}
 	reader := bufio.NewReader(io.LimitReader(pipe, int64(defaultPlainBase64Limit)+(64<<10)))
 	for i := 0; i < 16; i++ {
@@ -57,7 +57,7 @@ func (t diagnosticCurlTransport) RoundTrip(req *http.Request) (*http.Response, e
 			_ = pipe.Close()
 			_ = command.Process.Kill()
 			_ = command.Wait()
-			return nil, errors.New("заголовки curl не прочитаны")
+			return nil, errors.New("could not read curl headers")
 		}
 		if strings.HasPrefix(line, "HTTP/2 ") {
 			line = "HTTP/2.0 " + strings.TrimPrefix(line, "HTTP/2 ")
@@ -71,7 +71,7 @@ func (t diagnosticCurlTransport) RoundTrip(req *http.Request) (*http.Response, e
 			_ = pipe.Close()
 			_ = command.Process.Kill()
 			_ = command.Wait()
-			return nil, errors.New("некорректный HTTP-ответ curl")
+			return nil, errors.New("invalid curl HTTP response")
 		}
 		if response.StatusCode >= 100 && response.StatusCode < 200 {
 			_ = response.Body.Close()
@@ -83,7 +83,7 @@ func (t diagnosticCurlTransport) RoundTrip(req *http.Request) (*http.Response, e
 	_ = pipe.Close()
 	_ = command.Process.Kill()
 	_ = command.Wait()
-	return nil, errors.New("слишком много промежуточных ответов curl")
+	return nil, errors.New("too many interim curl responses")
 }
 
 type diagnosticCurlBody struct {
@@ -111,7 +111,7 @@ func (b *diagnosticCurlBody) Close() error {
 		return closeErr
 	}
 	if b.eof && waitErr != nil {
-		return errors.New("эталонный curl не завершил обмен")
+		return errors.New("reference curl did not complete the exchange")
 	}
 	return nil
 }
@@ -133,7 +133,7 @@ func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, tr
 	request.Header.Set("Content-Type", "application/json")
 	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
-		return Result{}, errors.New("стандартный HTTP-транспорт недоступен")
+		return Result{}, errors.New("default HTTP transport unavailable")
 	}
 	transport := defaultTransport.Clone()
 	transport.Proxy = nil
@@ -145,11 +145,11 @@ func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, tr
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != 200 {
-		return Result{}, fmt.Errorf("решатель вернул HTTP %d", response.StatusCode)
+		return Result{}, fmt.Errorf("solver returned HTTP %d", response.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, maxSolverResponse+1))
 	if err != nil || len(raw) > maxSolverResponse {
-		return Result{}, errors.New("ответ решателя превышает лимит или не прочитан")
+		return Result{}, errors.New("solver response exceeds the limit or could not be read")
 	}
 	var answer struct {
 		Status   string `json:"status"`
@@ -162,7 +162,7 @@ func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, tr
 		} `json:"solution"`
 	}
 	if err := json.Unmarshal(raw, &answer); err != nil || answer.Status != "ok" || answer.Solution.Status < 200 || answer.Solution.Status > 599 {
-		return Result{}, errors.New("некорректный ответ решателя")
+		return Result{}, errors.New("invalid solver response")
 	}
 	headers := make(http.Header)
 	for name, value := range answer.Solution.Headers {
@@ -171,7 +171,7 @@ func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, tr
 	trace.response(o.Request.URL, answer.Solution.Status, headers)
 	trace.challenge(answer.Solution.Response)
 	if answer.Solution.URL != "" && !diagnosticLoopback(answer.Solution.URL) {
-		return Result{}, errors.New("решатель вернул внешний конечный URL контрольного стенда")
+		return Result{}, errors.New("solver returned an external final URL for the control fixture")
 	}
 	// The solver's actual UA is deliberately not reused or exported. It may return
 	// cookies and a rendered document rather than the original response bytes.

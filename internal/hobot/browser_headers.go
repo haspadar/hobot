@@ -62,7 +62,7 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 	navigation.Go(func() {
 		response, err := chromedp.Call(work, page.Navigate, page.NavigateParams{URL: rawURL})
 		if err == nil && response.ErrorText != "" {
-			err = errors.New("не удалось начать навигацию")
+			err = errors.New("could not start navigation")
 		}
 		navigated <- err
 	})

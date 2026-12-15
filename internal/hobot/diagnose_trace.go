@@ -26,8 +26,8 @@ type diagnosticTrace struct {
 	unsafe         bool
 }
 
-var errDiagnosticRefusal = errors.New("источник отказал в доступе")
-var errDiagnosticUnsafe = errors.New("небезопасный сетевой метод заблокирован")
+var errDiagnosticRefusal = errors.New("source refused access")
+var errDiagnosticUnsafe = errors.New("unsafe network method blocked")
 
 func diagnosticFrom(ctx context.Context) *diagnosticTrace {
 	trace, _ := ctx.Value(diagnosticKey{}).(*diagnosticTrace)
