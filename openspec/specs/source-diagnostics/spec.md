@@ -104,11 +104,12 @@ The diagnose CLI SHALL accept a `--url` mode, mutually exclusive with `--plan`, 
 
 #### Scenario: Solver is local reference only
 
-- **WHEN** a solver is explicitly selected
+- **WHEN** a solver is explicitly selected as a control fixture
 - **THEN** both endpoints must be loopback and the operator must confirm the fixture before any network call
 - **AND** a solver result has no replayable Operation
 
 #### Scenario: Discovery on a Linux server
+
 - **WHEN** no display is available or the native Chromium launch fails on Linux
 - **THEN** discovery SHALL try an isolated Xvfb display before giving up, without counting browser preparation as a source attempt
 - **AND** Chromium SHALL close after header preparation and only reopen for a browser fetch if earlier methods fail
@@ -272,3 +273,41 @@ Diagnostics SHALL exclude a newly attached target from child_target_blocked only
 
 - **WHEN** a newly attached browser_ui target has a different URL
 - **THEN** the existing child target guard still blocks it
+
+### Requirement: discover-cloudflare-pass
+
+The diagnose ladder SHALL insert a `cloudflare` method between `tls_fingerprint` and `browser` when a solver endpoint is configured. The method SHALL request a pass from the solver and apply it to a direct plain GET, matching serve behavior for `cloudflare: true`. A refusal or failure SHALL NOT stop the ladder. A successful method SHALL export a plain Operation with `cloudflare: true`.
+
+#### Scenario: Cloudflare is enough
+
+- **WHEN** plain and fingerprinted attempts return no matching content and a configured solver returns a pass that fetches matching content
+- **THEN** discovery reports the cloudflare method and exports a plain Operation with `cloudflare: true`
+
+#### Scenario: Solve does not prove the fetch
+
+- **WHEN** the solver replies ok but the pass-applied fetch does not return matching 2xx content without a challenge
+- **THEN** the cloudflare method SHALL NOT count as successful
+
+#### Scenario: Cloudflare is refused
+
+- **WHEN** the pass-applied request returns 401/403, a Cf-Mitigated challenge or a recognized challenge body
+- **THEN** the attempt is recorded as a refusal and discovery continues to browser
+
+#### Scenario: Browser is not solved
+
+- **WHEN** only Chromium returns matching content
+- **THEN** discovery reports browser and does not apply a solver pass to browser
+
+### Requirement: real-solver-target
+
+In `--url` mode, `--flare-solverr` SHALL name the solver endpoint for the real target without requiring `--control-fixture` or loopback addresses. The solver-owned control fixture SHALL remain available only behind explicit `--control-fixture` with loopback endpoints. Solve attempts, timeout and backoff SHALL use the shipped serve defaults; diagnose SHALL NOT add tuning flags.
+
+#### Scenario: Solver against a real source
+
+- **WHEN** a caller supplies `--url https://example.com/ --flare-solverr http://127.0.0.1:8191` without `--control-fixture`
+- **THEN** discovery runs the cloudflare method against the real target
+
+#### Scenario: Control fixture stays restricted
+
+- **WHEN** a caller supplies `--control-fixture`
+- **THEN** both solver and source must be loopback, as before, and the solver-owned reference runs without producing a replayable Operation
