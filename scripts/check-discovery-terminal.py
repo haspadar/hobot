@@ -202,6 +202,9 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
                 terminal.wait(lambda text: "Full commands on exit" in text)
                 for verdict in ["403 plain", "200 TLS", "429 solver", "Timeout browser"]:
                     assert verdict in terminal.text, (verdict, terminal.text)
+                assert "Copy after exit" in terminal.text and "hobot fetch" not in terminal.text, terminal.text
+                terminal.resize(100, 24)
+                terminal.wait(lambda text: re.search(r"hobot fetch --replay [0-9a-f]{24}", text))
             if completed_signal:
                 os.kill(terminal.pid, signal.SIGTERM)
             else:

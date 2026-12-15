@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -224,14 +223,28 @@ func (v *View) render() {
 		v.details(n, block)
 	}
 	v.renderStatus()
-	// Commands are selectable report leaves, so they scroll with the ordinary tree.
-	if m.Completed && v.nodes["commands"] == nil {
-		n := v.branch("Commands", true)
+	if m.Completed {
+		v.renderCommands(m.Commands, width)
+	}
+}
+
+// Keep the same selectable leaves across resizes so keyboard focus survives.
+func (v *View) renderCommands(lines []string, width int) {
+	n := v.nodes["commands"]
+	if n == nil {
+		n = v.branch("Commands", true)
 		v.nodes["commands"] = n
 		v.root.AddChild(n)
-		for _, line := range m.Commands {
-			n.AddChild(tview.NewTreeNode(tview.Escape(line)).SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true)))
+		for range lines {
+			n.AddChild(tview.NewTreeNode("").SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true)))
 		}
+	}
+	for i, leaf := range n.GetChildren() {
+		line := lines[i]
+		if strings.HasPrefix(line, "hobot fetch ") && tview.TaggedStringWidth(line)+2 > width {
+			line = "Copy after exit"
+		}
+		leaf.SetText(tview.Escape(line))
 	}
 }
 
@@ -285,13 +298,13 @@ func attemptLabel(b Block, total, width int) string {
 	if !hasStatus {
 		status, verdict = b.Verdict, ""
 	}
-	label := strings.TrimSpace(status + " " + method + " " + verdict)
+	label := status + " " + method
 	available := max(0, width-6)
-	if utf8.RuneCountInString(label) > available {
-		return string([]rune(label)[:available])
+	if verdict != "" && tview.TaggedStringWidth(label)+1+tview.TaggedStringWidth(verdict) <= available {
+		label += " " + verdict
 	}
 	withTime := fmt.Sprintf("%s %.1fs", label, b.Elapsed.Seconds())
-	if utf8.RuneCountInString(withTime) <= available {
+	if tview.TaggedStringWidth(withTime) <= available {
 		return withTime
 	}
 	return label
