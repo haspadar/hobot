@@ -104,7 +104,7 @@ func diagnosticBrowserTargets(ctx context.Context, trace *diagnosticTrace) error
 	}
 	if err := chromedp.ListenBrowser(ctx, func(event any) {
 		attached, ok := event.(*target.EventAttachedToTarget)
-		if !ok || allowed[attached.TargetInfo.TargetID] {
+		if !ok || allowed[attached.TargetInfo.TargetID] || diagnosticInternalBrowserUI(attached.TargetInfo) {
 			return
 		}
 		trace.mu.Lock()
@@ -126,6 +126,12 @@ func diagnosticBrowserTargets(ctx context.Context, trace *diagnosticTrace) error
 		_, _ = cdp.Call(cleanup, browser, target.SetAutoAttach, target.SetAutoAttachParams{AutoAttach: false, WaitForDebuggerOnStart: false, Flatten: &flatten})
 	}
 	return nil
+}
+
+// Only this browser-owned UI is exempt; page and unknown target types stay guarded.
+// Leave it paused rather than granting an extra target script execution.
+func diagnosticInternalBrowserUI(info *target.Info) bool {
+	return info.Type == "browser_ui" && info.URL == "chrome://omnibox-popup.top-chrome/omnibox_popup_aim.html"
 }
 
 func newDiagnosticBrowserFetcher(executable string) *BrowserFetcher {
