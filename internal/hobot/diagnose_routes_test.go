@@ -22,8 +22,8 @@ func TestDiagnoseRouteSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := diagnosticRoutes(diagnoseConfiguration{ProxyLimit: new(2), DirectLast: true}, routes)
-	if err != nil || !reflect.DeepEqual(got, []string{"a", "z", ""}) {
+	got := diagnosticCandidates(routes)
+	if !reflect.DeepEqual(got, []string{"a", "z"}) {
 		t.Fatalf("routes=%v error=%v", got, err)
 	}
 }
@@ -119,7 +119,7 @@ func TestDiagnoseProxyDiscovery(t *testing.T) {
 			_ = listener.Close()
 			c := shippedConfiguration()
 			c.Proxies = map[string]string{"a": dead, "b": strings.Replace(proxy.URL, "http://", "http://user:secret@", 1)}
-			c.Diagnose.ProxyLimit = new(2)
+			c.Diagnose.ProxyLimit = new(1)
 			c.Diagnose.DirectLast = true
 			var out bytes.Buffer
 			err = diagnoseURL(source.URL, "ready", "", c, &out, true)
@@ -127,11 +127,11 @@ func TestDiagnoseProxyDiscovery(t *testing.T) {
 			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
 				t.Fatal(decodeErr)
 			}
-			wantAttempts, wantDirect := 3, int32(1)
+			wantAttempts, wantDirect := 2, int32(1)
 			if tc.name == "success" {
-				wantAttempts, wantDirect = 2, 0
+				wantAttempts, wantDirect = 1, 0
 			}
-			if err != nil || len(report.Attempts) != wantAttempts || report.Attempts[0].Outcome != "proxy_unavailable" || report.Attempts[1].Route != "proxy:b" || report.Attempts[1].Outcome != tc.outcome || report.StopReason != tc.stop || direct.Load() != wantDirect || strings.Contains(out.String(), "secret") {
+			if err != nil || len(report.Attempts) != wantAttempts || !reflect.DeepEqual(report.UnavailableProxies, []string{"a"}) || report.Attempts[0].Route != "proxy:b" || report.Attempts[0].Outcome != tc.outcome || report.StopReason != tc.stop || direct.Load() != wantDirect || strings.Contains(out.String(), "secret") {
 				t.Fatalf("report=%s error=%v direct=%d", out.String(), err, direct.Load())
 			}
 			wantProxy := ""
@@ -164,10 +164,10 @@ func TestDiagnoseDirectLast(t *testing.T) {
 				t.Fatal(e)
 			}
 			if direct {
-				if err != nil || len(report.Attempts) != 2 || report.Attempts[1].Route != "direct" {
+				if err != nil || len(report.Attempts) != 1 || report.Attempts[0].Route != "direct" {
 					t.Fatalf("%s %v", out.String(), err)
 				}
-			} else if err == nil || len(report.Attempts) != 1 || report.StopReason != "proxy_unavailable" {
+			} else if err == nil || len(report.Attempts) != 0 || report.StopReason != "proxy_unavailable" {
 				t.Fatalf("%s %v", out.String(), err)
 			}
 		})

@@ -58,23 +58,32 @@ func challengeBody(body string) bool {
 }
 
 type discoveryReport struct {
-	Attempts         []discoveryAttempt `json:"attempts"`
-	Method           string             `json:"method,omitempty"`
-	Operation        *Operation         `json:"operation,omitempty"`
-	StopReason       string             `json:"stop_reason,omitempty"`
-	proxyUnavailable bool
-	URLRedacted      bool `json:"url_redacted,omitempty"`
+	UnavailableProxies []string           `json:"unavailable_proxies,omitempty"`
+	Attempts           []discoveryAttempt `json:"attempts"`
+	Method             string             `json:"method,omitempty"`
+	Operation          *Operation         `json:"operation,omitempty"`
+	StopReason         string             `json:"stop_reason,omitempty"`
+	proxyUnavailable   bool
+	URLRedacted        bool `json:"url_redacted,omitempty"`
 }
 
 func (r diagnosticRun) discover(ctx context.Context, target, contains string, defaults requestDefaults) discoveryReport {
 	ctx, cancel := context.WithTimeout(ctx, r.budget)
 	defer cancel()
 
-	routes := r.discoveryRoutes
-	if len(routes) == 0 {
-		routes = []string{""}
+	routes, unavailable := r.availableRoutes(ctx)
+	if reason := discoveryStop(ctx); reason != "" {
+		return discoveryReport{Attempts: []discoveryAttempt{}, StopReason: reason}
 	}
+	if len(routes) == 0 {
+		return discoveryReport{Attempts: []discoveryAttempt{}, UnavailableProxies: unavailable, StopReason: "proxy_unavailable"}
+	}
+	report := r.discoverRoutes(ctx, target, contains, defaults, routes)
+	report.UnavailableProxies = unavailable
+	return report
+}
 
+func (r diagnosticRun) discoverRoutes(ctx context.Context, target, contains string, defaults requestDefaults, routes []string) discoveryReport {
 	stages := []string{"plain", "tls_fingerprint", "plain+headers"}
 	if r.solver != "" {
 		stages = append(stages, "flaresolverr")
@@ -84,6 +93,10 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 	attempts := make([]discoveryAttempt, 0, len(stages))
 	dead := make(map[string]bool)
 	for _, method := range stages {
+		// Do not escalate a direct fallback when the entire proxy set is offline.
+		if method != "plain" && r.discoveryPolicy.ProxyLimit != nil && routes[len(routes)-1] == "" && len(dead) == len(routes)-1 {
+			break
+		}
 		for _, route := range routes {
 			if dead[route] || !r.routeSupports(route, method) {
 				continue
@@ -235,6 +248,11 @@ func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) er
 		encoder := json.NewEncoder(out)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(report)
+	}
+	if len(report.UnavailableProxies) > 0 {
+		if _, err := fmt.Fprintf(out, "Unavailable proxies: %s\n", strings.Join(report.UnavailableProxies, ", ")); err != nil {
+			return err
+		}
 	}
 	for i, item := range report.Attempts {
 		status := "unknown"

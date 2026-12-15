@@ -40,7 +40,7 @@ type diagnosticResult struct {
 }
 type diagnosticRun struct {
 	routes          proxyRoutes
-	discoveryRoutes []string
+	discoveryPolicy diagnoseConfiguration
 	browser         *BrowserFetcher
 	solver          string
 	budget          time.Duration
