@@ -131,11 +131,7 @@ func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer
 	if err != nil {
 		return errors.New("invalid proxy-config")
 	}
-	selectedRoutes, err := diagnosticRoutes(c.Diagnose, routes)
-	if err != nil {
-		return err
-	}
-	run := diagnosticRun{routes: routes, discoveryRoutes: selectedRoutes, browser: browser, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
+	run := diagnosticRun{routes: routes, discoveryPolicy: c.Diagnose, browser: browser, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
 	report := run.discover(ctx, rawURL, contains, c.RequestDefaults)
 	if err := writeDiscoveryReport(out, report, asJSON); err != nil {
 		return err

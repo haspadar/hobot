@@ -164,7 +164,7 @@ Diagnose SHALL load os.UserConfigDir()/hobot/diagnose.json, ignoring cwd configu
 #### Scenario: Configured route discovery
 
 - **WHEN** diagnose.proxy_limit is set to a value from 1 through 256
-- **THEN** discovery selects up to that many distinct endpoints in sorted alias order, appending direct only when direct_last=true
+- **THEN** discovery selects up to that many responsive distinct endpoints in sorted alias order, appending direct only when direct_last=true
 
 #### Scenario: Connection failure
 

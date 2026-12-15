@@ -25,29 +25,43 @@ func diagnosticProxyDial(endpoint *url.URL) func(context.Context, string, string
 	}
 }
 
-func diagnosticRoutes(c diagnoseConfiguration, routes proxyRoutes) ([]string, error) {
-	if c.ProxyLimit == nil {
-		return nil, nil
-	}
+func diagnosticCandidates(routes proxyRoutes) []string {
 	names := make([]string, 0, len(routes.endpoints))
 	for name := range routes.endpoints {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	selected := make([]string, 0, *c.ProxyLimit+1)
 	seen := make(map[string]bool)
+	unique := names[:0]
 	for _, name := range names {
-		endpoint := routes.endpoints[name].String()
-		if !seen[endpoint] && len(selected) < *c.ProxyLimit {
-			selected = append(selected, name)
-			seen[endpoint] = true
+		key := routes.endpoints[name].String()
+		if !seen[key] {
+			unique = append(unique, name)
+			seen[key] = true
 		}
 	}
-	if c.DirectLast {
+	return unique
+}
+
+func (r diagnosticRun) availableRoutes(ctx context.Context) (selected, unavailable []string) {
+	policy := r.discoveryPolicy
+	if policy.ProxyLimit == nil {
+		return []string{""}, nil
+	}
+	names := diagnosticCandidates(r.routes)
+	ready := probeCandidates(ctx, names, r.routes.endpoints)
+	if ctx.Err() != nil {
+		return nil, nil
+	}
+	for i, name := range names {
+		if !ready[i] {
+			unavailable = append(unavailable, name)
+		} else if len(selected) < *policy.ProxyLimit {
+			selected = append(selected, name)
+		}
+	}
+	if policy.DirectLast {
 		selected = append(selected, "")
 	}
-	if len(selected) == 0 {
-		return nil, errors.New("diagnose proxy selection is empty; direct is not permitted")
-	}
-	return selected, nil
+	return selected, unavailable
 }

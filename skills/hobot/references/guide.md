@@ -22,4 +22,4 @@ For supplied HTML use `POST /extract` with `{"html":"<h1>Pear</h1>","results":{"
 
 Discovery stops at the first qualifying response. A plan compares the listed cases until completion or a stop condition such as refusal. Keep GET and HEAD checks read-only. Plan checks can assert a named value with `{"status":200,"result":"title","equals":"Pear"}`.
 
-The trusted profile is `hobot/diagnose.json` under the OS user configuration directory. A missing file uses defaults. No proxy limit means direct discovery only. With `diagnose.proxy_limit` set to 1–256, direct fallback requires `direct_last: true`. No diagnostic CLI flags change these limits.
+The trusted profile is `hobot/diagnose.json` under the OS user configuration directory. A missing file uses defaults. No proxy limit means direct discovery only. With `diagnose.proxy_limit` set to 1–256, only responsive proxies count toward the limit. Check `unavailable_proxies` separately from source attempts. Direct fallback requires `direct_last: true`. If all proxies are unavailable, it permits just one direct plain attempt. No diagnostic CLI flags change these limits.
