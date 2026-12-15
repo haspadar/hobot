@@ -33,7 +33,7 @@ Discovery text SHALL offer a concise default with one transient progress row in 
 
 - **WHEN** an interactive discovery attempt takes time and `-v` or `-vv` is enabled
 - **THEN** the CLI shows the active method, safe route, phase and elapsed time, then the outcome without relying on color
-- **AND** default text and JSON do not show live updates
+- **AND** redirected default text and JSON do not show live updates
 
 #### Scenario: Default interactive progress
 
