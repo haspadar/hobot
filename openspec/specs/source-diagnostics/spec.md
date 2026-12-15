@@ -59,12 +59,13 @@ The diagnose CLI SHALL accept a `--url` mode, mutually exclusive with `--plan`, 
 #### Scenario: Plain is enough
 
 - **WHEN** a plain request returns real content
-- **THEN** the CLI reports the plain method and does not try the browser
+- **THEN** the CLI reports the plain method and does not fetch the page in a browser
 
 #### Scenario: Browser headers are enough
 
-- **WHEN** plain and fingerprint return no matching content without an access refusal but a plain request carrying the browser's own headers returns real content
-- **THEN** the CLI reports the plain+headers method and exports an Operation with those headers
+- **WHEN** at least one route is eligible
+- **THEN** discovery SHALL intercept and abort a headed Chromium navigation before the first source request and reuse its User-Agent and any available Accept and Accept-Language values on plain and fingerprint attempts
+- **AND** if capture fails or the user agent is absent, headless or the Go default, discovery SHALL report headers_unavailable with zero source attempts
 
 #### Scenario: Fingerprint is enough
 
@@ -106,6 +107,11 @@ The diagnose CLI SHALL accept a `--url` mode, mutually exclusive with `--plan`, 
 - **WHEN** a solver is explicitly selected
 - **THEN** both endpoints must be loopback and the operator must confirm the fixture before any network call
 - **AND** a solver result has no replayable Operation
+
+#### Scenario: Discovery on a Linux server
+- **WHEN** no display is available or the native Chromium launch fails on Linux
+- **THEN** discovery SHALL try an isolated Xvfb display before giving up, without counting browser preparation as a source attempt
+- **AND** Chromium SHALL close after header preparation and only reopen for a browser fetch if earlier methods fail
 
 ### Requirement: Explicit selection exit status
 
@@ -240,3 +246,10 @@ With a proxy limit, discovery SHALL probe distinct configured proxy endpoints co
 #### Scenario: Consumer contract
 - **WHEN** all configured proxy endpoints are unreachable and direct_last=true
 - **THEN** the report shows the unavailable aliases and one plain direct source attempt, even if the source refuses it
+
+### Requirement: Live discovery output
+Interactive URL discovery SHALL show proxy checks, each active attempt with method, safe route, phase and elapsed time, then its outcome and the final selection or stop reason. It SHALL distinguish upstream refusals from connection failures without relying on color. NO_COLOR SHALL disable color. JSON and redirected output SHALL remain free of terminal controls and live updates.
+
+#### Scenario: An attempt takes time
+- **WHEN** an interactive attempt waits for an upstream response
+- **THEN** its timer advances before completion and its result appears once
