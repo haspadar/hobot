@@ -20,10 +20,10 @@ func main() {
 	}
 }
 func run() error {
-	binary := flag.String("hobot", "/tmp/hobot", "путь к собранному Hobot")
-	output := flag.String("output", "", "новый файл для выбранного Operation")
-	javascript := flag.Bool("javascript", false, "страница с JS: plain не проходит, browser проходит")
-	asJSON := flag.Bool("json", false, "отчёт diagnose в JSON")
+	binary := flag.String("hobot", "/tmp/hobot", "path to the built Hobot binary")
+	output := flag.String("output", "", "new file for the selected Operation")
+	javascript := flag.Bool("javascript", false, "JS page: plain fails, browser succeeds")
+	asJSON := flag.Bool("json", false, "diagnose report as JSON")
 	flag.Parse()
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

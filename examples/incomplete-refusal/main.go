@@ -24,7 +24,7 @@ func main() {
 	}
 }
 func run() error {
-	binary := flag.String("hobot", "/tmp/hobot", "путь к собранному Hobot")
+	binary := flag.String("hobot", "/tmp/hobot", "path to the built Hobot binary")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -83,12 +83,12 @@ func exercise(ctx context.Context, binary string) error {
 		count := calls.Load() - before
 		if path == "/refusal" {
 			if response.StatusCode != 200 || result.Status != 403 || result.BodyError.Code != "incomplete_body" || result.Body != "" || count != 1 {
-				return fmt.Errorf("отказ: API=%d результат=%+v вызовы=%d", response.StatusCode, result, count)
+				return fmt.Errorf("refusal: API=%d result=%+v calls=%d", response.StatusCode, result, count)
 			}
 		} else if response.StatusCode != 502 || result.Error != "unexpected EOF" || result.Body != "" || count != 2 {
-			return fmt.Errorf("обрыв 2xx: API=%d результат=%+v вызовы=%d", response.StatusCode, result, count)
+			return fmt.Errorf("incomplete 2xx: API=%d result=%+v calls=%d", response.StatusCode, result, count)
 		}
-		fmt.Printf("%s: API=%d upstream=%d body_error=%s error=%q вызовы=%d\n", path, response.StatusCode, result.Status, result.BodyError.Code, result.Error, count)
+		fmt.Printf("%s: API=%d upstream=%d body_error=%s error=%q calls=%d\n", path, response.StatusCode, result.Status, result.BodyError.Code, result.Error, count)
 	}
 	return nil
 }
@@ -106,5 +106,5 @@ func waitReady(ctx context.Context, client *http.Client, api string) error {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	return errors.New("локальный Hobot не запустился")
+	return errors.New("local Hobot did not start")
 }

@@ -25,7 +25,7 @@ func main() {
 	}
 }
 func run() error {
-	binary := flag.String("hobot", "/tmp/hobot", "путь к собранному Hobot")
+	binary := flag.String("hobot", "/tmp/hobot", "path to the built Hobot binary")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -70,8 +70,8 @@ func run() error {
 		name, extra string
 		status      int
 	}{
-		{"Пропуск idle наследует лимит", "", 504},
-		{"Явный idle=0 выключает лимит", `"idle_timeout_ms":0,`, 200},
+		{"Omitted idle inherits the limit", "", 504},
+		{"Explicit idle=0 disables the limit", `"idle_timeout_ms":0,`, 200},
 	} {
 		payload := fmt.Sprintf(`{%s"retry":false,"request":{"url":%q}}`, tc.extra, fixture.URL+"/slow")
 		if err := post(client, api, payload, tc.status); err != nil {
@@ -98,12 +98,12 @@ func run() error {
 		return err
 	}
 	if string(fields["idle_timeout_ms"]) != "0" || string(fields["timeout_ms"]) != "4000" {
-		return errors.New("экспорт потерял effective timeout или явный idle=0")
+		return errors.New("export lost effective timeout or explicit idle=0")
 	}
 	if err := post(client, api, string(operation), 200); err != nil {
 		return err
 	}
-	fmt.Println("Экспорт diagnose сохраняет timeout=4000 и idle=0; serve возвращает HTTP 200")
+	fmt.Println("Diagnose export preserves timeout=4000 and idle=0; serve returns HTTP 200")
 	return nil
 }
 func waitReady(ctx context.Context, client *http.Client, api string) error {
@@ -120,7 +120,7 @@ func waitReady(ctx context.Context, client *http.Client, api string) error {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	return errors.New("локальный Hobot не запустился")
+	return errors.New("local Hobot did not start")
 }
 func post(client *http.Client, api, payload string, want int) error {
 	response, err := client.Post(api+"/fetch", "application/json", bytes.NewBufferString(payload))
@@ -133,7 +133,7 @@ func post(client *http.Client, api, payload string, want int) error {
 		return err
 	}
 	if response.StatusCode != want {
-		return fmt.Errorf("HTTP %d, ожидался %d: %s", response.StatusCode, want, body)
+		return fmt.Errorf("HTTP %d, expected %d: %s", response.StatusCode, want, body)
 	}
 	if want == 200 {
 		var result struct {
@@ -144,7 +144,7 @@ func post(client *http.Client, api, payload string, want int) error {
 			return err
 		}
 		if result.Status != 200 || result.Body != "local defaults proof" {
-			return fmt.Errorf("неожиданный ответ fixture: %s", body)
+			return fmt.Errorf("unexpected fixture response: %s", body)
 		}
 	}
 	return nil

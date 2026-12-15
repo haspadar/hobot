@@ -102,18 +102,18 @@ func (r diagnosticRun) executeCase(parent context.Context, c diagnosticCase) (di
 	switch c.Transport {
 	case "plain":
 		if o.TLSFingerprint != "" {
-			item.Defaults = fmt.Sprintf("tls-client: отпечаток TLS/HTTP2 профиля %s; штатная проверка TLS, headers/UA из сценария", o.TLSFingerprint)
+			item.Defaults = fmt.Sprintf("tls-client: TLS/HTTP2 fingerprint profile %s; standard TLS verification, scenario headers/UA", o.TLSFingerprint)
 		} else {
-			item.Defaults = "net/http: штатная проверка TLS, стандартные headers/UA; proxy окружения отключён"
+			item.Defaults = "net/http: standard TLS verification and headers/UA; environment proxy disabled"
 		}
 	case "browser":
-		item.Defaults = "Chromium: штатная проверка TLS, стандартные headers/UA; только GET/HEAD"
+		item.Defaults = "Chromium: standard TLS verification and headers/UA; GET/HEAD only"
 	case "curl":
-		item.Defaults = "curl: штатная проверка TLS и headers/UA; .curlrc и proxy окружения отключены"
+		item.Defaults = "curl: standard TLS verification and headers/UA; .curlrc and environment proxy disabled"
 	case "flaresolverr":
 		item.Route = "solver-owned"
 		item.ReferenceEndpoint = diagnosticURL(r.solver)
-		item.Defaults = "FlareSolverr: собственные TLS/headers/UA/маршрут; цепочка редиректов недоступна"
+		item.Defaults = "FlareSolverr: its own TLS/headers/UA/route; redirect chain unavailable"
 	}
 	// A challenge marker in the returned body is a refusal for every transport.
 	refused = refused || trace.challenge(result.Body)
@@ -154,7 +154,7 @@ func (r diagnosticRun) executeCase(parent context.Context, c diagnosticCase) (di
 		item.ClientStatus = "refusal"
 		item.ErrorKind = "access_refused"
 		item.ClientHTTPStatus = 200
-		item.CheckReason = "401/403 или challenge; серия остановлена"
+		item.CheckReason = "401/403 or challenge; series stopped"
 		return item, true
 	}
 	if err != nil || unsafe || childTarget {
@@ -194,7 +194,7 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 	}
 	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
-		return Result{}, errors.New("стандартный HTTP-транспорт недоступен")
+		return Result{}, errors.New("default HTTP transport unavailable")
 	}
 	transport := defaultTransport.Clone()
 	transport.Proxy = nil
@@ -280,23 +280,23 @@ func writeDiagnosticReport(out io.Writer, report diagnosticReport, asJSON bool) 
 		if item.CheckReason != "" {
 			check += " (" + item.CheckReason + ")"
 		}
-		if _, err := fmt.Fprintf(out, "%s | %s | %s | источник=%d | клиент=%s (%d) | фаза=%s | %d мс | проверка=%s\n", item.Name, item.Transport, item.Route, item.SourceStatus, item.ClientStatus, item.ClientHTTPStatus, phase, item.DurationMS, check); err != nil {
+		if _, err := fmt.Fprintf(out, "%s | %s | %s | source=%d | client=%s (%d) | phase=%s | %d ms | check=%s\n", item.Name, item.Transport, item.Route, item.SourceStatus, item.ClientStatus, item.ClientHTTPStatus, phase, item.DurationMS, check); err != nil {
 			return err
 		}
 		config, err := json.Marshal(item.Configuration)
 		if err != nil {
 			return err
 		}
-		if _, err = fmt.Fprintf(out, "  Конфигурация: %s\n  Транспорт: %s\n", config, item.Defaults); err != nil {
+		if _, err = fmt.Fprintf(out, "  Configuration: %s\n  Transport: %s\n", config, item.Defaults); err != nil {
 			return err
 		}
 		if item.ReferenceEndpoint != "" {
-			if _, err = fmt.Fprintf(out, "  Эталонный endpoint: %s\n", item.ReferenceEndpoint); err != nil {
+			if _, err = fmt.Fprintf(out, "  Reference endpoint: %s\n", item.ReferenceEndpoint); err != nil {
 				return err
 			}
 		}
 		if !item.RedirectsAvailable {
-			if _, err = fmt.Fprintln(out, "  Цепочка ответов недоступна"); err != nil {
+			if _, err = fmt.Fprintln(out, "  Response chain unavailable"); err != nil {
 				return err
 			}
 		}
@@ -307,7 +307,7 @@ func writeDiagnosticReport(out io.Writer, report diagnosticReport, asJSON bool) 
 		}
 	}
 	if report.StopReason != "" {
-		_, err := fmt.Fprintf(out, "Серия остановлена: %s\n", report.StopReason)
+		_, err := fmt.Fprintf(out, "Series stopped: %s\n", report.StopReason)
 		return err
 	}
 	return nil
@@ -318,10 +318,10 @@ func exportDiagnostic(cases []diagnosticCase, report diagnosticReport, name, pat
 			continue
 		}
 		if item.ClientStatus != "ok" || item.CheckStatus != "pass" {
-			return errors.New("выбранный случай не прошёл диагностику")
+			return errors.New("selected case did not pass diagnostics")
 		}
 		if item.Transport != "plain" && item.Transport != "browser" {
-			return errors.New("эталонный транспорт не представим публичным Operation; выберите plain или browser")
+			return errors.New("reference transport cannot be represented by a public Operation; select plain or browser")
 		}
 		for _, c := range cases {
 			if c.Name != name {
@@ -335,7 +335,7 @@ func exportDiagnostic(cases []diagnosticCase, report diagnosticReport, name, pat
 			// Publish only a fully written file, with an atomic no-overwrite link.
 			file, err := os.CreateTemp(filepath.Dir(path), ".hobot-scenario-*")
 			if err != nil {
-				return errors.New("не удалось создать временный файл сценария")
+				return errors.New("could not create temporary scenario file")
 			}
 			temporary := file.Name()
 			defer func() { _ = os.Remove(temporary) }()
@@ -345,16 +345,16 @@ func exportDiagnostic(cases []diagnosticCase, report diagnosticReport, name, pat
 			}
 			closeErr := file.Close()
 			if writeErr != nil || closeErr != nil {
-				return errors.New("не удалось записать сценарий")
+				return errors.New("could not write scenario")
 			}
 			if err := os.Link(temporary, path); err != nil {
-				return errors.New("не удалось создать новый файл сценария")
+				return errors.New("could not create new scenario file")
 			}
 
 			return nil
 		}
 	}
-	return errors.New("выбранный случай не выполнен")
+	return errors.New("selected case was not executed")
 }
 
 func diagnosticJSONValue(raw []byte, target *any) error {

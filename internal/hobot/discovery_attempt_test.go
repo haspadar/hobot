@@ -123,7 +123,7 @@ func TestDiscoveryReportExplainsOutcomesAndStop(t *testing.T) {
 	if err := writeDiscoveryReport(&text, report, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"1. plain | direct | источник=200 | пустой ответ", "2. tls_fingerprint", "содержимое не совпало", "исчерпан общий бюджет времени (budget)"} {
+	for _, want := range []string{"1. plain | direct | source=200 | empty response", "2. tls_fingerprint", "content did not match", "total time budget exhausted (budget)"} {
 		if !strings.Contains(text.String(), want) {
 			t.Fatalf("missing %q: %s", want, &text)
 		}

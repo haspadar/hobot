@@ -44,7 +44,7 @@ func run() error {
 	defer target.Close()
 	client := &http.Client{Timeout: 35 * time.Second}
 	if code, body, err := call(client, *api, map[string]any{"mode": "browser", "timeout_ms": 30000, "request": map[string]string{"url": target.URL + "/warm"}}); err != nil || code != 200 {
-		return fmt.Errorf("разогрев: HTTP=%d %s: %v", code, body, err)
+		return fmt.Errorf("warmup: HTTP=%d %s: %v", code, body, err)
 	}
 	var output []map[string]any
 	for _, wait := range []string{"load", "domcontentloaded"} {
@@ -73,7 +73,7 @@ func run() error {
 		output = append(output, map[string]any{"wait_until": wait, "api_status": code, "duration_ms": time.Since(start).Milliseconds(), "operation": operation})
 	}
 	if calls.Load() != 2 {
-		return fmt.Errorf("запросов=%d, ожидалось 2: сценарий повторился", calls.Load())
+		return fmt.Errorf("requests=%d, expected 2: scenario repeated", calls.Load())
 	}
 	return json.NewEncoder(os.Stdout).Encode(map[string]any{"проверки": output, "начальных_GET": calls.Load()})
 }

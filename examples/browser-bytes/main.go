@@ -152,11 +152,11 @@ func run() error {
 				return fmt.Errorf("%s: refusal body leaked", tc.path)
 			}
 		}
-		fmt.Printf("Проверка %s: API HTTP %d, байт %d\n", tc.path, response.StatusCode, len(tc.data))
+		fmt.Printf("Check %s: API HTTP %d, bytes %d\n", tc.path, response.StatusCode, len(tc.data))
 	}
 	if calls.Load() != 7 {
-		return fmt.Errorf("целевых GET %d, ожидалось 7", calls.Load())
+		return fmt.Errorf("target GETs %d, expected 7", calls.Load())
 	}
-	fmt.Printf("Предел %d, отправлено для превышения %d байт\n", *limit, largeBytes.Load())
+	fmt.Printf("Limit %d, sent %d bytes to exceed it\n", *limit, largeBytes.Load())
 	return nil
 }

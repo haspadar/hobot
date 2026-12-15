@@ -59,10 +59,10 @@ func TestDiscoverFetchMethodStopsAtPlain(t *testing.T) {
 	if err := diagnoseCommand([]string{"--url", donor.URL}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Способ: plain") {
+	if !strings.Contains(out.String(), "Method: plain") {
 		t.Fatalf("unexpected output: %s", out.String())
 	}
-	if strings.Contains(out.String(), "Способ: browser") {
+	if strings.Contains(out.String(), "Method: browser") {
 		t.Fatalf("browser should not run when plain succeeds: %s", out.String())
 	}
 }

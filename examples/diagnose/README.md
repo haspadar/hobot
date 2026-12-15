@@ -40,21 +40,21 @@ Discovery is a first-success search through the existing fixed methods, escalati
 Illustrative text summaries (the successful report continues with its Operation and, when available, a replay command):
 
 ```text
-1. plain | direct | источник=200 | успех: подходящее содержимое
-Способ: plain
+1. plain | direct | source=200 | success: matching content
+Method: plain
 ```
 
 ```text
-1. plain | direct | источник=200 | пустой ответ
-2. tls_fingerprint | direct | источник=200 | успех: подходящее содержимое
-Способ: tls_fingerprint
+1. plain | direct | source=200 | empty response
+2. tls_fingerprint | direct | source=200 | success: matching content
+Method: tls_fingerprint
 ```
 
 ```text
-1. plain | proxy:exit-a | источник=403 | отказ источника или challenge
-2. plain | proxy:exit-b | источник=403 | отказ источника или challenge
-3. plain | direct | источник=200 | успех: подходящее содержимое
-Способ: plain
+1. plain | proxy:exit-a | source=403 | source refusal or challenge
+2. plain | proxy:exit-b | source=403 | source refusal or challenge
+3. plain | direct | source=200 | success: matching content
+Method: plain
 ```
 
 `budget` means the total deadline expired; `cancelled` means caller cancellation; `no_match` means the ladder completed without success; `proxy_unavailable` means every selected proxy failed to connect and no direct route was permitted. All stopped discovery runs exit 1; a selected method exits 0.
@@ -70,7 +70,7 @@ JSON adds an `attempts` array while retaining `method`, `operation`, `stop_reaso
 }
 ```
 
-Each entry contains `method`, `route` (`direct` or `solver-owned`) and `outcome`. `source_status` is omitted when unknown; text says `неизвестен`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
+Each entry contains `method`, `route` (`direct` or `solver-owned`) and `outcome`. `source_status` is omitted when unknown; text says `unknown`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
 
 | Outcome | Meaning |
 | --- | --- |

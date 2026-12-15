@@ -37,38 +37,38 @@ func discoveryOutcome(result Result, err error, ctx context.Context, contains st
 func discoveryOutcomeText(outcome string) string {
 	switch outcome {
 	case "proxy_unavailable":
-		return "соединение с прокси недоступно"
+		return "proxy connection unavailable"
 	case "success":
-		return "успех: подходящее содержимое"
+		return "success: matching content"
 	case "empty_body":
-		return "пустой ответ"
+		return "empty response"
 	case "content_mismatch":
-		return "содержимое не совпало с --contains"
+		return "content did not match --contains"
 	case "source_status":
-		return "статус источника вне 2xx"
+		return "source status outside 2xx"
 	case "refusal":
-		return "отказ источника или challenge"
+		return "source refusal or challenge"
 	case "timeout":
-		return "тайм-аут"
+		return "timeout"
 	case "cancelled":
-		return "отменено"
+		return "cancelled"
 	case "headers_unavailable":
-		return "не удалось получить браузерные заголовки"
+		return "could not obtain browser headers"
 	case "unsafe_method_blocked":
-		return "небезопасный сетевой метод заблокирован"
+		return "unsafe network method blocked"
 	case "child_target_blocked":
-		return "дочерняя цель браузера заблокирована"
+		return "browser child target blocked"
 	default:
-		return "ошибка выполнения"
+		return "execution error"
 	}
 }
 
 func discoveryStopText(reason string) string {
 	switch reason {
 	case "budget":
-		return "исчерпан общий бюджет времени"
+		return "total time budget exhausted"
 	case "no_match":
-		return "выполненные способы не дали подходящего содержимого"
+		return "attempted methods returned no matching content"
 	default:
 		return discoveryOutcomeText(reason)
 	}

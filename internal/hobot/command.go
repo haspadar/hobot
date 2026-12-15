@@ -43,7 +43,7 @@ func Run(args []string) int {
 }
 
 func usage() int {
-	fmt.Fprintln(os.Stderr, "Использование: hobot fetch <url>, hobot serve или hobot diagnose --help")
+	fmt.Fprintln(os.Stderr, "Usage: hobot fetch <url>, hobot serve or hobot diagnose --help")
 	return 1
 }
 
@@ -51,8 +51,8 @@ func fetchCommand(args []string, out io.Writer) error {
 	c := shippedConfiguration()
 	flags := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	options := addConfigurationFlags(flags)
-	delay := flags.Int("delay-before-ms", 0, "пауза перед GET, мс (0..30000)")
-	flags.IntVar(&c.Fetch.TimeoutMS, "timeout-ms", c.Fetch.TimeoutMS, "тайм-аут прямого GET, мс")
+	delay := flags.Int("delay-before-ms", 0, "delay before GET, ms (0..30000)")
+	flags.IntVar(&c.Fetch.TimeoutMS, "timeout-ms", c.Fetch.TimeoutMS, "direct GET timeout, ms")
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ func fetchCommand(args []string, out io.Writer) error {
 		return printConfiguration(out, c)
 	}
 	if flags.NArg() != 1 {
-		return fmt.Errorf("использование: hobot fetch [параметры] <url>")
+		return fmt.Errorf("usage: hobot fetch [options] <url>")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
