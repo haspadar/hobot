@@ -34,12 +34,24 @@ jobs:
         run: |
           GOBIN="$RUNNER_TEMP/go-tools" go install "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION"
           "$RUNNER_TEMP/go-tools/govulncheck" ./...
+      - name: Use the installed Chrome binary for browser tests
+        run: |
+          chrome=/opt/google/chrome/chrome
+          test -x "$chrome"
+          mkdir -p "$RUNNER_TEMP/browser-bin"
+          ln -s "$chrome" "$RUNNER_TEMP/browser-bin/google-chrome"
+          echo "$RUNNER_TEMP/browser-bin" >> "$GITHUB_PATH"
       - name: Verify headless Chromium without a display
         env:
           HOBOT_REQUIRE_CHROME: "1"
         run: |
-          google-chrome --version
-          go test -mod=readonly -count=1 -v ./internal/hobot -run '^TestDiscoveryHeadlessCaptureAndPageIdentity$'
+          time google-chrome --version
+          if ! go test -mod=readonly -count=1 -v ./internal/hobot -run '^TestDiscoveryHeadlessCaptureAndPageIdentity$'; then
+            # Diagnose the installed browser independently of the DevTools pipe.
+            timeout 20s google-chrome --headless --no-first-run --no-default-browser-check \
+              --user-data-dir="$RUNNER_TEMP/chrome-probe" --dump-dom about:blank
+            exit 1
+          fi
       - name: Check code and documentation
         env:
           HOBOT_REQUIRE_CHROME: "1"
