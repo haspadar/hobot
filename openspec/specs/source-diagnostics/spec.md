@@ -217,7 +217,25 @@ With a proxy limit, discovery SHALL probe distinct configured endpoints concurre
 
 ### Requirement: Live discovery output
 
-Discovery SHALL use compact colored interactive text with proxy counts, header state, aligned per-attempt verdicts and in-place live activity. It SHALL preserve `-v`, `-vv`, JSON, redirected formats, requests, budgets and exit status. NO_COLOR SHALL disable color. Reports SHALL hide secrets. Interactive completion SHALL exit without waiting and list local replay commands for safe matching HTTP 200 variants.
+Default foreground interactive discovery SHALL use a tview TreeView on tcell, preserving output safety, requests and exit status. It SHALL retain independent expansion and focus across updates, support mouse and keyboard navigation and retain completed reports until q/Esc or --auto-exit. Automated output SHALL NOT wait for input. Ctrl+C and terminal loss SHALL release terminal resources.
+
+#### Scenario: Inspect stages during and after discovery
+
+- **WHEN** an operator clicks Proxies, Headers, Attempts or an attempt during work or after completion
+- **THEN** only that block toggles, visible markers update and subsequent progress preserves selection and expansion
+- **AND** wheel, arrows, Enter and resize remain available until q/Esc closes the finished report
+
+#### Scenario: Automation and cancellation
+
+- **WHEN** discovery uses --json, -v, -vv, redirected stdin or stdout, background execution or TERM=dumb
+- **THEN** it SHALL NOT start the tree or wait for input and SHALL preserve output and exit status
+- **AND** --auto-exit SHALL finish an interactive run without waiting, Ctrl+C SHALL cancel work, terminal modes SHALL be restored and NO_COLOR SHALL disable color
+
+#### Scenario: Safe completed commands
+
+- **WHEN** discovery completes with safe matching HTTP 200 variants
+- **THEN** it prepares local replay records once, shows their commands in the completed tree and prints the same commands after terminal restoration
+- **AND** bodies, cookies, credentials, query strings and terminal or widget markup injection SHALL NOT appear in display data
 
 #### Scenario: Default concise result
 
@@ -268,13 +286,20 @@ Discovery SHALL use compact colored interactive text with proxy counts, header s
 
 - **WHEN** stdin and stdout are interactive terminals and the operator presses `d` during discovery
 - **THEN** safe details expand or collapse in place with a visible hint
-- **AND** normal completion and Ctrl+C restore the original terminal modes without waiting for input
+- **AND** completion exits after q/Esc or --auto-exit and Ctrl+C restores the original terminal modes without waiting for input
 - **AND** redirected stdin is never read
 
 #### Scenario: Eligible total changes
 
 - **WHEN** a selected proxy becomes unavailable during an attempt
 - **THEN** unsupported methods and remaining attempts through the unavailable route are excluded from the displayed total
+
+
+#### Scenario: Presentation boundary
+
+- **WHEN** diagnostic execution publishes progress
+- **THEN** it uses typed events through a narrow observer without presentation-mode branches
+- **AND** a focused presentation package receives safe display data without operations, bodies, cookies or secret headers
 
 ### Requirement: Internal omnibox UI target exception
 

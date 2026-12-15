@@ -23,7 +23,6 @@ type discoveryTerminal struct {
 	pending     func([]string, []string)
 	stop        func()
 	attemptDone func(discoveryAttempt)
-	total       int
 	verbosity   int
 	plain       bool
 	stepNumber  int

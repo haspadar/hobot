@@ -55,8 +55,12 @@ func TestNativeMouseTogglesOnlyClickedBlock(t *testing.T) {
 	v, s := startTestView(t)
 	selected := onSelect(v)
 	// Proxies is the first visible row of the native TreeView.
-	s.PostEventWait(tcell.NewEventMouse(2, 0, tcell.Button1, tcell.ModNone))
-	s.PostEventWait(tcell.NewEventMouse(2, 0, tcell.ButtonNone, tcell.ModNone))
+	if err := s.PostEvent(tcell.NewEventMouse(2, 0, tcell.Button1, tcell.ModNone)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PostEvent(tcell.NewEventMouse(2, 0, tcell.ButtonNone, tcell.ModNone)); err != nil {
+		t.Fatal(err)
+	}
 	waitTestEvent(t, selected)
 	v.app.QueueUpdate(func() {
 		if !v.proxies.IsExpanded() || v.headers.IsExpanded() {
@@ -148,8 +152,52 @@ func TestCompletedScreenStopsIdleRedraws(t *testing.T) {
 }
 func TestScreenFailureJoinsSession(t *testing.T) {
 	v, s := startTestView(t)
-	s.PostEventWait(tcell.NewEventError(fmt.Errorf("terminal lost")))
+	if err := s.PostEvent(tcell.NewEventError(fmt.Errorf("terminal lost"))); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan struct{})
 	go func() { _ = v.Wait(); close(done) }()
 	waitTestEvent(t, done)
+}
+
+func TestWheelViewportSurvivesProgress(t *testing.T) {
+	v, s := startTestView(t)
+	m := v.snapshot()
+	m.Total = 120
+	for i := range 120 {
+		m.Attempts = append(m.Attempts, Block{ID: fmt.Sprint(i), Label: fmt.Sprintf("attempt %d", i)})
+	}
+	v.Update(m)
+	v.app.QueueUpdateDraw(v.render)
+	moved := make(chan struct{}, 30)
+	v.app.QueueUpdate(func() { v.tree.SetChangedFunc(func(*tview.TreeNode) { moved <- struct{}{} }) })
+	var before int
+	v.app.QueueUpdate(func() { before = v.tree.GetScrollOffset() })
+	for range 25 {
+		if err := s.PostEvent(tcell.NewEventMouse(2, 2, tcell.WheelUp, tcell.ModNone)); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-moved:
+		case <-time.After(3 * time.Second):
+			t.Fatal("wheel not handled")
+		}
+	}
+	var offset int
+	var focused *tview.TreeNode
+	v.app.QueueUpdate(func() {
+		offset = v.tree.GetScrollOffset()
+		focused = v.tree.GetCurrentNode()
+		if offset >= before || focused == v.nodes["119"] {
+			t.Error("wheel did not navigate away from active attempt")
+		}
+	})
+	m.Attempts = append(append([]Block(nil), m.Attempts...), Block{ID: "new", Label: "next"})
+	v.Update(m)
+	v.app.QueueUpdateDraw(v.render)
+	v.app.QueueUpdate(func() {
+		if got := v.tree.GetScrollOffset(); got != offset || v.tree.GetCurrentNode() != focused {
+			t.Errorf("progress reset scroll/focus: %d -> %d", offset, got)
+		}
+	})
 }

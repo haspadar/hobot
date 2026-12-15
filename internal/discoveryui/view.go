@@ -79,6 +79,18 @@ func New(cancel func(), color bool) *View {
 		if action == tview.MouseLeftClick || action == tview.MouseScrollUp || action == tview.MouseScrollDown {
 			v.following = false
 		}
+		// TreeView's free wheel scroll snaps back to its selected row on the
+		// next Draw. Native Move keeps selection and viewport consistent,
+		// using the same navigation as arrows without custom hit testing.
+		if action == tview.MouseScrollUp || action == tview.MouseScrollDown {
+			step := 1
+			if action == tview.MouseScrollUp {
+				step = -1
+			}
+			v.tree.Move(step)
+			v.session.notify()
+			return action, nil
+		}
 		return action, event
 	})
 	v.tree.SetBackgroundColor(tcell.ColorDefault)

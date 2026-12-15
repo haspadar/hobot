@@ -2,7 +2,7 @@
 
 ### Requirement: Live discovery output
 
-Discovery SHALL use a tview TreeView for default foreground interactive stdin and stdout terminals, except TERM=dumb. Proxies, Headers, Attempts and each attempt SHALL expand independently with visible ▶/▼ markers. Mouse clicks, wheel, arrows and Enter SHALL use standard widget input; d SHALL toggle details compatibly. Updates and resize SHALL preserve existing expansion and focus. Completed reports SHALL remain interactive until q/Esc with an explicit hint and available replay commands; --auto-exit SHALL skip that wait. Ctrl+C SHALL cancel active work and restore the terminal without waiting. After exit the result and the same replay commands SHALL remain in scrollback. Replay records SHALL be prepared once. Diagnostic execution SHALL publish events through a narrow observer and SHALL NOT branch on presentation mode; presentation SHALL receive only safe display data. Existing network safety and request behavior SHALL remain unchanged.
+Default foreground interactive discovery SHALL use a tview TreeView on tcell, preserving output safety, requests and exit status. It SHALL retain independent expansion and focus across updates, support mouse and keyboard navigation and retain completed reports until q/Esc or --auto-exit. Automated output SHALL NOT wait for input. Ctrl+C and terminal loss SHALL release terminal resources.
 
 #### Scenario: Inspect stages during and after discovery
 
@@ -79,3 +79,9 @@ Discovery SHALL use a tview TreeView for default foreground interactive stdin an
 - **WHEN** a selected proxy becomes unavailable during an attempt
 - **THEN** unsupported methods and remaining attempts through the unavailable route are excluded from the displayed total
 
+
+#### Scenario: Presentation boundary
+
+- **WHEN** diagnostic execution publishes progress
+- **THEN** it uses typed events through a narrow observer without presentation-mode branches
+- **AND** a focused presentation package receives safe display data without operations, bodies, cookies or secret headers
