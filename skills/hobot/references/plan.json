@@ -5,7 +5,10 @@
       "transport": "plain",
       "operation": {
         "mode": "plain",
-        "request": {"url": "https://example.invalid/catalog"}
+        "request": {
+          "url": "https://example.invalid/catalog",
+          "headers": {"User-Agent": "ExampleClient/1.0"}
+        }
       },
       "check": {"status": 200, "contains": "Replace with a stable page marker"}
     }
