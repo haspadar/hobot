@@ -119,7 +119,12 @@ func (r *diagnosticRun) prepareHeaders(ctx context.Context, target string, defau
 	var stop func()
 	if r.terminal != nil {
 		r.terminal.step(2, "Capture browser headers")
-		stop = r.terminal.live(func() string { return "Chromium  Preparing request headers" })
+		stop = r.terminal.live(func() string {
+			if r.terminal.verbosity == 0 {
+				return "Capture headers"
+			}
+			return "Chromium  Preparing request headers"
+		})
 	}
 	var op Operation
 	defaults.apply(&op)
