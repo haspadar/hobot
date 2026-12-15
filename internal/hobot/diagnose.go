@@ -9,6 +9,7 @@ import (
 
 type diagnosticRun struct {
 	observer        discoveryObserver
+	headed          bool
 	display         []string
 	closeDisplay    func()
 	capture         func(context.Context, string) (map[string]string, error)

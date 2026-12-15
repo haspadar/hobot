@@ -113,7 +113,7 @@ func (r *diagnosticRun) prepareHeaders(ctx context.Context, target string, defau
 		return nil, reason
 	}
 	ua := strings.ToLower(strings.TrimSpace(headers["User-Agent"]))
-	if err != nil || work.Err() != nil || ua == "" || strings.Contains(ua, "headlesschrome") || strings.Contains(ua, "go-http-client") {
+	if err != nil || work.Err() != nil || ua == "" || strings.Contains(ua, "go-http-client") {
 		return nil, "headers_unavailable"
 	}
 	finishedHeaders = headers

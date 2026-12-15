@@ -8,6 +8,7 @@ import (
 // discoveryAttempt contains only bounded classifications, never upstream data.
 type discoveryAttempt struct {
 	replaySolver       diagnosticSolver
+	replayHeaded       bool
 	Operation          *Operation `json:"operation,omitempty"`
 	Command            string     `json:"command,omitempty"`
 	ContentCheckFailed string     `json:"content_check_failed,omitempty"`

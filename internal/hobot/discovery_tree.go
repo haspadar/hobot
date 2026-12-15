@@ -175,7 +175,7 @@ func prepareDiscoveryReplay(report discoveryReport) []string {
 		if item.Outcome != "success" || item.SourceStatus != 200 || item.Operation == nil || item.Command == "" {
 			continue
 		}
-		id, err := store.save(*item.Operation, item.replaySolver)
+		id, err := store.saveMode(*item.Operation, item.replaySolver, item.replayHeaded)
 		if err != nil {
 			if !warnings[err.Error()] {
 				lines = append(lines, "Replay unavailable: "+err.Error())

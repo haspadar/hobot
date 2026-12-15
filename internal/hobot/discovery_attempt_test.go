@@ -174,7 +174,7 @@ func testBrowserHeaders(context.Context, string) (map[string]string, error) {
 }
 
 func TestDiscoverHeaderCaptureFailureIsReported(t *testing.T) {
-	for _, ua := range []string{"", "Go-http-client/1.1", "Mozilla/5.0 HeadlessChrome/100"} {
+	for _, ua := range []string{"", "Go-http-client/1.1"} {
 		t.Run(ua, func(t *testing.T) {
 			var hits atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))

@@ -349,3 +349,25 @@ func TestDiscoveryReplayRepeatedPreparationPreservesExplicitOptions(t *testing.T
 		}
 	}
 }
+
+func TestDiscoveryReplayLifetimeStartsAtEachSave(t *testing.T) {
+	replayTestDirectory(t)
+	store := &discoveryReplayStore{}
+	defer store.close()
+	o := replayFixtureOperation("http://127.0.0.1/pear")
+	if _, err := store.save(o, diagnosticSolver{}); err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now().UTC()
+	id, err := store.save(o, diagnosticSolver{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := readDiscoveryReplay(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Created.Before(before) {
+		t.Fatalf("record predates its save: created=%s before=%s", record.Created, before)
+	}
+}

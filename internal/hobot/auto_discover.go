@@ -69,7 +69,7 @@ func (r diagnosticRun) discover(ctx context.Context, target string, checks disco
 		return discoveryReport{Attempts: []discoveryAttempt{}, UnavailableProxies: unavailable, StopReason: reason}
 	}
 	if r.browser == nil {
-		r.browser = diagnosticChromium("", true, r.display...)
+		r.browser = diagnosticChromium("", r.headed, r.display...)
 		defer r.browser.Close()
 	}
 	report := r.discoverRoutes(ctx, target, checks, defaults, routes, headers)
@@ -203,7 +203,7 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 }
 
 func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, checks discoveryContentChecks, solver diagnosticSolver) (report discoveryReport) {
-	item := discoveryAttempt{Method: method, Route: "direct", Outcome: "error"}
+	item := discoveryAttempt{replayHeaded: r.headed, Method: method, Route: "direct", Outcome: "error"}
 	if operation.Proxy != "" {
 		item.Route = "proxy:" + operation.Proxy
 	}
