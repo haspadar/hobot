@@ -14,6 +14,10 @@ Discover reads only the trusted per-user configuration; see [persistent diagnost
 
 `--print-config` shows effective settings with proxy and solver endpoints redacted, without making requests. Help takes its defaults from the bundled file. For serve, the compatibility flag `--proxy-config` remains available separately from `--config`
 
+Configuration loading resolves bundled defaults, the selected file and supported environment overrides before applying explicit flags once. Repeated discovery conditions retain their command-line order and numbering. Both configuration formats reject null values and duplicate fields recursively, including solver objects inside arrays. Struct field names follow Go's case-insensitive JSON matching; proxy and pool dictionary names are case-sensitive, so `East` and `east` remain distinct. Exact duplicate dictionary names are rejected.
+
+`serve`, `fetch` and `discover` return status zero for `-h` and `--help` without starting work. Unknown flags remain errors
+
 ## Network access
 
 The default bind is `127.0.0.1:3030`. The API has no authentication. To listen on another interface, replace the documentation-only address below with a trusted interface's IP:
