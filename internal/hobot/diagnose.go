@@ -44,7 +44,6 @@ type diagnosticRun struct {
 	browser         *BrowserFetcher
 	solver          string
 	budget          time.Duration
-	attempts        int
 	fingerprints    *fingerprintPool
 }
 
@@ -52,11 +51,7 @@ func (r diagnosticRun) execute(ctx context.Context, cases []diagnosticCase) diag
 	ctx, cancel := context.WithTimeout(ctx, r.budget)
 	defer cancel()
 	report := diagnosticReport{Cases: make([]diagnosticResult, 0, len(cases))}
-	for i, c := range cases {
-		if i >= r.attempts {
-			report.StopReason = "attempt_limit"
-			break
-		}
+	for _, c := range cases {
 		if ctx.Err() != nil {
 			report.StopReason = diagnosticContextStop(ctx)
 			break

@@ -25,7 +25,6 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	contains := flags.String("contains", "", "признак настоящей страницы: текст, который должен быть в теле")
 
 	flags.DurationVar(&c.Diagnose.Budget.Duration, "budget", c.Diagnose.Budget.Duration, "общий бюджет, от 1ms до 30m")
-	flags.IntVar(&c.Diagnose.MaxAttempts, "max-attempts", c.Diagnose.MaxAttempts, fmt.Sprintf("максимум случаев одного запуска, 1..%d; одна попытка на случай", maxDiagnosticAttempts))
 	jsonOutput := flags.Bool("json", false, "машиночитаемый отчёт без тел, cookies и URL query")
 	curlEnabled := flags.Bool("enable-curl", false, "явно разрешить эталонный curl, если установлен")
 	solver := flags.String("flare-solverr", "", "явный loopback endpoint FlareSolverr для контрольного стенда")
@@ -33,7 +32,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	selected := flags.String("select", "", "имя успешного случая для ручного экспорта Operation")
 	output := flags.String("output", "", "новый файл Operation; требует --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: полное сравнение явного списка случаев для одного URL; 200 требует явной проверки содержимого\n--url: авто-подбор способа (plain → отпечаток → headers → локальный эталон FlareSolverr → browser), внутри способа прокси по порядку, затем прямой; успех — непустой 2xx без challenge, с проверкой --contains при её наличии\nОтчёт --url: только выполненные попытки по порядку, затем выбранный способ или причина остановки\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge: в --plan останавливают серию, в --url записываются как отказ и подбор продолжается\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
+		_, _ = fmt.Fprintln(stderr, "Использование: hobot diagnose --plan plan.json | --url <url> [параметры]\n--plan: полное сравнение явного списка случаев для одного URL; 200 требует явной проверки содержимого\n--url: авто-подбор способа (plain → отпечаток → headers → локальный эталон FlareSolverr → browser), без diagnose.proxy_limit — только прямой маршрут; лимит задаётся только в конфиге (1–256), прямой после прокси — только при direct_last=true; успех — непустой 2xx без challenge, с проверкой --contains при её наличии\nОтчёт --url: только выполненные попытки по порядку, затем выбранный способ или причина остановки\nДля собственных или разрешённых источников; только GET/HEAD, без повторов\n401/403 или challenge: в --plan останавливают серию, в --url записываются как отказ и подбор продолжается\nURL query скрыт в отчёте; выбранный публичный URL сохраняется в сценарии\nНе помещайте секреты в URL, selectors или обычные headers; фильтр имён не распознаёт произвольные секреты")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
@@ -96,7 +95,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	defer fingerprints.close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	run := diagnosticRun{routes: routes, browser: browser, solver: *solver, budget: c.Diagnose.Budget.Duration, attempts: c.Diagnose.MaxAttempts, fingerprints: fingerprints}
+	run := diagnosticRun{routes: routes, browser: browser, solver: *solver, budget: c.Diagnose.Budget.Duration, fingerprints: fingerprints}
 	report := run.execute(ctx, cases)
 	if err := writeDiagnosticReport(out, report, *jsonOutput); err != nil {
 		return err
@@ -138,7 +137,7 @@ func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer
 	if err != nil {
 		return err
 	}
-	run := diagnosticRun{routes: routes, discoveryRoutes: selectedRoutes, browser: browser, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration, attempts: c.Diagnose.MaxAttempts}
+	run := diagnosticRun{routes: routes, discoveryRoutes: selectedRoutes, browser: browser, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
 	report := run.discover(ctx, rawURL, contains, c.RequestDefaults)
 	if err := writeDiscoveryReport(out, report, asJSON); err != nil {
 		return err

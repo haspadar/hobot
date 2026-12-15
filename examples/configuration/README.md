@@ -22,7 +22,7 @@ No external source is contacted and no refusal is retried. The example uses `ret
 | --- | --- |
 | `serve` | HTTP process: address, concurrency, shared host circuit, base64 size, Chromium visibility, solver settings |
 | `request_defaults` | Serve and diagnose Operation defaults: overall `timeout_ms`, plain-only `idle_timeout_ms` |
-| `diagnose` | Diagnostic run budget and case limit; explicit plans and refusal guards remain required |
+| `diagnose` | Diagnostic run budget; explicit plans and refusal guards remain required |
 | `fetch` | Direct CLI GET timeout; no server routes, solver, retries, extraction or upstream idle option |
 | `proxies`, `pools` | Serve routes; diagnose accepts only named individual endpoints in its cases |
 

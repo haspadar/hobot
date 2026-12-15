@@ -26,7 +26,7 @@ func diagnosticProxyDial(endpoint *url.URL) func(context.Context, string, string
 }
 
 func diagnosticRoutes(c diagnoseConfiguration, routes proxyRoutes) ([]string, error) {
-	if c.ProxyLimit == 0 {
+	if c.ProxyLimit == nil {
 		return nil, nil
 	}
 	names := make([]string, 0, len(routes.endpoints))
@@ -34,11 +34,11 @@ func diagnosticRoutes(c diagnoseConfiguration, routes proxyRoutes) ([]string, er
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	selected := make([]string, 0, c.ProxyLimit+1)
+	selected := make([]string, 0, *c.ProxyLimit+1)
 	seen := make(map[string]bool)
 	for _, name := range names {
 		endpoint := routes.endpoints[name].String()
-		if !seen[endpoint] && len(selected) < c.ProxyLimit {
+		if !seen[endpoint] && len(selected) < *c.ProxyLimit {
 			selected = append(selected, name)
 			seen[endpoint] = true
 		}

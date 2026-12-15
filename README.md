@@ -6,7 +6,7 @@ Hobot is a self-hosted HTTP API for fetching pages, chaining HTTP requests with 
 
 Use [`hobot diagnose`](examples/diagnose/) to compare an explicit bounded plan against an authorized source, inspect transport or extraction failures, and export a manually selected Operation. Use `hobot diagnose --url <url>` for bounded automatic discovery and add `--contains` to check the returned content.
 
-Discovery reports every started attempt in order and stops at the first success. Explicit plans compare the supplied cases until completion or a stop condition. The defaults are 64 attempts and five minutes per run. Plans accept up to 256 cases. CLI flags override configuration values.
+Discovery reports every started attempt in order and stops at the first success. Explicit plans compare the supplied cases until completion or a stop condition. The default time budget is five minutes per run. Plans accept 1–256 cases and compare every case within the time budget. CLI flags override configuration values.
 
 Use `plain` for HTTP requests and `browser` when you need JavaScript, page interaction, selected text, or a captured AJAX response.
 
