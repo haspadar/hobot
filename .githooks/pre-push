@@ -9,7 +9,7 @@ while read -r local_ref local_sha remote_ref _remote_sha; do
         refs/heads/*) ;;
         *) continue ;;
     esac
-    # Удаление ветки не отправляет код на проверку
+    # Branch deletion has no code to check
     if [ "$local_ref" = '(delete)' ]; then
         continue
     fi
@@ -18,7 +18,7 @@ while read -r local_ref local_sha remote_ref _remote_sha; do
     esac
     head=$(git rev-parse HEAD)
     if [ "$local_sha" != "$head" ]; then
-        printf '%s\n' 'Отправляемая ветка должна указывать на HEAD текущего дерева' >&2
+        printf '%s\n' 'The pushed branch must match the current worktree HEAD' >&2
         exit 1
     fi
     check_required=true
@@ -27,11 +27,8 @@ done
 if [ "$check_required" = true ]; then
     status=$(git status --porcelain --untracked-files=all)
     if [ -n "$status" ]; then
-        printf '%s\n' 'Перед push ветки требуется чистое дерево, включая новые файлы' >&2
+        printf '%s\n' 'Commit changes and check untracked files before pushing' >&2
         exit 1
     fi
-    if [ -e wiki ] || [ -e openspec ]; then
-        exec make check docs-check
-    fi
-    exec make check
+    exec make check docs-check
 fi

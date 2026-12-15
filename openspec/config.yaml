@@ -1,0 +1,10 @@
+schema: spec-driven
+context: |
+  Hobot is a Go HTTP service with plain HTTP and Chromium transports.
+  See reference/ for public contracts and examples/ for local exercises.
+  Write documentation, requirements, proposals and tasks in English.
+rules:
+  specs:
+    - Describe observable behavior with Requirement and Scenario headings and WHEN and THEN markers.
+  tasks:
+    - Mark tasks complete only after verifying behavior.

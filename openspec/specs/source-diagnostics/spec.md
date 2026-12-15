@@ -1,0 +1,228 @@
+# source-diagnostics Specification
+
+## Purpose
+
+Defines explicit, bounded CLI diagnostics for an authorized source, separate transport and content checks, and manual export of a portable scenario without secrets
+
+## Requirements
+
+### Requirement: Explicit bounded diagnostics
+
+The CLI SHALL execute only explicitly listed cases sequentially within a shared budget, without automatically selecting a case based on HTTP 200. Plain and browser SHALL use a standard Operation and its validation. A route SHALL be identified as direct or by a specific named proxy; pools are not allowed. Curl SHALL be enabled explicitly as a reference, and FlareSolverr SHALL be invoked only when explicitly selected on a local test fixture as a separate transport
+
+#### Scenario: Compare an authorized source
+
+- **WHEN** the user provides a valid plan with named sets of ordinary headers, browser steps, extraction, and a content check
+- **THEN** the CLI executes only the listed cases and reports source status, client status/phase, available redirects, duration, and the content check separately
+
+### Requirement: Stop safely without side effects
+
+Diagnostics SHALL allow bodyless GET/HEAD requests without retries, block other browser network methods, and stop the entire series after HTTP 401/403 or a detected challenge on the main document. A failure from a subresource (image, script, stylesheet, iframe) or selected nested response SHALL NOT count as a refusal; the decision SHALL be based on the main document response. The solver SHALL NOT be used as a fallback after a refusal
+
+#### Scenario: Protection returned a refusal
+
+- **WHEN** any case receives 401/403 or a challenge on the main document
+- **THEN** all remaining cases, including other routes, headers, and the solver, are skipped
+
+#### Scenario: A subresource was refused
+
+- **WHEN** the document returns 2xx, but a subresource (image, script, stylesheet) or iframe returns 401/403 or a challenge
+- **THEN** this refusal SHALL NOT count as a case refusal; the decision SHALL be based on the main document response
+
+#### Scenario: A selected nested response was refused
+
+- **WHEN** the document returns 2xx, but a nested response selected through `response_body` returns 401/403 or a challenge
+- **THEN** this refusal SHALL NOT stop the series; the refusal decision SHALL be based on the main document response
+
+### Requirement: Safe report and portable scenario
+
+Reports SHALL NOT expose cookies, response bodies, secret headers, proxy endpoint credentials, or URL query parameters. Export SHALL require explicit selection of a case whose content check succeeded and SHALL create a standard Operation with the proxy specified by name. Non-portable transports SHALL reject export
+
+#### Scenario: Missing selector
+
+- **WHEN** navigation receives 200, but text extraction times out while waiting for the selector
+- **THEN** the report retains source status 200 and reports an extraction error separately instead of a network timeout
+
+### Requirement: Browser TLS fingerprint before browser launch
+
+A plain diagnostic case SHALL be able to set `tls_fingerprint` to compare a browser-fingerprinted socket fetch against the default plain transport and Chromium. The guide SHALL place the fingerprinted plain case before the browser case, so a source that checks only TLS/HTTP/2 fingerprints can be resolved without launching Chromium. The exported Operation SHALL retain the field.
+
+#### Scenario: Fingerprinted plain case precedes browser
+
+- **WHEN** a plan lists a plain case with `tls_fingerprint` before a browser case
+- **THEN** the fingerprinted case runs first and its result is reported with the same fields as other plain cases
+
+### Requirement: Automatic fetch-method discovery by URL
+
+The diagnose CLI SHALL accept a `--url` mode, mutually exclusive with `--plan`, that discovers the minimal working fetch method for one URL by trying an escalating ladder over the configured routes and stopping at the first success. Each method SHALL use eligible selected routes. Direct access after proxies requires direct_last=true. A refusal or any other failed attempt SHALL be recorded and SHALL NOT stop the ladder.
+
+#### Scenario: Plain is enough
+
+- **WHEN** a plain request returns real content
+- **THEN** the CLI reports the plain method and does not try the browser
+
+#### Scenario: Browser headers are enough
+
+- **WHEN** plain and fingerprint return no matching content without an access refusal but a plain request carrying the browser's own headers returns real content
+- **THEN** the CLI reports the plain+headers method and exports an Operation with those headers
+
+#### Scenario: Fingerprint is enough
+
+- **WHEN** plain returns no matching content without an access refusal but a fingerprinted request returns real content
+- **THEN** the CLI reports the fingerprinted method and exports an Operation with `tls_fingerprint`
+
+#### Scenario: Refusal is not success
+
+- **WHEN** a method returns a 401/403 status, a Cf-Mitigated challenge, or a recognized challenge body
+- **THEN** that method SHALL NOT count as successful and discovery SHALL continue with the next route or method
+
+#### Scenario: Proxies precede direct
+
+- **WHEN** configured proxy routes are selected for discovery and a method does not succeed
+- **THEN** that method SHALL be tried through eligible selected proxies, followed by direct access only when direct_last is enabled
+
+#### Scenario: Full browser is required
+
+- **WHEN** only a Chromium request returns real content
+- **THEN** the CLI reports the browser method
+
+#### Scenario: Exact content check
+
+- **WHEN** `--contains` is supplied and a method's body does not contain that text
+- **THEN** that method SHALL NOT count as successful
+
+#### Scenario: Discovery uses shared bounds
+
+- **WHEN** the overall budget or cancellation is reached
+- **THEN** discovery does not start another stage and reports why it stopped
+
+#### Scenario: Public report excludes query
+
+- **WHEN** a result is reported for a URL with a public query or fragment
+- **THEN** text and JSON omit those values and the report omits the replay command
+
+#### Scenario: Solver is local reference only
+
+- **WHEN** a solver is explicitly selected
+- **THEN** both endpoints must be loopback and the operator must confirm the fixture before any network call
+- **AND** a solver result has no replayable Operation
+
+### Requirement: Explicit selection exit status
+
+With `--select NAME --output FILE`, the CLI SHALL return 0 after a complete explicit plan without stops or client failures, successful selected-case checking and export. Other check mismatches SHALL NOT fail selection. Without selection every case SHALL pass. JSON SHALL retain all executed results and stop reasons; failed selection/export SHALL return nonzero.
+
+#### Scenario: Browser succeeds after plain content mismatch
+
+- **WHEN** a loopback JavaScript page returns HTTP 200 to both variants, plain content fails and selected browser extraction passes
+- **THEN** export succeeds with mode 0600, exit status is 0 and JSON retains both results
+
+#### Scenario: Selected success cannot hide failure
+
+- **WHEN** the selected case passes but the plan is refused, cancelled, incomplete or has a client failure
+- **THEN** the CLI returns nonzero and does not publish an Operation
+
+#### Scenario: Complete-plan mode is preserved
+
+- **WHEN** any case fails its content check and no selection was requested
+- **THEN** the CLI returns nonzero and reports all executed cases
+
+### Requirement: Ordered discovery verdicts
+
+URL discovery SHALL retain only executed attempts, in order, as additive `attempts` entries with method, safe route, known source status and a stable outcome code. Text SHALL explain each outcome and the selected method or stopping reason. Reports SHALL NOT include raw errors, response content, URL parameters, or additional header values in attempt summaries. Existing selection and Operation export fields SHALL remain compatible.
+
+#### Scenario: First request succeeds
+
+- **WHEN** plain returns matching non-empty 2xx content
+- **THEN** exactly one successful attempt is recorded and Chromium is not launched
+
+#### Scenario: Failed attempts remain visible
+
+- **WHEN** earlier methods return empty content, mismatched content, another source status, error, refusal or timeout before a successful method
+- **THEN** their individual safe outcomes remain visible before the successful entry
+
+#### Scenario: Stopped methods are not failures
+
+- **WHEN** budget or cancellation stops the run
+- **THEN** only started methods appear and the final stopping reason is retained
+
+### Requirement: Diagnostic plan bounds
+
+The shipped diagnostic default SHALL be a five-minute total budget. Plans SHALL execute every case until completion, refusal, cancellation or budget expiry. Plan size SHALL retain an independent bound of 1..256. The diagnostic user file SHALL override shipped settings. Budget expiry or cancellation SHALL retain nonzero exit and stable stop reasons. These bounds SHALL NOT alter serve, ordinary retry policies or FlareSolverr attempt counts.
+
+#### Scenario: Explicit plans exceed the previous cap
+- **WHEN** a valid 256-case plan completes within its budget without refusal or cancellation
+- **THEN** all 256 cases execute and no count-based stop reason is emitted
+
+#### Scenario: Upper bound is enforced
+- **WHEN** an explicit plan contains zero or more than 256 cases
+- **THEN** it is rejected before network activity
+
+### Requirement: Trusted diagnose routes
+
+Diagnose SHALL load os.UserConfigDir()/hobot/diagnose.json, ignoring cwd configuration. Missing user configuration SHALL preserve existing behavior. Invalid user configuration SHALL fail closed. CLI flags SHALL NOT replace the user file.
+
+#### Scenario: Configured route discovery
+
+- **WHEN** diagnose.proxy_limit is set to a value from 1 through 256
+- **THEN** discovery selects up to that many distinct endpoints in sorted alias order, appending direct only when direct_last=true
+
+#### Scenario: Connection failure
+
+- **WHEN** connecting to the selected proxy fails before a source response
+- **THEN** discovery may try the next configured route within the shared limits
+
+#### Scenario: Source contacted
+
+- **WHEN** a source responds, including mismatch, HTTP error or challenge
+- **THEN** the attempt is recorded and discovery continues with the next route or method within the shared limits, without changing the route of an in-flight request
+
+#### Scenario: Unsupported proxy transport
+
+- **WHEN** a transport cannot honor an explicit proxy
+- **THEN** it never sends a direct request
+
+#### Scenario: Shared proxy configuration
+
+- **WHEN** diagnose.proxy_config names an absolute existing legacy proxy file
+- **THEN** diagnose reads it at each startup and rejects conflicts with inline proxies or pools before sending requests
+
+### Requirement: Diagnostic attempt count removal
+The diagnose CLI SHALL NOT accept or advertise --max-attempts. Configuration SHALL reject diagnose.max_attempts as unknown and effective configuration SHALL omit it. Diagnostic execution SHALL NOT impose an attempt count limit or report attempt_limit. Discovery SHALL try all available methods and routes until success, exhaustion, a terminal failure, cancellation or budget expiry.
+
+#### Scenario: Removed CLI option
+- **WHEN** diagnose receives --max-attempts
+- **THEN** it rejects the unknown flag before network activity
+
+#### Scenario: Removed configuration setting
+- **WHEN** configuration contains diagnose.max_attempts
+- **THEN** it rejects the unknown field before network activity
+
+#### Scenario: Discovery exhausts candidates
+- **WHEN** available discovery candidates do not match and the budget permits their execution
+- **THEN** discovery tries every supported candidate and reports exhaustion without an attempt count stop
+
+### Requirement: Positive diagnostic proxy limit
+
+An explicitly set diagnose.proxy_limit SHALL be an integer from 1 through 256. If the field is absent, discovery SHALL remain direct-only with no automatic proxy selection, and --print-config SHALL omit the field. direct_last SHALL require a positive proxy_limit.
+
+#### Scenario: Invalid explicit limit
+
+- **WHEN** diagnose.proxy_limit is explicitly set to zero, a negative value, or a value above 256
+- **THEN** the configuration is rejected before any requests
+
+#### Scenario: Omitted proxy limit
+
+- **WHEN** proxy_limit is absent and direct_last is disabled, even if proxies are configured
+- **THEN** discovery uses only direct and --print-config omits proxy_limit
+
+#### Scenario: Direct last without limit
+
+- **WHEN** direct_last=true but proxy_limit is not set
+- **THEN** the configuration is rejected before any requests
+
+### Requirement: keep-diagnostic-proxy-limit-in-config
+Only configuration diagnose.proxy_limit SHALL control the proxy count. CLI help SHALL describe direct-only discovery when absent and direct_last opt-in when set.
+
+#### Scenario: Consumer contract
+- **WHEN** a caller passes --proxy-limit or --proxy_limit
+- **THEN** diagnose rejects the unknown flag before starting discovery

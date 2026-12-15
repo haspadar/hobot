@@ -1,0 +1,200 @@
+# http-fetch Specification
+
+## Purpose
+
+Defines the synchronous fetch API contract and HTTP chain execution.
+
+## Requirements
+
+### Requirement: Synchronous fetch API
+
+The service SHALL accept JSON through `POST /fetch` and return the result in the same HTTP call. The request specifies the target URL, method, and headers.
+
+#### Scenario: The target server returned a refusal
+
+- **WHEN** the target server returns HTTP 403
+- **THEN** the API returns HTTP 200, preserves the target status in the `status` field, and returns the headers and body
+
+#### Scenario: Service error
+
+- **WHEN** the fetch cannot be performed or the operation is invalid
+- **THEN** the API returns an appropriate 4xx or 5xx status and an `error` field
+
+### Requirement: HTTP chain
+
+The `plain` mode SHALL execute one to eight requests in the specified order. Requests within an operation SHALL share one cookie jar.
+
+#### Scenario: The next request uses a cookie
+
+- **WHEN** the first response stores a cookie for the target host and the next request falls within its scope
+- **THEN** the next request sends the cookie and the operation result describes the final response
+
+### Requirement: Extract values from HTTP JSON
+
+The `plain` mode SHALL support named `json_value` results from the body of the final successful HTTP response.
+
+#### Scenario: Document exceeds the ordinary body limit
+
+- **WHEN** the final HTTP response contains 4 to 16 MiB of JSON and the client requests a small object and a separate field
+- **THEN** the API returns both typed values in `results`
+
+### Requirement: Reversible plain HTTP body encoding
+
+A plain operation with a single result SHALL accept an optional `body_encoding` field set to `base64`. The final response SHALL contain padded standard base64 in `body` and the marker `body_encoding: "base64"`. The size limit SHALL apply to the source bytes before encoding. An unknown encoding, browser mode with encoding, or named results with encoding SHALL be rejected with HTTP 400.
+
+#### Scenario: Binary response from a single request or chain
+
+- **WHEN** a plain operation with a single result requests base64 and the final response contains invalid UTF-8 bytes
+- **THEN** decoding `body` as standard base64 recovers every response byte, while the target status and headers are preserved
+
+#### Scenario: Legacy response
+
+- **WHEN** an operation omits `body_encoding` or sets it to an empty string
+- **THEN** the JSON shape and body behavior remain unchanged, and the response omits `body_encoding`
+
+#### Scenario: Empty body or target refusal
+
+- **WHEN** an operation using base64 receives an empty body or an HTTP refusal from the target
+- **THEN** the response still includes `body_encoding` and encodes the body, including an empty body
+
+#### Scenario: Size limit
+
+- **WHEN** the source body exceeds the server-configured plain/base64 limit (100 MiB by default)
+- **THEN** the service rejects it before base64 encoding
+
+#### Scenario: Invalid combination
+
+- **WHEN** an operation specifies an unknown encoding or combines base64 with browser mode or named results
+- **THEN** the service returns HTTP 400 before fetching
+
+### Requirement: Server-owned binary source limit
+The service SHALL default the final plain/base64 source-body limit to 104857600 bytes (100 MiB), configurable with a positive integer `serve --plain-base64-limit` and Compose `HOBOT_PLAIN_BASE64_LIMIT`. API callers SHALL NOT override it. Existing text, JSON and browser limits SHALL remain unchanged.
+
+#### Scenario: Bounded decoded transport reads
+- **WHEN** a response uses chunked transfer or automatic HTTP gzip decompression
+- **THEN** reads SHALL consume at most the configured limit plus one decoded byte before encoding
+
+#### Scenario: Cancelled operation
+- **WHEN** an operation is cancelled while reading a body
+- **THEN** it SHALL fail without returning partial base64
+
+#### Scenario: Binary response above the old limit
+- **WHEN** a plain/base64 final response contains more than 4 MiB but no more than the configured server limit
+- **THEN** decoding its base64 body SHALL recover the original bytes
+
+#### Scenario: Oversized binary response
+- **WHEN** the decoded transport body exceeds the configured limit
+- **THEN** the service SHALL return an error without a partial body or encoding marker
+
+### Requirement: Operator-configured proxy routing
+
+The service SHALL accept named endpoints and named round-robin pools from a server-side configuration file. A plain operation SHALL be able to select a configured endpoint or pool by name. The chosen endpoint SHALL remain fixed across the operation, including redirects and eligible retries. Operations without a route SHALL preserve existing transport behavior.
+
+#### Scenario: Concurrent operations use separate exits
+
+- **WHEN** two simultaneous operations select a pool with two endpoints and the concurrency limits admit both
+- **THEN** the service dispatches the operations through different endpoints without changing the route of either in flight
+
+#### Scenario: Unknown route
+
+- **WHEN** a caller supplies a name absent from the configuration
+- **THEN** the service returns HTTP 400 before dispatch
+
+### Requirement: Configurable operation concurrency
+
+The service SHALL allow an operator to set the maximum number of simultaneous operations in the configuration file and override it with a command-line option. Exhaustion SHALL return HTTP 503. Existing per-host limits SHALL continue to apply.
+
+#### Scenario: The flag overrides the file
+
+- **WHEN** the file sets the concurrency to one and the flag sets it to two
+- **THEN** the global limit admits two simultaneous operations
+
+### Requirement: Optional upstream inactivity limit
+Plain operations SHALL accept an integer idle_timeout_ms from 0 to 300000. Zero or omission SHALL disable it without changing existing behavior. Positive values SHALL limit each upstream exchange independently of the overall timeout_ms. Browser operations SHALL reject positive values.
+
+#### Scenario: Silent upstream
+- **WHEN** an exchange does not deliver complete response headers, or makes no body read progress, within the idle interval
+- **THEN** it SHALL fail with an upstream idle timeout classified as service HTTP 504, distinct from cancellation and the overall deadline
+
+#### Scenario: Active long transfer
+- **WHEN** body reads continue to deliver bytes within each idle interval
+- **THEN** a transfer longer than idle_timeout_ms SHALL succeed unless the overall deadline, cancellation or another limit intervenes
+
+#### Scenario: Headers and gzip observation
+- **WHEN** idle control is enabled
+- **THEN** header timing SHALL run from RoundTrip entry until complete final response headers, without claiming per-byte header accuracy, and automatic gzip body progress SHALL be observed before decompression
+
+#### Scenario: Operation scope
+- **WHEN** an operation redirects, follows a chain or qualifies for the existing single retry
+- **THEN** each exchange SHALL have its own idle interval while retaining the same operation deadline and selected proxy, without extending retry eligibility or timing admission or solver work
+
+### Requirement: Browser TLS fingerprint for plain fetch
+
+Plain operations SHALL accept an optional `tls_fingerprint` naming a browser profile from the tls-client catalog. When set, the plain transport SHALL emulate that browser's TLS ClientHello (JA3/JA4) and HTTP/2 fingerprint instead of Go's defaults; omission or empty string SHALL preserve the current transport. Browser mode, unknown profiles and `retry_policy.read_only_post` SHALL be rejected with HTTP 400.
+
+#### Scenario: Fingerprint selects the browser handshake
+
+- **WHEN** a plain operation sets a known `tls_fingerprint` (for example `chrome_154`, `firefox_148`, `safari_27_2`)
+- **THEN** the outgoing TLS handshake and HTTP/2 frames follow the selected browser profile rather than Go's defaults, while cookie handling, redirects, retries, size limits and JSON extraction remain unchanged
+
+#### Scenario: Fingerprint with a Cloudflare pass
+
+- **WHEN** a plain operation sets a known `tls_fingerprint` together with `cloudflare: true`
+- **THEN** the service earns the FlareSolverr pass and fetches with the browser TLS fingerprint, applying the pass cookie and User-Agent
+
+#### Scenario: Unknown profile
+
+- **WHEN** a caller sets a `tls_fingerprint` that is not in the catalog
+- **THEN** the service returns HTTP 400 before dispatch
+
+#### Scenario: Browser mode
+
+- **WHEN** a caller sets `tls_fingerprint` on a browser operation
+- **THEN** the service returns HTTP 400 before dispatch
+
+#### Scenario: Read-only POST replay protection is preserved
+
+- **WHEN** a caller combines `tls_fingerprint` with `retry_policy.read_only_post`
+- **THEN** the service returns HTTP 400 before dispatch, because the fingerprint transport cannot guarantee the fresh HTTP/1 connections that read-only POST replay relies on
+
+### Requirement: Explicit delay before a plain operation
+Plain operations SHALL accept delay_before_ms as an integer from 0 to 30000 inclusive. Omission and zero SHALL retain existing behavior. Null, other JSON types, out-of-range values and positive browser delays SHALL be rejected with HTTP 400. Direct CLI GET SHALL accept --delay-before-ms with the same range
+
+#### Scenario: First request and ordered chain
+- **WHEN** a caller supplies a positive delay for a plain operation
+- **THEN** the service SHALL wait once before the first request, including the first operation of a client, without adding waits between entries of requests or redirect hops
+
+#### Scenario: Cancellation and budgets
+- **WHEN** the context is cancelled or the overall operation deadline expires during the pause
+- **THEN** the operation SHALL stop without contacting the source, acquiring a host lease or consuming an attempt, and the pause SHALL NOT extend the overall deadline or consume an attempt timeout
+
+#### Scenario: Retries
+- **WHEN** a delayed operation qualifies for legacy or explicit retries
+- **THEN** the delay SHALL be paid once outside the retry loop and existing retry eligibility, backoff, server pacing and route selection SHALL remain unchanged
+
+#### Scenario: Independent callers
+- **WHEN** delayed operations execute concurrently
+- **THEN** their waits SHALL be independent and SHALL NOT reserve host capacity or mutate shared pacing or circuit state; global operation capacity SHALL still apply, and callers needing serial spacing SHALL serialize operations themselves
+
+### Requirement: Incomplete HTTP refusal body
+Plain operations SHALL preserve upstream 400..599 status and headers after body-reading premature EOF or connection reset. The API SHALL return HTTP 200, empty body and body_error with code incomplete_body and a diagnostic message. Partial bytes, body_encoding and named results SHALL NOT be returned. Chains SHALL stop at that response. Existing explicit retry selections and service errors for other failure classes SHALL remain unchanged.
+
+#### Scenario: Truncated terminal refusal
+- **WHEN** a local origin returns 403 with Content-Length 100 and closes after seven bytes
+- **THEN** the API returns status 403 with body_error.code incomplete_body and empty body, with one upstream request under default retries
+
+#### Scenario: Truncated successful response
+- **WHEN** a 2xx response body ends prematurely
+- **THEN** the API returns a service error without partial bytes
+
+#### Scenario: Unchanged complete response and other failures
+- **WHEN** responses are complete or the operation fails through cancellation, deadlines, idle timeouts or output limits
+- **THEN** existing response and service-error contracts remain unchanged
+
+#### Scenario: Explicit retry selection
+- **WHEN** a caller selects a retryable 5xx and its transport error in retry_policy
+- **THEN** the internal body-reading error remains available to the bounded existing retry policy
+
+#### Scenario: Interrupted chain
+- **WHEN** an intermediate 4xx/5xx body ends prematurely
+- **THEN** subsequent HTTP requests are not sent, and no partial bytes are extracted or encoded
