@@ -7,7 +7,7 @@ Discovery text SHALL offer a concise default, `-v` attempt progress and `-vv` fu
 #### Scenario: Default concise result
 
 - **WHEN** discovery finishes without a verbosity flag
-- **THEN** text shows the proxy count and matching methods or the stop reason without aliases, headers, attempts or commands, including when redirected
+- **THEN** text shows the count of configured distinct proxy candidates (zero in direct-only mode) and matching methods or the stop reason without aliases, headers, attempts or commands, including when redirected
 
 #### Scenario: Attempt progress
 

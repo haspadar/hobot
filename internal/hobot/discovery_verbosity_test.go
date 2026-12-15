@@ -24,7 +24,7 @@ func TestDiscoverySummary(t *testing.T) {
 		{"no match", discoveryReport{proxyCount: 1, StopReason: "no_match"}, "1 proxy\nStopped: attempted methods returned no matching content\n"},
 		{"budget after match", discoveryReport{Attempts: []discoveryAttempt{{Method: "browser", Outcome: "success"}}, StopReason: "budget"}, "0 proxies\nMatched content via browser\nStopped: total time budget exhausted\n"},
 		{"headers", discoveryReport{StopReason: "headers_unavailable"}, "0 proxies\nStopped: no usable Chromium User-Agent (check Chrome and the display)\n"},
-		{"cancelled", discoveryReport{StopReason: "cancelled"}, "0 proxies\nStopped: cancelled\n"},
+		{"cancelled", discoveryReport{proxyCount: 2, StopReason: "cancelled"}, "2 proxies\nStopped: cancelled\n"},
 		{"unsafe", discoveryReport{StopReason: "unsafe_method_blocked"}, "0 proxies\nStopped: unsafe network method blocked\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
