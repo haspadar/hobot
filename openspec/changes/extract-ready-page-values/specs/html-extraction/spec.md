@@ -19,15 +19,25 @@ With stop_before, traversal SHALL continue after the selected subtree within the
 - **THEN** their texts remain separate without reading the next record
 
 ### Requirement: Inert JSON assignments
-Schemas SHALL accept json_assignment with a configured ASCII dotted identifier in assignment. The selected element SHALL be script. The extractor SHALL recognize exactly one standalone semicolon-separated assignment, skipping strings/templates/comments and rejecting repeated assignments including malformed duplicates. It SHALL decode one strict JSON value; no JavaScript SHALL execute
+Schemas SHALL accept json_assignment with a configured ASCII dotted identifier in assignment. The selected element SHALL be script. The extractor SHALL recognize exactly one top-level standalone semicolon-separated assignment, skipping strings/templates/comments and rejecting repeated assignments including malformed duplicates. It SHALL decode one strict JSON value; no JavaScript SHALL execute
 
 #### Scenario: Page state
 - **WHEN** a script assigns a JSON object with nested arrays and escaped strings to the configured identifier
 - **THEN** the result is that typed JSON value, without script source or execution
 
 #### Scenario: Unsupported syntax
-- **WHEN** a statement uses newline-only separation, regex/division operators, interpolated templates, malformed JSON, non-JSON object literals or an unsupported suffix
+- **WHEN** a statement uses newline-only separation, ambiguous slash/division operators, interpolated templates, malformed JSON, non-JSON object literals or an unsupported suffix
 - **THEN** extraction fails rather than interpreting JavaScript
+
+#### Scenario: Inert regular expression argument
+- **WHEN** the carrier also contains a regular expression literal immediately after an opening parenthesis, with optional whitespace or comments
+- **THEN** the extractor skips the literal including escaped characters and character classes without recognizing assignments or statement boundaries inside it
+- **AND** malformed literals, ambiguous slash positions and actual duplicate assignments still fail
+
+#### Scenario: Nested assignment decoy
+- **WHEN** assignment-looking text follows a semicolon inside unmatched parentheses, brackets or braces
+- **THEN** extraction fails rather than treating it as a top-level statement
+- **AND** mismatched or unclosed delimiters fail
 
 #### Scenario: Accepted suffixes
 - **WHEN** the decoded JSON value ends at whitespace, semicolon or logical-OR suffix

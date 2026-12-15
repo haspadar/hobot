@@ -26,6 +26,8 @@ func TestReadyValues(t *testing.T) {
 
 		{"multiple scripts", `<script>// window.data is assigned below</script><script>window.data={"name":"Nora"};</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data", Pointer: "/name", SearchAll: true}, `"Nora"`},
 		{"empty array", `<script>window.data=[];</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}, `[]`},
+		{"regex call after state", `<script>window.data={"name":"Lia","gallery":[]} || {}; window.loaded=function(img){img.className=img.className.replace(/\bloading\b/, '');};</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data", Pointer: "/name"}, `"Lia"`},
+		{"regex argument decoy", `<script>run( /* inert */ /[;/]window.data={"wrong":1};\//gi); window.data={"name":"Lia"};</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data", Pointer: "/name"}, `"Lia"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -67,6 +69,18 @@ func TestReadyFailures(t *testing.T) {
 		{"javascript object", `<script>window.data={name:'Nora'}</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
 		{"invalid suffix", `<script>window.data={} + run()</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
 		{"not script", `<div>window.data={}</div>`, Schema{Selector: "div", Type: "json_assignment", Assignment: "window.data"}},
+		{"regex argument only", `<script>run(/;window.data={};/);</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"duplicate after regex", `<script>window.data={};run(/\bloading\b/);window.data={bad};</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"unterminated regex", `<script>window.data={};run(/missing);</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"regex newline", "<script>window.data={};run(/one\ntwo/);</script>", Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"regex escaped newline", "<script>window.data={};run(/one\\\ntwo/);</script>", Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"division after state", `<script>window.data={};run(value / 2);</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"nested regex statement", `<script>run(/x/;window.data={"wrong":1};);</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"nested function assignment", `<script>function run(){;window.data={};}</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"nested array assignment", `<script>const items=[;window.data={};];</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"nested duplicate", `<script>window.data={};run(/x/;window.data={};);</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"mismatched delimiters", `<script>window.data={};run(];</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
+		{"unclosed delimiter", `<script>window.data={};run(</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
 		{"required", `<div></div>`, Schema{Selector: "p", Type: "spaced_text", Required: true}},
 	}
 	for _, tc := range cases {

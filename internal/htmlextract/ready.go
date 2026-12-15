@@ -155,6 +155,8 @@ func (d *Document) jsonAssignment(ctx context.Context, node *html.Node, c *compi
 func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 	var offsets []int
 	statement := true
+	regexArgument := false
+	var nesting []byte
 	for i := 0; i < len(source); {
 		ch := source[i]
 		if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
@@ -175,16 +177,24 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 			i += end + 4
 			continue
 		}
-		// Regex literals and division need a full JavaScript grammar to distinguish.
-		// Refuse them rather than recognizing fake assignments inside a regex.
+		// Immediately after '(' an expression must start: slash is a regex, never
+		// division. Other slash positions remain unsupported rather than guessed.
 		if ch == '/' {
-			return []int{-1}
+			if !regexArgument {
+				return []int{-1}
+			}
+			end, ok := regexLiteralEnd(source, i)
+			if !ok {
+				return []int{-1}
+			}
+			i, statement, regexArgument = end, false, false
+			continue
 		}
 
 		if i == 0 || !identifierByte(source[i-1]) {
 			match := assignment.FindStringIndex(source[i:])
 			if match != nil {
-				if !statement {
+				if !statement || len(nesting) != 0 {
 					return []int{-1}
 				}
 				offsets = append(offsets, i+match[1])
@@ -208,12 +218,56 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 				i++
 			}
 			statement = false
+			regexArgument = false
 			continue
 		}
+		switch ch {
+		case '(', '[', '{':
+			nesting = append(nesting, ch)
+		case ')', ']', '}':
+			if len(nesting) == 0 || !matchingDelimiter(nesting[len(nesting)-1], ch) {
+				return []int{-1}
+			}
+			nesting = nesting[:len(nesting)-1]
+		}
 		statement = ch == ';'
+		regexArgument = ch == '('
 		i++
 	}
+	if len(nesting) != 0 {
+		return []int{-1}
+	}
 	return offsets
+}
+
+func matchingDelimiter(open, close byte) bool {
+	return open == '(' && close == ')' || open == '[' && close == ']' || open == '{' && close == '}'
+}
+
+// Lex only the inert literal, including character classes and escapes. Semicolons
+// and assignment-looking text inside it cannot become JavaScript statements.
+func regexLiteralEnd(source string, start int) (int, bool) {
+	inClass := false
+	for i := start + 1; i < len(source); i++ {
+		switch source[i] {
+		case '\n', '\r':
+			return 0, false
+		case '\\':
+			i++
+			if i >= len(source) || source[i] == '\n' || source[i] == '\r' {
+				return 0, false
+			}
+		case '[':
+			inClass = true
+		case ']':
+			inClass = false
+		case '/':
+			if !inClass {
+				return i + 1, true
+			}
+		}
+	}
+	return 0, false
 }
 
 func identifierByte(b byte) bool {
