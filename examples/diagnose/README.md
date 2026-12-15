@@ -96,7 +96,7 @@ Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`
 
 In URL discovery, both browser guard outcomes remain unsuccessful attempts. The guards stay enabled while discovery tries remaining eligible routes until success, budget expiry, cancellation or exhaustion (`no_match`). A blocked attempt cannot produce the selected Operation. Explicit `--plan` behavior is unchanged
 
-To add a Cloudflare pass to the ladder, supply `--flare-solverr http://127.0.0.1:8191` without `--control-fixture`. Between the fingerprinted plain attempt and browser, discovery asks the solver for a pass for the real target and applies its cookie and User-Agent to a direct plain GET, exactly as serve does for `cloudflare: true`. The method succeeds only when that applied request returns matching nonempty 2xx content without a challenge; the solver's own reply does not prove the fetch. A refusal keeps the ladder moving to browser. A successful method exports a plain Operation with `cloudflare: true`, which a serve with a configured solver can replay.
+Set the solver in the trusted [diagnostic user file](#persistent-diagnostic-routes) as `diagnose.flare_solverr` and discovery adds the Cloudflare pass without any flag. `--flare-solverr` overrides that default for a single run. Between the fingerprinted plain attempt and browser, discovery asks the solver for a pass for the real target and applies its cookie and User-Agent to a direct plain GET, exactly as serve does for `cloudflare: true`. The method succeeds only when that applied request returns matching nonempty 2xx content without a challenge; the solver's own reply does not prove the fetch. A refusal keeps the ladder moving to browser. A successful method exports a plain Operation with `cloudflare: true`, which a serve with a configured solver can replay.
 
 To include a FlareSolverr reference on a local fixture, supply `--flare-solverr http://127.0.0.1:8191 --control-fixture` with a loopback source. This checks the solver response on the fixture and yields a reference result without an Operation.
 
@@ -166,10 +166,13 @@ Create a private JSON file once, referencing the existing shared proxy file by a
   "diagnose": {
     "proxy_config": "/absolute/path/proxies.json",
     "proxy_limit": 5,
-    "direct_last": true
+    "direct_last": true,
+    "flare_solverr": "http://127.0.0.1:8191"
   }
 }
 ```
+
+`diagnose.flare_solverr` names the FlareSolverr endpoint used by the discovery Cloudflare pass. When it is set, `--url` runs the pass without a flag; `--flare-solverr` overrides it for one run.
 
 The referenced file uses the existing proxy configuration format (for example `{"proxies":{"exit-a":"http://127.0.0.1:8080"}}`) and is read on every invocation. It cannot be combined with inline `proxies` or `pools`. Alternatively put `proxies` directly in the user configuration and omit `diagnose.proxy_config`. Protect both files: proxy URLs may contain credentials
 

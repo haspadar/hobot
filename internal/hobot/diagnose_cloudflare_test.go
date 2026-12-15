@@ -1,8 +1,10 @@
 package hobot
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -100,6 +102,46 @@ func TestDiscoverCloudflareRefusalKeepsLadder(t *testing.T) {
 		if attempt.Outcome != "refusal" {
 			t.Fatalf("attempt=%+v, want refusal", attempt)
 		}
+	}
+}
+
+func TestDiscoverCloudflareFromConfiguredSolver(t *testing.T) {
+	browserExecutable(t)
+	solver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1" || r.Method != http.MethodPost {
+			http.Error(w, "unexpected", http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": "ok",
+			"solution": map[string]any{
+				"cookies":   []map[string]string{{"name": "cf_clearance", "value": "token"}},
+				"userAgent": "Solver/1",
+			},
+		})
+	}))
+	defer solver.Close()
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "cf_clearance=token" || r.UserAgent() != "Solver/1" {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, "challenge")
+			return
+		}
+		_, _ = io.WriteString(w, "catalog")
+	}))
+	defer donor.Close()
+
+	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"flare_solverr":%q}}`, solver.URL))
+	var out bytes.Buffer
+	if err := diagnoseCommand([]string{"--url", donor.URL, "--contains", "catalog", "--json"}, &out, io.Discard); err != nil {
+		t.Fatalf("err=%v out=%s", err, &out)
+	}
+	var report discoveryReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Method != "cloudflare" || report.Operation == nil || !report.Operation.Request.Cloudflare {
+		t.Fatalf("report=%s", &out)
 	}
 }
 
