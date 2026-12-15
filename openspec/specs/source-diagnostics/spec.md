@@ -51,8 +51,8 @@ The discover CLI SHALL accept URL-only discovery and reject the old command and 
 #### Scenario: Browser headers are enough
 
 - **WHEN** at least one route is eligible
-- **THEN** discovery SHALL intercept and abort a headed Chromium navigation before the first source request and reuse its User-Agent and any available Accept and Accept-Language values on plain and fingerprint attempts
-- **AND** if capture fails or the user agent is absent, headless or the Go default, discovery SHALL report headers_unavailable with zero source attempts
+- **THEN** discovery SHALL intercept and abort a Chromium navigation in the selected mode (headless by default, headed with --headed) before the first source request and reuse its User-Agent and any available Accept and Accept-Language values on plain and fingerprint attempts
+- **AND** if capture fails or the user agent is absent or the Go default, discovery SHALL report headers_unavailable with zero source attempts
 
 #### Scenario: Fingerprint is enough
 
@@ -97,7 +97,7 @@ The discover CLI SHALL accept URL-only discovery and reject the old command and 
 
 #### Scenario: Discovery on a Linux server
 
-- **WHEN** no display is available or the native Chromium launch fails on Linux
+- **WHEN** --headed is selected and no display is available or the native headed Chromium launch fails on Linux
 - **THEN** discovery SHALL try an isolated Xvfb display before giving up, without counting browser preparation as a source attempt
 - **AND** Chromium SHALL close after header preparation and reopen for the browser fetch after every earlier method, including successes
 
@@ -234,7 +234,7 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 #### Scenario: Safe completed commands
 
 - **WHEN** discovery completes with safe matching HTTP 200 variants
-- **THEN** it prepares local replay records once, shows their commands in the completed tree and prints the same commands after terminal restoration
+- **THEN** it has prepared each local replay record once on attempt completion, shows its numbered command immediately below that attempt during work and afterwards, and prints the same numbered commands after terminal restoration without a separate Commands branch
 - **AND** bodies, cookies, credentials, query strings and terminal or widget markup injection SHALL NOT appear in display data
 
 #### Scenario: Default concise result
@@ -299,6 +299,15 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 - **WHEN** diagnostic execution publishes progress
 - **THEN** it uses typed events through a narrow observer without presentation-mode branches
 - **AND** a focused presentation package receives safe display data without operations, bodies, cookies or secret headers
+
+#### Scenario: Commands do not expose collapsed details
+- **WHEN** an attempt is collapsed
+- **THEN** its route aliases and addresses remain hidden, the command stays visible without a duplicate Commands branch, and NO_COLOR suppresses color
+- **AND** a narrow screen shows the original ordinal and an exit hint rather than a truncated command
+
+#### Scenario: Local replay storage fails
+- **WHEN** saving a successful variant fails
+- **THEN** a safe warning is visible immediately in the active report and identical reasons are reported only once
 
 ### Requirement: Internal omnibox UI target exception
 
@@ -525,3 +534,26 @@ At 24 columns the interactive report SHALL retain the HTTP status for each compl
 #### Scenario: Resize completed report
 - **WHEN** the report is resized from a wide display to 24 columns
 - **THEN** success and refusal HTTP statuses remain visible and the report explains how to obtain full replay commands
+
+### Requirement: Immediate attempt-bound replay commands
+Interactive discovery SHALL save each eligible matching HTTP 200 replay once on attempt completion and show its numbered command immediately below that attempt. Resize and exit SHALL reuse its ID. After exit, one line per command SHALL retain the complete command and an aligned shell comment with original attempt ordinal and method. Existing output policies, redaction and expiry SHALL remain enforced.
+
+#### Scenario: An early method matches
+- **WHEN** attempt 2 returns matching HTTP 200 and later attempts are running
+- **THEN** command 2 is already visible below attempt 2 and its ID stays unchanged after resize and exit
+
+#### Scenario: A method cannot be replayed
+- **WHEN** an attempt is mismatched, non-200, redacted, unsafe or a solver-owned reference
+- **THEN** it does not gain a local replay command and repeated identical storage failures are reported once
+
+### Requirement: Explicit diagnostic browser mode
+Discovery and header capture SHALL default to headless Chromium without a display or visible window. --headed SHALL explicitly select headed mode for both stages. Replay SHALL retain the actual selected mode, including legacy headed records. Headers and page JavaScript SHALL preserve the real browser identity. Serve configuration SHALL remain independent.
+
+#### Scenario: Default discovery without a display
+- **WHEN** discovery runs without --headed
+- **THEN** header capture and browser attempts use headless Chromium without requiring Xvfb or modifying the captured User-Agent
+
+#### Scenario: Replay mode compatibility
+- **WHEN** a new browser replay is saved
+- **THEN** it records headless or headed explicitly and executes that same mode
+- **AND** existing version 1 records still execute headed
