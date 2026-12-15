@@ -145,6 +145,60 @@ func TestDiscoverCloudflareFromConfiguredSolver(t *testing.T) {
 	}
 }
 
+func TestDiscoverControlFixtureIgnoresConfiguredSolver(t *testing.T) {
+	browserExecutable(t)
+	var solverHits int
+	solver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		solverHits++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer solver.Close()
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "fixture")
+	}))
+	defer donor.Close()
+
+	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"flare_solverr":%q}}`, solver.URL))
+	var out bytes.Buffer
+	if err := diagnoseCommand([]string{"--url", donor.URL, "--control-fixture", "--json"}, &out, io.Discard); err != nil {
+		t.Fatalf("err=%v out=%s", err, &out)
+	}
+	var report discoveryReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Method == "flaresolverr" || solverHits != 0 {
+		t.Fatalf("control fixture used the configured solver without an explicit flag: method=%s solverHits=%d", report.Method, solverHits)
+	}
+}
+
+func TestDiscoverExplicitEmptySolverDisablesDefault(t *testing.T) {
+	browserExecutable(t)
+	var solverHits int
+	solver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		solverHits++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer solver.Close()
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "fixture")
+	}))
+	defer donor.Close()
+
+	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"flare_solverr":%q}}`, solver.URL))
+	var out bytes.Buffer
+	if err := diagnoseCommand([]string{"--url", donor.URL, "--contains", "fixture", "--flare-solverr=", "--json"}, &out, io.Discard); err != nil {
+		t.Fatalf("err=%v out=%s", err, &out)
+	}
+	var report discoveryReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Method == "cloudflare" || solverHits != 0 {
+		t.Fatalf("empty --flare-solverr did not disable the configured default: method=%s solverHits=%d", report.Method, solverHits)
+	}
+}
+
 func TestDiscoverCloudflareCancellationStopsSolverRetries(t *testing.T) {
 	var posts atomic.Int32
 	solver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

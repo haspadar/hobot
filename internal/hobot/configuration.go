@@ -276,6 +276,9 @@ func printConfiguration(out io.Writer, c configuration) error {
 	if c.Serve.FlareSolverr != "" {
 		c.Serve.FlareSolverr = "[configured]"
 	}
+	if c.Diagnose.FlareSolverr != "" {
+		c.Diagnose.FlareSolverr = "[configured]"
+	}
 	redacted := make(map[string]string, len(c.Proxies))
 	for name := range c.Proxies {
 		redacted[name] = "[configured]"

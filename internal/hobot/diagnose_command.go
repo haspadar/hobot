@@ -58,12 +58,19 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		if *selected != "" || *output != "" || *curlEnabled {
 			return errors.New("--select, --output and --enable-curl apply only with --plan")
 		}
-		// An explicit --flare-solverr wins; otherwise the configured default
-		// enables the cloudflare pass for the real target.
-		solverEndpoint := *solver
-		if solverEndpoint == "" {
+		// The configured default enables the cloudflare pass only for the real
+		// target. An explicit --flare-solverr (even empty) overrides it; the
+		// control fixture always requires an explicit endpoint and ignores the
+		// default.
+		solverEndpoint := ""
+		if !*control {
 			solverEndpoint = c.Diagnose.FlareSolverr
 		}
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "flare-solverr" {
+				solverEndpoint = *solver
+			}
+		})
 		if solverEndpoint != "" && !*control {
 			if !validURL(solverEndpoint) || sensitiveDiagnosticURL(solverEndpoint) {
 				return errors.New("flare-solverr requires an http(s) address without credentials")
