@@ -73,6 +73,7 @@ func (v *View) pump() {
 		case <-s.wake:
 			v.app.QueueUpdateDraw(v.render)
 			if v.snapshot().Completed {
+				ticker.Stop()
 				ticks = nil
 			}
 			if v.snapshot().Exit {

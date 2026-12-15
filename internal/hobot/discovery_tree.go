@@ -150,6 +150,9 @@ func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit b
 			return err
 		}
 	}
+	if _, err = fmt.Fprintln(out, t.model.Summary); err != nil {
+		return err
+	}
 	if err = writeDiscoverySummary(out, report); err != nil {
 		return err
 	}

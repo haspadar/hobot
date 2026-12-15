@@ -12,7 +12,7 @@ import (
 	"github.com/rivo/tview"
 )
 
-// Block contains display text only. IDs are stable for the duration of a run.
+// Tone is a semantic verdict, independent of terminal colors.
 type Tone uint8
 
 const (
@@ -22,6 +22,7 @@ const (
 	Bad
 )
 
+// Block contains safe presentation data. IDs remain stable during a run.
 type Block struct {
 	Started         time.Time
 	Tone            Tone
