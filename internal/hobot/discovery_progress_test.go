@@ -95,7 +95,7 @@ func TestDiscoveryCancelledBeforeHeaderCapture(t *testing.T) {
 	cancel()
 	captured := false
 	var out bytes.Buffer
-	run := diagnosticRun{terminal: &discoveryTerminal{out: &out, width: 80}, capture: func(context.Context, string) (map[string]string, error) { captured = true; return nil, nil }}
+	run := diagnosticRun{observer: &discoveryTerminal{out: &out, width: 80}, capture: func(context.Context, string) (map[string]string, error) { captured = true; return nil, nil }}
 	_, reason := run.prepareHeaders(ctx, "http://127.0.0.1/", requestDefaults{})
 	if reason != "cancelled" || captured || out.Len() != 0 {
 		t.Fatalf("reason=%q captured=%v output=%q", reason, captured, out.String())
@@ -114,7 +114,7 @@ func TestDiscoveryNarrowProgressKeepsMethod(t *testing.T) {
 
 func TestDiscoveryNarrowHeaderProgress(t *testing.T) {
 	var out bytes.Buffer
-	run := diagnosticRun{terminal: &discoveryTerminal{out: &out, width: 24}, capture: testBrowserHeaders}
+	run := diagnosticRun{observer: &discoveryTerminal{out: &out, width: 24}, capture: testBrowserHeaders}
 	_, reason := run.prepareHeaders(t.Context(), "http://127.0.0.1/", requestDefaults{TimeoutMS: 1000})
 	if reason != "" || out.String() != "\r\033[2K0s Capture headers\r\033[2K" {
 		t.Fatalf("reason=%q output=%q", reason, out.String())

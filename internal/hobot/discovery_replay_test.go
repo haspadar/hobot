@@ -215,15 +215,13 @@ func TestCompactReplayListFiltersResults(t *testing.T) {
 	dir := replayTestDirectory(t)
 	o := replayFixtureOperation("http://127.0.0.1/page")
 	var out bytes.Buffer
-	view := &discoveryTerminal{out: &out, width: 100, started: time.Now()}
-	c := &discoveryCompact{terminal: view}
 	report := discoveryReport{Attempts: []discoveryAttempt{
 		{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "success", Operation: &o, Command: "curl safe"},
 		{Method: "plain", SourceStatus: 200, Outcome: "content_mismatch"},
 		{Method: "plain", SourceStatus: 201, Outcome: "success", Operation: &o, Command: "curl safe"},
 		{Method: "plain", SourceStatus: 200, Outcome: "success", Operation: &o},
 	}}
-	if err := c.finish(report); err != nil {
+	if _, err := io.WriteString(&out, strings.Join(prepareDiscoveryReplay(report), "\n")); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "hobot fetch --replay") != 1 || strings.Contains(out.String(), "curl") {

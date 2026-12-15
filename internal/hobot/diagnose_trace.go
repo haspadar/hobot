@@ -20,6 +20,7 @@ type diagnosticTrace struct {
 	browserCleanup func()
 	mu             sync.Mutex
 	phase          string
+	phaseChanged   func(string)
 	status         int
 	headers        http.Header
 	hops           []diagnosticHop
@@ -39,6 +40,9 @@ func diagnosticPhase(ctx context.Context, phase string) {
 		t.mu.Lock()
 		t.phase = phase
 		t.mu.Unlock()
+		if t.phaseChanged != nil {
+			t.phaseChanged(phase)
+		}
 	}
 }
 func (t *diagnosticTrace) response(raw string, status int, headers http.Header) {
