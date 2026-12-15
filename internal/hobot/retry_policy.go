@@ -151,7 +151,7 @@ func safeRetryOperation(o Operation) bool {
 }
 
 func safeBrowserRetryOperation(o Operation) bool {
-	return o.Mode == "browser" && o.Request != nil && len(o.Requests) == 1 &&
+	return o.Mode == "browser" && len(o.Requests) == 1 &&
 		o.Requests[0].Method == http.MethodGet && len(o.Requests[0].Body) == 0
 }
 

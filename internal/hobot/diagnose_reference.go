@@ -18,7 +18,7 @@ func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, tr
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < timeout {
 		timeout = time.Until(deadline)
 	}
-	data, err := json.Marshal(solverRequest{Cmd: "request.get", URL: o.Request.URL, MaxTimeout: max(1, int(timeout/time.Millisecond))})
+	data, err := json.Marshal(solverRequest{Cmd: "request.get", URL: o.Requests[0].URL, MaxTimeout: max(1, int(timeout/time.Millisecond))})
 	if err != nil {
 		return Result{}, err
 	}
@@ -64,7 +64,7 @@ func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, tr
 	for name, value := range answer.Solution.Headers {
 		headers.Set(name, value)
 	}
-	trace.response(o.Request.URL, answer.Solution.Status, headers)
+	trace.response(o.Requests[0].URL, answer.Solution.Status, headers)
 	trace.challenge(answer.Solution.Response)
 	if answer.Solution.URL != "" && !diagnosticLoopback(answer.Solution.URL) {
 		return Result{}, errors.New("solver returned an external final URL for the control fixture")

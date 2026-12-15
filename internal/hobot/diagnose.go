@@ -23,11 +23,11 @@ type diagnosticRun struct {
 }
 
 func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagnosticTrace) (Result, error) {
-	o := c.Operation
-	// validate() populates internal Requests for the shared fetchers.
-	if err := o.validate(); err != nil {
+	prepared, err := prepareOperation(c.Operation)
+	if err != nil {
 		return Result{}, err
 	}
+	o := prepared.operation
 	if o.Proxy != "" {
 		endpoint := r.routes.endpoints[o.Proxy]
 		if endpoint == nil {
@@ -110,7 +110,7 @@ func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *
 }
 
 func diagnosticPublicOperation(o Operation) Operation {
-	o.Requests = nil
+	o = o.wireOperation()
 	if o.Request != nil {
 		request := *o.Request
 		request.URL = diagnosticURL(request.URL)

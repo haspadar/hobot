@@ -71,7 +71,7 @@ func TestDiscoverCommandQuotesOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	decoded, err := decodeOperation(bytes.NewReader(payload))
-	if err != nil || decoded.Request.URL != operation.Request.URL || decoded.Request.Headers["User-Agent"] != operation.Request.Headers["User-Agent"] {
+	if err != nil || decoded.Requests[0].URL != operation.Request.URL || decoded.Requests[0].Headers["User-Agent"] != operation.Request.Headers["User-Agent"] {
 		t.Fatalf("payload=%s error=%v", payload, err)
 	}
 }

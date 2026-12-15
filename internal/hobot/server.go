@@ -167,10 +167,11 @@ func decodeOperationWithDefaults(body io.Reader, defaults *requestDefaults) (Ope
 	if defaults != nil {
 		defaults.apply(&operation)
 	}
-	if err := operation.validate(); err != nil {
+	prepared, err := prepareOperation(operation)
+	if err != nil {
 		return Operation{}, err
 	}
-	return operation, nil
+	return prepared.operation, nil
 }
 
 func fetchErrorStatus(ctx context.Context, err error) int {

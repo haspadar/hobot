@@ -223,9 +223,11 @@ func diagnosticWarmBrowser(t *testing.T) *BrowserFetcher {
 	}))
 	defer fixture.Close()
 	operation := Operation{Mode: "browser", Request: &Request{URL: fixture.URL}}
-	if err := operation.validate(); err != nil {
+	prepared, err := prepareOperation(operation)
+	if err != nil {
 		t.Fatal(err)
 	}
+	operation = prepared.operation
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	result, err := browser.Fetch(ctx, operation)
