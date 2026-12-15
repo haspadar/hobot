@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,16 +29,20 @@ func TestDiscoveryTerminalStages(t *testing.T) {
 		_, _ = io.WriteString(w, "pear")
 	}))
 	defer source.Close()
-	run := diagnosticRun{terminal: view, budget: time.Second, routes: routes, capture: testBrowserHeaders, discoveryPolicy: diagnoseConfiguration{ProxyLimit: new(1), DirectLast: true}}
+	pool := newFingerprintPool()
+	defer pool.close()
+	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
+	defer browser.Close()
+	run := diagnosticRun{fingerprints: pool, browser: browser, terminal: view, budget: time.Second, routes: routes, capture: testBrowserHeaders, discoveryPolicy: diagnoseConfiguration{ProxyLimit: new(1), DirectLast: true}}
 	report := run.discover(t.Context(), source.URL+"/?q=hidden", parsedContentChecks(t, "--contains=pear"), requestDefaults{TimeoutMS: 1000})
 	if err := view.finish(report); err != nil {
 		t.Fatal(err)
 	}
 	text := out.String()
-	if strings.Contains(text, "hidden") || len(report.Attempts) != 1 {
+	if strings.Contains(text, "hidden") || len(report.Attempts) != 3 {
 		t.Fatal(text)
 	}
-	for _, part := range []string{"1/3", "0/1 proxies reachable", "west", "One direct attempt only", "2/3", "User-Agent", "Fixture/1", "3/3", "01  plain", "200", "1 attempt in"} {
+	for _, part := range []string{"1/3", "0/1 proxies reachable", "west", "Try every direct method", "2/3", "User-Agent", "Fixture/1", "3/3", "01  plain", "200", "3 attempts in"} {
 		_, rest, ok := strings.Cut(text, part)
 		if !ok {
 			t.Fatalf("missing %q in %q", part, out.String())

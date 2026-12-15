@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func TestDiscoverContinuesAfterBrowserGuard(t *testing.T) {
+func TestDiscoverBrowserGuardProgression(t *testing.T) {
 	for _, guard := range []struct {
 		outcome string
 		script  string
@@ -66,11 +66,26 @@ func TestDiscoverContinuesAfterBrowserGuard(t *testing.T) {
 				if exhausted {
 					want[5].Outcome = guard.outcome
 				}
+				if guard.outcome == "unsafe_method_blocked" {
+					want = want[:5]
+					if report.StopReason != "unsafe_method_blocked" {
+						t.Fatalf("report=%+v", report)
+					}
+				} else if !exhausted {
+					if report.Attempts[len(report.Attempts)-1].Command == "" {
+						t.Fatal("success has no command")
+					}
+					want[5].Operation = report.Attempts[len(report.Attempts)-1].Operation
+					want[5].Command = report.Attempts[len(report.Attempts)-1].Command
+				}
 				if !reflect.DeepEqual(report.Attempts, want) {
 					t.Fatalf("attempts=%+v, want %+v", report.Attempts, want)
 				}
 				if deletes.Load() != 0 {
 					t.Fatalf("blocked DELETE reached fixture: %d", deletes.Load())
+				}
+				if guard.outcome == "unsafe_method_blocked" {
+					return
 				}
 				if exhausted {
 					if report.StopReason != "no_match" || report.Method != "" || report.Operation != nil {

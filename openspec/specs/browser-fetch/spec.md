@@ -151,9 +151,9 @@ Browser Operation SHALL accept wait_until with values load and domcontentloaded.
 - **WHEN** the initial response is 401, 403 or has Cf-Mitigated
 - **THEN** its status and headers remain terminal and no scenario action runs
 
-#### Scenario: Diagnose and export
-- **WHEN** a browser diagnostic case uses wait_until
-- **THEN** it uses the selected readiness and retains it in a portable Operation while keeping diagnostic retry restrictions
+#### Scenario: Removed diagnostic plan is rejected
+- **WHEN** a caller supplies the removed diagnostic plan option
+- **THEN** the command rejects the option before network activity; normal browser Operations still support the selected readiness
 
 ### Requirement: Explicit bounded browser settling delay
 The service SHALL accept a browser step with action `wait` and integer `duration_ms` from 1 through 30000 inclusive. The step SHALL reject selector and wait_for_response fields and other actions SHALL reject duration_ms. Wait steps SHALL count toward the existing sixteen-step limit and SHALL execute once in sequence on the current page before subsequent steps or extraction.
@@ -170,9 +170,9 @@ The service SHALL accept a browser step with action `wait` and integer `duration
 - **WHEN** initial navigation returns 401, 403 or Cf-Mitigated, or diagnostics detects a challenge
 - **THEN** existing refusal handling runs before every scenario step
 
-#### Scenario: Explicit diagnostic plans preserve waits
-- **WHEN** an explicit diagnostic plan uses a wait step
-- **THEN** diagnostics executes it under its existing budget and export preserves action and duration_ms without adding waits to automatic discovery
+#### Scenario: Removed diagnostic plans are rejected
+- **WHEN** a caller supplies the removed diagnostic plan option
+- **THEN** the command rejects the option before network activity; normal browser Operations still support wait steps and discovery does not insert them
 
 ### Requirement: Explicit browser response bytes
 Browser SHALL accept body_encoding=base64 for one bodyless request GET without steps, result/results, wait_until or retry_policy. Success SHALL return padded base64 of Chromium's content-decoded bytes before DOM/charset conversion with a server-owned configurable output limit and confirmed network completion. Ordinary browser and plain SHALL remain unchanged.

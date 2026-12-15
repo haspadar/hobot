@@ -46,7 +46,9 @@ func TestDiscoverCloudflareSolvesPass(t *testing.T) {
 
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, solvers: []diagnosticSolver{{URL: solver.URL}}, solverPass: true, budget: 5 * time.Second}
+	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
+	defer browser.Close()
+	run := diagnosticRun{browser: browser, capture: testBrowserHeaders, fingerprints: fingerprints, solvers: []diagnosticSolver{{URL: solver.URL}}, solverPass: true, budget: 5 * time.Second}
 	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 2000})
 
 	if report.Method != "cloudflare" || report.StopReason != "" {
@@ -55,7 +57,7 @@ func TestDiscoverCloudflareSolvesPass(t *testing.T) {
 	if report.Operation == nil || !report.Operation.Request.Cloudflare {
 		t.Fatalf("expected exported cloudflare Operation, got %+v", report.Operation)
 	}
-	if solverHits != 1 || len(report.Attempts) != 3 || report.Attempts[2].Method != "cloudflare" {
+	if solverHits != 1 || len(report.Attempts) != 4 || report.Attempts[2].Method != "cloudflare" {
 		t.Fatalf("solverHits=%d attempts=%+v", solverHits, report.Attempts)
 	}
 }
@@ -143,7 +145,9 @@ func TestDiscoverCloudflareTriesSolversInOrder(t *testing.T) {
 
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{
+	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
+	defer browser.Close()
+	run := diagnosticRun{browser: browser,
 		capture:      testBrowserHeaders,
 		fingerprints: fingerprints,
 		solvers:      []diagnosticSolver{{Name: "first", URL: first.URL}, {Name: "second", URL: second.URL}},
@@ -158,7 +162,7 @@ func TestDiscoverCloudflareTriesSolversInOrder(t *testing.T) {
 	if report.Operation == nil || !report.Operation.Request.Cloudflare {
 		t.Fatalf("expected exported cloudflare Operation")
 	}
-	if firstHits != 1 || secondHits != 1 || len(report.Attempts) != 4 {
+	if firstHits != 1 || secondHits != 1 || len(report.Attempts) != 5 {
 		t.Fatalf("firstHits=%d secondHits=%d attempts=%+v", firstHits, secondHits, report.Attempts)
 	}
 	if report.Attempts[2].Route != "solver:first" || report.Attempts[3].Route != "solver:second" {

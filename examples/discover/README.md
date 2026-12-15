@@ -1,0 +1,56 @@
+# Discover an authorized source
+
+```sh
+go build -o /tmp/hobot ./cmd/hobot
+go run ./examples/discover -hobot /tmp/hobot -json
+```
+
+The recipe starts a read-only loopback fixture and runs discovery with an isolated user configuration and solvers disabled, so it contacts only that fixture. Add `-javascript` to require browser rendering for the content check. Chromium and a display (or Xvfb on Linux) are required
+
+## Guide for agents
+
+```sh
+hobot discover --url https://example.com/ --contains 'Example Domain' --json
+```
+
+Discovery captures ordinary headers from a headed Chromium navigation aborted before contacting the source. It then tries every eligible route for plain, TLS fingerprint, each configured Cloudflare solver in order, and browser. It continues after success, refusal, mismatch and transport failure. Unreachable routes are skipped after a connection failure. Solvers require a direct route and browser excludes credentialed proxies. No successful method shortens the search, including when every proxy probe failed and direct_last permits direct
+
+Success requires nonempty matching 2xx content without a challenge. The report lists every started attempt in order, including its safe route, source status and outcome. Each successful replayable attempt contains an Operation and a runnable serve command, in text and JSON (`operation` and `command` on the attempt). The top-level method and operation describe the first success for compatibility. Failed attempts have no command. A completed run exits zero if any method succeeded; budget, cancellation or an unsafe method stop remains nonzero even after an earlier success
+
+Commands post to `http://127.0.0.1:3030/fetch`. Start `hobot serve` with compatible named proxies and solver configuration before replaying. A Cloudflare success produces a plain Operation with `cloudflare: true`; the solver name identifies the discovery attempt, while replay uses the receiving service's solver configuration
+
+Reports omit bodies, cookies, raw errors and URL query/fragment values. A redacted URL has no replay command. Avoid secrets in URLs or ordinary headers: name filtering cannot detect arbitrary secrets
+
+Browser requests retain refusal/challenge detection and child-target protection. Only the exact Chromium-owned `browser_ui` omnibox target is exempt. Other attached targets report `child_target_blocked`. Unsafe network methods stop discovery; page-initiated POST remains allowed in the browser attempt. A document refusal takes precedence over a child-target outcome. Use authorized read-only pages: GET and repeated browser actions can have side effects
+
+## Combine URL content checks
+
+```sh
+hobot discover --url https://example.com/ \
+  --contains 'Example' --not-contains 'Access denied' \
+  --matches 'Domain' --not-matches 'captcha' --json
+```
+
+Repeated conditions use AND semantics. Substrings are case-sensitive; patterns use Go regexp. Empty values and invalid patterns fail before requests. The first failed condition is identified by flag and occurrence without revealing its value
+
+## Persistent diagnostic routes
+
+The configuration key and filename remain `diagnose` for compatibility. `discover` reads only `os.UserConfigDir()/hobot/diagnose.json`, ignoring the working directory. Missing configuration uses shipped defaults; invalid or unreadable configuration fails before requests. `--print-config` prints effective redacted settings. There are no CLI overrides for the file, budget, request timeout or proxy limit
+
+```json
+{
+  "diagnose": {
+    "budget": "5m",
+    "solvers": [
+      {"name": "flaresolverr", "url": "http://127.0.0.1:8191"},
+      {"name": "byparr", "url": "http://127.0.0.1:8192"}
+    ]
+  }
+}
+```
+
+Both solvers ship as defaults and are attempted without flags. An unavailable solver is reported and discovery continues. `--flare-solverr URL` replaces the list with one endpoint; `--flare-solverr=` disables it. Solve timeout, retry count and backoff use shipped serve defaults. The real target requires no control confirmation. `--control-fixture --flare-solverr URL` instead runs the solver-owned reference, requires loopback source and solver endpoints, and has no replayable Operation
+
+Without `diagnose.proxy_limit`, discovery uses direct access only. Set a limit from 1 through 256 to probe distinct configured endpoints concurrently and select responsive routes in alias order. Unavailable aliases are reported separately and do not consume the limit. `direct_last: true` requires a positive limit and permits direct after proxies. With no responsive proxy, this permission still runs the entire direct ladder. Pools are not selected
+
+Use inline `proxies` or an absolute `diagnose.proxy_config` legacy proxy file, never both. The referenced file is read at startup. Protect these files because endpoints may contain credentials. The shared budget defaults to five minutes; request defaults use `request_defaults`. No attempt-count cap or explicit plan mode exists

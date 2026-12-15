@@ -41,7 +41,7 @@ func newDiscoveryTerminal(out io.Writer, raw string, json bool) *discoveryTermin
 	}
 	t := &discoveryTerminal{out: out, color: os.Getenv("NO_COLOR") == "", width: width, started: time.Now()}
 	u, _ := url.Parse(raw)
-	t.write("\n  %s  %s  %s\n\n", t.paint("1;36", "hobot"), t.paint(muted, "/ diagnose"), safeLabel(u.Host))
+	t.write("\n  %s  %s  %s\n\n", t.paint("1;36", "hobot"), t.paint(muted, "/ discover"), safeLabel(u.Host))
 	return t
 }
 
@@ -133,7 +133,7 @@ func (t *discoveryTerminal) probes(total int) func([]string, []string) {
 		if alive == 0 {
 			message := "No usable proxies. Direct access disabled"
 			if len(routes) == 1 && routes[0] == "" {
-				message = "No usable proxies. One direct attempt only"
+				message = "No usable proxies. Try every direct method"
 			}
 			t.write("    %s\n", t.paint(amber, message))
 		}
@@ -143,7 +143,7 @@ func (t *discoveryTerminal) probes(total int) func([]string, []string) {
 
 func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrace) func(discoveryAttempt) {
 	if t.count == 0 {
-		t.step(3, "Find a working method")
+		t.step(3, "Try every method")
 	}
 	if item.Method == "tls_fingerprint" && t.stage != item.Method {
 		t.write("\n  %s  chrome_154\n", t.paint(cyan, "TLS profile"))
@@ -189,20 +189,28 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 func (t *discoveryTerminal) finish(report discoveryReport) error {
 	for t.stepNumber < 3 {
 		next := t.stepNumber + 1
-		t.step(next, []string{"", "Check proxies", "Capture browser headers", "Find a working method"}[next])
+		t.step(next, []string{"", "Check proxies", "Capture browser headers", "Try every method"}[next])
 		t.write("    %s\n", t.paint(muted, "Skipped"))
 	}
 	code, title, detail := red, "Stopped", discoveryStopText(report.StopReason)
-	if report.Method != "" && len(report.Attempts) > 0 {
-		code, title, detail = green, "Matched", report.Method+" via "+safeLabel(report.Attempts[len(report.Attempts)-1].Route)
+	if report.StopReason == "" {
+		successes := 0
+		for _, item := range report.Attempts {
+			if item.Outcome == "success" {
+				successes++
+			}
+		}
+		code, title, detail = green, "Completed", fmt.Sprintf("%d successful methods", successes)
 	}
 	noun := "attempts"
 	if t.count == 1 {
 		noun = "attempt"
 	}
 	t.write("\n  %s  %s  %s\n", t.paint("1;"+code, title), detail, t.paint(muted, fmt.Sprintf("· %d %s in %.1fs", t.count, noun, time.Since(t.started).Seconds())))
-	if report.Operation != nil {
-		t.write("  %s\n", t.paint(muted, "Use --json for the operation"))
+	for _, item := range report.Attempts {
+		if item.Command != "" {
+			t.write("\n  %s | %s\n%s\n", item.Method, safeLabel(item.Route), item.Command)
+		}
 	}
 	t.write("\n")
 	return t.err

@@ -47,7 +47,7 @@ func TestDiscoveryAttemptOutcomes(t *testing.T) {
 	}
 }
 
-func TestDiscoverPlainDoesNotReopenBrowser(t *testing.T) {
+func TestDiscoverPlainStillOpensBrowser(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "browser-started")
 	executable := filepath.Join(t.TempDir(), "browser-spy")
 	t.Setenv("HOBOT_DISCOVERY_MARKER", marker)
@@ -62,13 +62,15 @@ func TestDiscoverPlainDoesNotReopenBrowser(t *testing.T) {
 		_, _ = io.WriteString(w, "catalog")
 	}))
 	defer donor.Close()
-	run := diagnosticRun{capture: testBrowserHeaders, browser: browser, budget: time.Second}
+	pool := newFingerprintPool()
+	defer pool.close()
+	run := diagnosticRun{fingerprints: pool, capture: testBrowserHeaders, browser: browser, budget: time.Second}
 	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 1000})
-	want := []discoveryAttempt{{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "success"}}
-	if report.Method != "plain" || report.StopReason != "" || hits.Load() != 1 || !reflect.DeepEqual(report.Attempts, want) {
+	if report.Method != "plain" || report.StopReason != "" || hits.Load() != 2 || len(report.Attempts) != 3 || report.Attempts[2].Method != "browser" {
 		t.Fatalf("report=%+v requests=%d", report, hits.Load())
 	}
-	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+
+	if _, err := os.Stat(marker); err != nil {
 		t.Fatalf("browser launch marker: %v", err)
 	}
 }
@@ -83,13 +85,11 @@ func TestDiscoverRetainsAttemptsBeforeWinner(t *testing.T) {
 	defer donor.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, budget: time.Second}
+	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
+	defer browser.Close()
+	run := diagnosticRun{browser: browser, capture: testBrowserHeaders, fingerprints: fingerprints, budget: time.Second}
 	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 1000})
-	want := []discoveryAttempt{
-		{Method: "plain", Route: "direct", SourceStatus: 200, Outcome: "empty_body"},
-		{Method: "tls_fingerprint", Route: "direct", SourceStatus: 200, Outcome: "success"},
-	}
-	if report.Method != "tls_fingerprint" || report.Operation == nil || !reflect.DeepEqual(report.Attempts, want) {
+	if report.Method != "tls_fingerprint" || report.Operation == nil || len(report.Attempts) != 3 || report.Attempts[0].Outcome != "empty_body" || report.Attempts[1].Outcome != "success" || report.Attempts[2].Method != "browser" {
 		t.Fatalf("report=%+v", report)
 	}
 }

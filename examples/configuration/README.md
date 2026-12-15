@@ -12,21 +12,20 @@ The executable starts its own native Hobot and loopback HTTP fixture, then remov
 
 - An omitted idle limit inherits the file's limit and a silent fixture returns service HTTP 504
 - An explicit `idle_timeout_ms: 0` disables that limit and returns upstream status 200
-- An isolated diagnostic plan with explicit operation settings exports `timeout_ms: 4000` and `idle_timeout_ms: 0`; serve executes the exported Operation successfully
 
 No external source is contacted and no refusal is retried. The example uses `retry: false` to isolate timeout behavior
 
 ## Scope and precedence
 
-`diagnose` reads only the [per-user configuration](../diagnose/#persistent-diagnostic-routes). It has no flags for selecting a different file or reducing time or route limits.
+`discover` reads only the [per-user configuration](../discover/#persistent-diagnostic-routes). It has no flags for selecting a different file or reducing time or route limits.
 
 | Settings | Consumers |
 | --- | --- |
 | `serve` | HTTP process: address, concurrency, shared host circuit, base64 size, Chromium visibility, solver settings |
-| `request_defaults` | Serve and diagnose Operation defaults: overall `timeout_ms`, plain-only `idle_timeout_ms` |
+| `request_defaults` | Serve and discover Operation defaults: overall `timeout_ms`, plain-only `idle_timeout_ms` |
 | `diagnose` | User file only for diagnostics, including budget and proxy selection |
 | `fetch` | Direct CLI GET timeout; no server routes, solver, retries, extraction or upstream idle option |
-| `proxies`, `pools` | Serve routes; diagnose accepts only named individual endpoints in its cases |
+| `proxies`, `pools` | Serve routes; discovery selects named individual endpoints |
 
 For `serve` and `fetch`, precedence is shipped file → partial `--config` → explicit flags → Operation fields for request defaults. `serve` also accepts legacy Compose variables `HOBOT_HOST_CONCURRENCY` and `HOBOT_PLAIN_BASE64_LIMIT` between the file and flags; empty variables do nothing. Unknown fields, duplicates, null and invalid types in config fail startup. Durations are strings such as `"30s"`. Zero and false in config and flags are explicit values and are validated for their setting
 
@@ -45,7 +44,6 @@ Add `proxies` and `pools` to the same override file when needed. Only `serve` ac
 | `retry` | Existing eligible plain retry behavior | False disables the extra legacy retry | Rejected |
 | `overall_timeout_ms`, `attempt_timeout_ms` | Existing policy behavior | Rejected | Rejected |
 
-An explicit `timeout_ms` still conflicts with `overall_timeout_ms`, including explicit zero or null. Browser operations do not inherit plain idle; explicitly positive idle remains invalid. Diagnose uses the same effective timeout defaults and preserves explicit idle zero when exporting. Its curl and FlareSolverr references reject nonzero idle (use explicit zero); plain uses the shared idle wrapper. Existing transport/method/retry/solver restrictions remain unchanged
 
 Mode, method, result type, retry policy and overall/attempt budgets stay in the Operation contract, not an implicit administrator profile. A caller can always supply its own supported timeout and retry requirements, including longer policy budgets. The shared circuit threshold and cooldown are administrator-owned serve settings, with no Operation override; see the [host circuit guide](../host-circuit/). Host pacing, protocol limits and validation bounds remain algorithmic constraints in code
 

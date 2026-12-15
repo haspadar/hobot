@@ -1,31 +1,21 @@
-# Command line
+# Command-line interface
 
-Install from a checkout with `go install ./cmd/hobot` or use the latest published module:
+Build with `go build -o hobot ./cmd/hobot`, or install the published binary
 
-```sh
-go install github.com/haspadar/hobot/cmd/hobot@latest
-```
-
-Ensure the Go binary directory is on `PATH`. Install Chromium for browser operations and URL discovery. On Linux without a display, install Xvfb and xauth. Interactive discovery shows proxy availability, captured browser headers and live attempts. Set `NO_COLOR=1` to disable color or use `--json` for scripts.
-
-| Command | Purpose |
+| Command | Behavior |
 | --- | --- |
-| `hobot serve` | Start the [HTTP service](configuration.md) on loopback |
-| `hobot fetch https://example.com` | Make one direct GET and write the body to stdout |
-| `hobot diagnose --url https://example.com --contains "Example Domain"` | Stop at the first successful content check |
-| `hobot diagnose --plan plan.json --json` | Compare specified cases for a single authorized URL |
-| `hobot diagnose --help` | Inspect available flags and defaults |
+| `hobot serve` | Start the synchronous HTTP service |
+| `hobot fetch https://example.com/` | Fetch one URL |
+| `hobot discover --url https://example.com/ --contains "Example Domain"` | Try every eligible fetch method and report every result |
+| `hobot discover --help` | Inspect discovery flags |
+| `hobot discover --print-config` | Inspect effective redacted user configuration |
 
-## Upgrading diagnostic settings
+Discovery runs plain, TLS fingerprint, each configured Cloudflare solver, then browser, even after success or refusal. Every successful replayable attempt emits its own runnable serve command. The first success remains in top-level method and operation fields. Budget, cancellation and unsafe method stops return nonzero even after a success. Plan comparison, selection and file export are removed
 
-Move settings from `--config` or `--proxy-config` into the [diagnostic user file](../examples/diagnose/#persistent-diagnostic-routes). Set `diagnose.budget` and `request_defaults` there instead of passing `--budget`, `--timeout-ms` or `--idle-timeout-ms`. Remove `--max-attempts` and `diagnose.max_attempts`. The total time budget defaults to five minutes. An explicit plan accepts 1–256 cases.
+Only the trusted `hobot/diagnose.json` user file overrides shipped diagnostic settings. The configuration key remains `diagnose`. Default budget is five minutes; default solvers are flaresolverr at `http://127.0.0.1:8191` and byparr at `http://127.0.0.1:8192`. No proxy limit means direct only; a positive limit (1–256) selects responsive configured proxies and direct requires `direct_last: true`
 
-Set `diagnose.proxy_limit` only in configuration (1–256). Remove an old value of zero for direct-only discovery. With a limit, direct access is allowed only if `direct_last` is true. Check trusted per-user settings with `hobot diagnose --print-config` before accessing a source.
+## Content conditions
 
-URL discovery keeps the initial request GET and allows page-initiated POST requests in its browser attempt without address lists, flags or confirmation. Attempts can repeat page actions; the caller accepts this risk. Other method restrictions, child-target guards, refusal handling, cancellation and deadlines remain enabled. `--plan` remains GET/HEAD only and blocks page POST requests. Request and response content is not logged
+Discovery accepts repeated `--contains`, `--not-contains`, `--matches` and `--not-matches` with AND semantics. Empty conditions and invalid Go regular expressions fail before requests. Content flags cannot accompany `--print-config`. Reports identify the first failed condition without its value
 
-See the [local exercise and report format](../examples/diagnose/) or the [diagnostic skill](../skills/hobot/SKILL.md).
-
-URL discovery records `unsafe_method_blocked` and `child_target_blocked` as unsuccessful browser attempts and continues through remaining eligible routes. Browser protections remain enabled; exhaustion reports `no_match`. This does not change explicit `--plan` behavior
-
-URL discovery accepts repeated `--contains`, `--not-contains`, `--matches` and `--not-matches` with AND semantics. Substrings are case-sensitive; regex checks use Go regexp against the body. Empty values and invalid regexes fail before requests. Content flags cannot accompany `--plan` or `--print-config`. A mismatch continues discovery and identifies the first failed condition in argument order, such as `--not-contains #2`, without its value. Progress shows `Failed --not-contains #2`; JSON adds the optional attempt field `content_check_failed`. See [combined content checks](../examples/diagnose/#combine-url-content-checks)
+See the [local discovery recipe, reports and persistent routes](../examples/discover/), [configuration reference](configuration.md) and [agent skill](../skills/hobot/SKILL.md)

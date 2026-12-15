@@ -366,16 +366,6 @@ func TestBrowserBase64Configuration(t *testing.T) {
 	}
 }
 
-func TestDiagnosticPlanRejectsBrowserBase64(t *testing.T) {
-	plan, err := readDiagnosticPlan(strings.NewReader(`{"cases":[{"name":"bytes","transport":"browser","operation":{"mode":"browser","body_encoding":"base64","request":{"url":"http://127.0.0.1/"}},"check":{"status":200}}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := plan.prepare(proxyRoutes{}); err == nil || !strings.Contains(err.Error(), "browser base64") {
-		t.Fatalf("error=%v", err)
-	}
-}
-
 func TestBrowserBase64ProxyRoute(t *testing.T) {
 	var calls atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

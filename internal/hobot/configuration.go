@@ -200,7 +200,7 @@ type configurationFlags struct {
 
 func addConfigurationFlags(flags *flag.FlagSet) *configurationFlags {
 	options := &configurationFlags{}
-	if flags.Name() != "diagnose" {
+	if flags.Name() != "discover" {
 		flags.StringVar(&options.path, "config", "", "partial JSON override of the default configuration")
 	}
 	if flags.Name() == "serve" {
@@ -221,7 +221,7 @@ func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, op
 		return errors.New("use --config or --proxy-config, not both")
 	}
 	path := options.path
-	if flags.Name() == "diagnose" {
+	if flags.Name() == "discover" {
 		dir, dirErr := os.UserConfigDir()
 		if dirErr != nil || !filepath.IsAbs(dir) {
 			return errors.New("cannot locate diagnose user config directory")
@@ -248,7 +248,7 @@ func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, op
 			loaded.Serve.BrowserConcurrency = *legacy.BrowserConcurrency
 		}
 	}
-	if flags.Name() == "diagnose" && loaded.Diagnose.ProxyConfig != "" {
+	if flags.Name() == "discover" && loaded.Diagnose.ProxyConfig != "" {
 		if !filepath.IsAbs(loaded.Diagnose.ProxyConfig) {
 			return errors.New("diagnose proxy_config must be an absolute path")
 		}

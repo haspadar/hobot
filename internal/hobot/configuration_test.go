@@ -5,10 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
-	"fmt"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -173,60 +170,6 @@ func TestHandlerUsesEffectiveDefaults(t *testing.T) {
 		t.Fatalf("HTTP=%d operation=%+v", r.Code, fetcher.operation)
 	}
 }
-func TestDiagnoseAndServeShareDefaultsAndExplicitIdleZero(t *testing.T) {
-	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "local proof") }))
-	defer fixture.Close()
-	for _, idle := range []string{"", `"idle_timeout_ms":0,`} {
-		t.Run(idle, func(t *testing.T) {
-			operation := fmt.Sprintf(`{%s"request":{"url":%q}}`, idle, fixture.URL)
-			defaults := requestDefaults{TimeoutMS: 12000, IdleTimeoutMS: 900}
-			var o Operation
-			if err := json.Unmarshal([]byte(operation), &o); err != nil {
-				t.Fatal(err)
-			}
-			routes, _ := proxyConfig{}.routes()
-			plan := diagnosticPlan{Cases: []diagnosticCase{{Name: "local", Transport: "plain", Operation: o, Check: diagnosticCheck{Status: 200, Contains: "proof"}}}}
-			cases, err := plan.prepareWithDefaults(routes, defaults)
-			if err != nil {
-				t.Fatal(err)
-			}
-			report := (diagnosticRun{routes: routes, budget: shippedConfiguration().Diagnose.Budget.Duration}).execute(t.Context(), cases)
-			path := filepath.Join(t.TempDir(), "operation.json")
-			if err := exportDiagnostic(cases, report, "local", path); err != nil {
-				t.Fatal(err)
-			}
-			exported, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			prepared, err := decodeOperationWithDefaults(bytes.NewReader(exported), &defaults)
-			if err != nil {
-				t.Fatalf("export invalid: %v: %s", err, exported)
-			}
-			expected, err := decodeOperationWithDefaults(strings.NewReader(operation), &defaults)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if prepared.TimeoutMS != expected.TimeoutMS || prepared.IdleTimeoutMS != expected.IdleTimeoutMS {
-				t.Fatalf("export changed defaults: %s", exported)
-			}
-			if idle != "" && !bytes.Contains(exported, []byte(`"idle_timeout_ms": 0`)) {
-				t.Fatal("export lost explicit idle zero")
-			}
-		})
-	}
-}
-func TestDiagnoseRejectsInheritedSolverIdle(t *testing.T) {
-	var o Operation
-	if err := json.Unmarshal([]byte(`{"request":{"url":"http://127.0.0.1/page"}}`), &o); err != nil {
-		t.Fatal(err)
-	}
-	routes, _ := proxyConfig{}.routes()
-	plan := diagnosticPlan{Cases: []diagnosticCase{{Name: "solver", Transport: "flaresolverr", Operation: o, Check: diagnosticCheck{Status: 200, Contains: "ready"}}}}
-	if _, err := plan.prepareWithDefaults(routes, requestDefaults{TimeoutMS: 10000, IdleTimeoutMS: 100}); err == nil || !strings.Contains(err.Error(), "idle") {
-		t.Fatalf("incompatible effective idle accepted: %v", err)
-	}
-}
 func TestFetchConfigAndPrintDoNotUseServerDefaults(t *testing.T) {
 	path := configFile(t, `{"fetch":{"timeout_ms":3000},"request_defaults":{"timeout_ms":11000,"idle_timeout_ms":600}}`)
 	var out bytes.Buffer
@@ -239,15 +182,5 @@ func TestFetchConfigAndPrintDoNotUseServerDefaults(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Fetch, fetchConfiguration{TimeoutMS: 7000}) || got.RequestDefaults.TimeoutMS != 11000 {
 		t.Fatalf("command scopes conflated: %s", out.String())
-	}
-}
-
-func TestDiagnoseRejectsInheritedCurlIdle(t *testing.T) {
-	setDiagnosticConfig(t, `{"request_defaults":{"idle_timeout_ms":75}}`)
-	plan := configFile(t, `{"cases":[{"name":"curl","transport":"curl","operation":{"request":{"url":"http://127.0.0.1:1"}},"check":{"status":200,"contains":"local"}}]}`)
-	var out, stderr bytes.Buffer
-	err := diagnoseCommand([]string{"--plan", plan, "--enable-curl"}, &out, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "idle_timeout_ms") {
-		t.Fatalf("inherited idle was not rejected before reference fetch: %v", err)
 	}
 }

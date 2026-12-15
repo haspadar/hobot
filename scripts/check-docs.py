@@ -59,7 +59,7 @@ for page in sorted(paths):
     for link in re.findall(r"\]\(([^)\s]+)\)", prose):
         check_link(page, link)
 
-for required in ("AGENTS.md", "skills/hobot/SKILL.md", "skills/hobot/references/plan.json"):
+for required in ("AGENTS.md", "skills/hobot/SKILL.md"):
     if Path(required) not in paths:
         errors.append(f"Missing {required}")
 for recipe in Path("examples").glob("*/README.md"):

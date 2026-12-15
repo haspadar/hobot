@@ -44,6 +44,6 @@ go run ./examples/browser-bytes --size 4096 --limit 16384 --oversized-body 62914
 
 The chunked oversized source sends 6 MiB even with a 16 KiB output limit. This deliberately demonstrates that Chromium Fetch buffering is not bounded by the Network domain buffer settings. For the default success boundary, run the fixture with `--size 104857600`; budget substantially more memory than the source size for Chromium, CDP/base64, Go serialization and client copies
 
-Browser base64 is not accepted in diagnostic plans; their existing Fetch safety guard and text challenge checks remain unchanged
+Discovery uses DOM content checks rather than browser base64; browser Fetch guards and challenge checks remain enabled
 
 The CDP event queue is bounded and nonblocking. Queue overflow returns a service error without partial bytes. Body capture does not stop request denials, and the owned target is closed before interception detaches so pending requests cannot resume

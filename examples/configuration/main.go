@@ -14,7 +14,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"time"
 )
 
@@ -79,32 +78,7 @@ func run() error {
 		}
 		fmt.Printf("%s: HTTP %d\n", tc.name, tc.status)
 	}
-	plan := fmt.Sprintf(`{"cases":[{"name":"local","transport":"plain","operation":{"timeout_ms":4000,"idle_timeout_ms":0,"request":{"url":%q}},"check":{"status":200,"contains":"proof"}}]}`, fixture.URL+"/ready")
-	planPath := filepath.Join(directory, "plan.json")
-	if err := os.WriteFile(planPath, []byte(plan), 0600); err != nil {
-		return err
-	}
-	operationPath := filepath.Join(directory, "operation.json")
-	diagnostic := exec.CommandContext(ctx, *binary, "diagnose", "--plan", planPath, "--select", "local", "--output", operationPath, "--json")
-	diagnostic.Env = append(os.Environ(), "HOME="+directory, "XDG_CONFIG_HOME="+directory, "AppData="+directory)
-	if output, err := diagnostic.CombinedOutput(); err != nil {
-		return fmt.Errorf("diagnose: %w: %s", err, output)
-	}
-	operation, err := os.ReadFile(operationPath)
-	if err != nil {
-		return err
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(operation, &fields); err != nil {
-		return err
-	}
-	if string(fields["idle_timeout_ms"]) != "0" || string(fields["timeout_ms"]) != "4000" {
-		return errors.New("export lost effective timeout or explicit idle=0")
-	}
-	if err := post(client, api, string(operation), 200); err != nil {
-		return err
-	}
-	fmt.Println("Diagnose export preserves timeout=4000 and idle=0; serve returns HTTP 200")
+	fmt.Println("Serve retains effective timeout defaults and explicit idle=0")
 	return nil
 }
 func waitReady(ctx context.Context, client *http.Client, api string) error {

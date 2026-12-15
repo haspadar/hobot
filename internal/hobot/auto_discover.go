@@ -28,7 +28,7 @@ func discoveryRefused(result Result) bool {
 		challengeBody(discoveryBody(result))
 }
 
-// challengeBody опознаёт частые страницы-заглушки Cloudflare и подобных защит.
+// challengeBody recognizes common challenge pages.
 func challengeBody(body string) bool {
 	body = strings.ToLower(body)
 	for _, marker := range []string{"_cf_chl_opt", "attention required", "just a moment"} {
@@ -77,54 +77,31 @@ func (r diagnosticRun) discover(ctx context.Context, target string, checks disco
 }
 
 func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks discoveryContentChecks, defaults requestDefaults, routes []string, headers map[string]string) discoveryReport {
-	stages := []string{"plain", "tls_fingerprint"}
-	if r.solverPass && len(r.solvers) > 0 {
-		stages = append(stages, "cloudflare")
-	} else if r.solver != "" {
-		stages = append(stages, "flaresolverr")
+	type stage struct {
+		method string
+		solver diagnosticSolver
 	}
-	stages = append(stages, "browser")
-
-	attempts := make([]discoveryAttempt, 0, len(stages))
-	dead := make(map[string]bool)
-	for _, method := range stages {
-		// Do not escalate a direct fallback when the entire proxy set is offline.
-		if method != "plain" && r.discoveryPolicy.ProxyLimit != nil && routes[len(routes)-1] == "" && len(dead) == len(routes)-1 {
-			break
+	stages := []stage{{method: "plain"}, {method: "tls_fingerprint"}}
+	if r.solverPass {
+		for _, solver := range r.solvers {
+			stages = append(stages, stage{method: "cloudflare", solver: solver})
 		}
+	} else if r.solver != "" {
+		stages = append(stages, stage{method: "flaresolverr"})
+	}
+	stages = append(stages, stage{method: "browser"})
+	report := discoveryReport{Attempts: make([]discoveryAttempt, 0, len(stages))}
+	dead := make(map[string]bool)
+	for _, stage := range stages {
 		for _, route := range routes {
-			if dead[route] || !r.routeSupports(route, method) {
-				continue
-			}
-			// The cloudflare pass tries every configured solver in order and
-			// stops at the first solved pass.
-			if method == "cloudflare" {
-				for _, solver := range r.solvers {
-					if reason := discoveryStop(ctx); reason != "" {
-						return discoveryReport{Attempts: attempts, StopReason: reason}
-					}
-					transport, operation := discoveryOperation(method, route, target)
-					defaults.apply(&operation)
-					operation.Request.Headers = headers
-					operation.Retry = optionalBool{set: true}
-					operation.idleTimeoutSet = true
-					report := r.discoverStage(ctx, method, transport, operation, checks, solver)
-					attempts = append(attempts, report.Attempts...)
-					if report.proxyUnavailable {
-						dead[route] = true
-						break
-					}
-					if report.Method != "" || report.StopReason != "" {
-						report.Attempts = attempts
-						return report
-					}
-				}
-				continue
-			}
 			if reason := discoveryStop(ctx); reason != "" {
-				return discoveryReport{Attempts: attempts, StopReason: reason}
+				report.StopReason = reason
+				return report
 			}
-			transport, operation := discoveryOperation(method, route, target)
+			if dead[route] || !r.routeSupports(route, stage.method) {
+				continue
+			}
+			transport, operation := discoveryOperation(stage.method, route, target)
 			defaults.apply(&operation)
 			if transport != "flaresolverr" {
 				operation.Request.Headers = headers
@@ -133,24 +110,31 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 				operation.Retry = optionalBool{set: true}
 				operation.idleTimeoutSet = true
 			}
-			report := r.discoverStage(ctx, method, transport, operation, checks, diagnosticSolver{})
-			attempts = append(attempts, report.Attempts...)
-			if report.proxyUnavailable {
+			result := r.discoverStage(ctx, stage.method, transport, operation, checks, stage.solver)
+			report.Attempts = append(report.Attempts, result.Attempts...)
+			if result.proxyUnavailable {
 				dead[route] = true
-				continue
 			}
-			if report.Method != "" || report.StopReason != "" {
-				report.Attempts = attempts
+			if report.Method == "" && result.Method != "" {
+				report.Method, report.Operation = result.Method, result.Operation
+			}
+			report.URLRedacted = report.URLRedacted || result.URLRedacted
+			report.StopReason = result.StopReason
+			if reason := discoveryStop(ctx); reason != "" {
+				report.StopReason = reason
+			}
+			if report.StopReason != "" {
 				return report
 			}
 		}
 	}
-	// Every selected proxy failed to connect and no direct route was permitted:
-	// report the proxy outage specifically instead of a generic no_match.
-	if len(routes) > 0 && len(dead) == len(routes) {
-		return discoveryReport{Attempts: attempts, StopReason: "proxy_unavailable"}
+	if report.Method == "" {
+		report.StopReason = "no_match"
+		if len(routes) > 0 && len(dead) == len(routes) {
+			report.StopReason = "proxy_unavailable"
+		}
 	}
-	return discoveryReport{Attempts: attempts, StopReason: "no_match"}
+	return report
 }
 
 // discoveryOperation builds the transport and Operation for one ladder rung.
@@ -239,15 +223,15 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		return discoveryReport{proxyUnavailable: true}
 	}
 	switch {
-	case refused || discoveryRefused(result):
-		item.Outcome = "refusal"
-		return discoveryReport{}
 	case unsafe:
 		item.Outcome = "unsafe_method_blocked"
-		return discoveryReport{StopReason: discoveryStop(ctx)}
+		return discoveryReport{StopReason: "unsafe_method_blocked"}
 	case childTarget:
 		item.Outcome = "child_target_blocked"
 		return discoveryReport{StopReason: discoveryStop(ctx)}
+	case refused || discoveryRefused(result):
+		item.Outcome = "refusal"
+		return discoveryReport{}
 	}
 	if reason := discoveryStop(ctx); reason != "" {
 		return discoveryReport{StopReason: reason}
@@ -265,7 +249,17 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		return discoveryReport{Method: method}
 	}
 	public := diagnosticPublicOperation(operation)
-	return discoveryReport{Method: method, Operation: &public, URLRedacted: public.Request.URL != operation.Request.URL}
+	item.Operation = &public
+	redacted := public.Request.URL != operation.Request.URL
+	if !redacted {
+		payload, err := json.Marshal(public)
+		if err != nil {
+			item.Outcome = "error"
+			return discoveryReport{}
+		}
+		item.Command = "curl -sS http://127.0.0.1:3030/fetch -H 'Content-Type: application/json' -d '" + strings.ReplaceAll(string(payload), "'", `'\''`) + "'"
+	}
+	return discoveryReport{Method: method, Operation: &public, URLRedacted: redacted}
 }
 
 func discoveryStop(ctx context.Context) string {
@@ -299,24 +293,21 @@ func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) er
 			return err
 		}
 	}
+	for _, item := range report.Attempts {
+		if item.Command != "" {
+			if _, err := fmt.Fprintf(out, "Command (hobot serve, %s | %s):\n%s\n", item.Method, item.Route, item.Command); err != nil {
+				return err
+			}
+		}
+	}
+	if report.URLRedacted {
+		if _, err := fmt.Fprintln(out, "URL query and fragment hidden"); err != nil {
+			return err
+		}
+	}
 	if report.StopReason != "" {
 		_, err := fmt.Fprintf(out, "Series stopped: %s (%s)\n", discoveryStopText(report.StopReason), report.StopReason)
 		return err
 	}
-	if _, err := fmt.Fprintf(out, "Method: %s\n", report.Method); err != nil || report.Operation == nil {
-		return err
-	}
-	payload, err := json.MarshalIndent(report.Operation, "", "  ")
-	if err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(out, "Operation:\n%s\n", payload); err != nil {
-		return err
-	}
-	if report.URLRedacted {
-		_, err := fmt.Fprintln(out, "URL query and fragment hidden")
-		return err
-	}
-	_, err = fmt.Fprintf(out, "Command (hobot serve):\ncurl -sS http://127.0.0.1:3030/fetch -H 'Content-Type: application/json' -d '%s'\n", strings.ReplaceAll(string(payload), "'", `'\''`))
-	return err
+	return nil
 }

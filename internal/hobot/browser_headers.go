@@ -94,7 +94,7 @@ func (f *BrowserFetcher) captureDocumentHeaders(ctx context.Context, rawURL stri
 	}
 }
 
-// Use the same negotiation headers allowed in an explicit diagnostic plan.
+// Reuse only portable negotiation headers.
 func portableHeaders(headers network.Headers) map[string]string {
 	result := make(map[string]string)
 	for name, value := range headers {

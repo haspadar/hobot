@@ -84,7 +84,7 @@ func TestDiagnoseOmittedProxyLimitUsesDirectOnly(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Attempts) != 1 || report.Attempts[0].Route != "direct" || report.Attempts[0].Outcome != "success" || proxyHits.Load() != 0 {
+	if len(report.Attempts) != 5 || report.Attempts[0].Route != "direct" || report.Attempts[0].Outcome != "success" || proxyHits.Load() != 0 {
 		t.Fatalf("report=%s proxy hits=%d", &out, proxyHits.Load())
 	}
 }
@@ -129,11 +129,8 @@ func TestDiagnoseProxyDiscovery(t *testing.T) {
 			if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
 				t.Fatal(decodeErr)
 			}
-			wantAttempts, wantDirect := 2, int32(1)
-			if tc.name == "success" {
-				wantAttempts, wantDirect = 1, 0
-			}
-			if err != nil || len(report.Attempts) != wantAttempts || !reflect.DeepEqual(report.UnavailableProxies, []string{"a"}) || report.Attempts[0].Route != "proxy:b" || report.Attempts[0].Outcome != tc.outcome || report.StopReason != tc.stop || direct.Load() != wantDirect || strings.Contains(out.String(), "secret") {
+			wantAttempts := 5
+			if err != nil || len(report.Attempts) != wantAttempts || !reflect.DeepEqual(report.UnavailableProxies, []string{"a"}) || report.Attempts[0].Route != "proxy:b" || report.Attempts[0].Outcome != tc.outcome || report.StopReason != tc.stop || direct.Load() < 3 || strings.Contains(out.String(), "secret") {
 				t.Fatalf("report=%s error=%v direct=%d", out.String(), err, direct.Load())
 			}
 			wantProxy := ""
@@ -167,7 +164,7 @@ func TestDiagnoseDirectLast(t *testing.T) {
 				t.Fatal(e)
 			}
 			if direct {
-				if err != nil || len(report.Attempts) != 1 || report.Attempts[0].Route != "direct" {
+				if err != nil || len(report.Attempts) != 3 || report.Attempts[0].Route != "direct" {
 					t.Fatalf("%s %v", out.String(), err)
 				}
 			} else if err == nil || len(report.Attempts) != 0 || report.StopReason != "proxy_unavailable" {
@@ -277,7 +274,7 @@ func TestDiagnoseMidRequestDisconnectContinuesNextRoute(t *testing.T) {
 	}
 	// A mid-request disconnect is a local error, not a proxy dial failure: it is
 	// recorded, and discovery still advances to the next route within the ladder.
-	if err != nil || next.Load() != 1 || len(report.Attempts) != 2 || report.Attempts[0].Outcome != "error" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "proxy:b" || report.Method != "plain" || strings.Contains(out.String(), "secret") {
+	if err != nil || next.Load() < 3 || len(report.Attempts) != 8 || report.Attempts[0].Outcome != "error" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "proxy:b" || report.Method != "plain" || strings.Contains(out.String(), "secret") {
 		t.Fatalf("report=%s error=%v next=%d", out.String(), err, next.Load())
 	}
 }
@@ -306,7 +303,7 @@ func TestDiagnoseDiscoveryContinuesPastFormerDefault(t *testing.T) {
 	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
 		t.Fatal(decodeErr)
 	}
-	if err != nil || len(report.Attempts) != 65 || hits.Load() != 65 || report.Method != "plain" || report.StopReason != "" || report.Operation == nil || report.Operation.Proxy != "route-64" {
+	if err != nil || len(report.Attempts) != 130 || hits.Load() != 130 || report.Method != "plain" || report.StopReason != "" || report.Operation == nil || report.Operation.Proxy != "route-64" {
 		t.Fatalf("отчёт=%s ошибка=%v запросов=%d", &out, err, hits.Load())
 	}
 }
