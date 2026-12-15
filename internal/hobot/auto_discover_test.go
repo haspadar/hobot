@@ -115,7 +115,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	c.Diagnose.ProxyLimit = new(1)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
-	if err := diagnoseURL(source.URL, parsedContentChecks(t, "--contains=ready"), "", false, c, &out, true); err != nil {
+	if err := diagnoseURL(source.URL, parsedContentChecks(t, "--contains=ready"), nil, false, c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -146,7 +146,7 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	// The target is the same loopback server that backs proxy "b"; with
 	// direct_last=false there is no direct route, so success proves the ladder
 	// advanced past the refusing proxy "a" to proxy "b".
-	if err := diagnoseURL(working.URL, parsedContentChecks(t, "--contains=ready"), "", false, c, &out, true); err != nil {
+	if err := diagnoseURL(working.URL, parsedContentChecks(t, "--contains=ready"), nil, false, c, &out, true); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport

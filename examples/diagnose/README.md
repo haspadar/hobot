@@ -78,7 +78,7 @@ JSON adds an `attempts` array while retaining `method`, `operation`, `stop_reaso
 }
 ```
 
-Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`) and `outcome`. `source_status` is omitted when unknown; text says `unknown`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
+Each entry contains `method`, `route` (`direct`, `proxy:alias`, `solver-owned` or `solver:<name>`) and `outcome`. `source_status` is omitted when unknown; text says `unknown`. Routes contain no addresses. The outcome does not include raw errors, headers, selectors, checked text or response content:
 
 | Outcome | Meaning |
 | --- | --- |
@@ -96,7 +96,7 @@ Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`
 
 In URL discovery, both browser guard outcomes remain unsuccessful attempts. The guards stay enabled while discovery tries remaining eligible routes until success, budget expiry, cancellation or exhaustion (`no_match`). A blocked attempt cannot produce the selected Operation. Explicit `--plan` behavior is unchanged
 
-Set the solver in the trusted [diagnostic user file](#persistent-diagnostic-routes) as `diagnose.flare_solverr` and discovery adds the Cloudflare pass without any flag. `--flare-solverr` overrides that default for a single run. Between the fingerprinted plain attempt and browser, discovery asks the solver for a pass for the real target and applies its cookie and User-Agent to a direct plain GET, exactly as serve does for `cloudflare: true`. The method succeeds only when that applied request returns matching nonempty 2xx content without a challenge; the solver's own reply does not prove the fetch. A refusal keeps the ladder moving to browser. A successful method exports a plain Operation with `cloudflare: true`, which a serve with a configured solver can replay.
+Set the solvers in the trusted [diagnostic user file](#persistent-diagnostic-routes) as the `diagnose.solvers` list and discovery adds the Cloudflare pass without any flag. `--flare-solverr` overrides that list with a single endpoint for one run. Between the fingerprinted plain attempt and browser, discovery tries each configured solver in order — asking for a pass and applying its cookie and User-Agent to a direct plain GET, exactly as serve does for `cloudflare: true` — and stops at the first solved pass, recording the solver name in the attempt. The method succeeds only when that applied request returns matching nonempty 2xx content without a challenge; the solver's own reply does not prove the fetch. A refusal keeps the ladder moving to the next solver and then to browser. A successful method exports a plain Operation with `cloudflare: true`, which a serve with a configured solver can replay.
 
 To include a FlareSolverr reference on a local fixture, supply `--flare-solverr http://127.0.0.1:8191 --control-fixture` with a loopback source. This checks the solver response on the fixture and yields a reference result without an Operation.
 
@@ -167,12 +167,15 @@ Create a private JSON file once, referencing the existing shared proxy file by a
     "proxy_config": "/absolute/path/proxies.json",
     "proxy_limit": 5,
     "direct_last": true,
-    "flare_solverr": "http://127.0.0.1:8191"
+    "solvers": [
+      {"name": "flaresolverr", "url": "http://127.0.0.1:8191"},
+      {"name": "byparr", "url": "http://127.0.0.1:8192"}
+    ]
   }
 }
 ```
 
-`diagnose.flare_solverr` names the FlareSolverr endpoint used by the discovery Cloudflare pass. When it is set, `--url` runs the pass without a flag; `--flare-solverr` overrides it for one run.
+`diagnose.solvers` lists the FlareSolverr-compatible endpoints used by the discovery Cloudflare pass, in attempt order. When it is set, `--url` tries each solver in turn without a flag and reports the solver name; `--flare-solverr` overrides the list with a single endpoint for one run.
 
 The referenced file uses the existing proxy configuration format (for example `{"proxies":{"exit-a":"http://127.0.0.1:8080"}}`) and is read on every invocation. It cannot be combined with inline `proxies` or `pools`. Alternatively put `proxies` directly in the user configuration and omit `diagnose.proxy_config`. Protect both files: proxy URLs may contain credentials
 

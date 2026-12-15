@@ -98,7 +98,7 @@ func TestConfigurationRedactsEndpoints(t *testing.T) {
 	c := shippedConfiguration()
 	c.Proxies["edge"] = "http://user:proxy-secret@127.0.0.1:8080"
 	c.Serve.FlareSolverr = "http://user:solver-secret@localhost/token?key=hidden"
-	c.Diagnose.FlareSolverr = "http://user:diag-secret@localhost/private?token=hidden"
+	c.Diagnose.Solvers = []diagnosticSolver{{Name: "primary", URL: "http://user:diag-secret@localhost/private?token=hidden"}}
 	var out bytes.Buffer
 	if err := printConfiguration(&out, c); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestConfigurationRedactsEndpoints(t *testing.T) {
 	if c.Proxies["edge"] == "[configured]" {
 		t.Fatal("redaction changed operational config")
 	}
-	if c.Diagnose.FlareSolverr == "[configured]" {
+	if c.Diagnose.Solvers[0].URL == "[configured]" || c.Diagnose.Solvers[0].Name != "primary" {
 		t.Fatal("redaction changed operational diagnose config")
 	}
 }

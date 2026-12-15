@@ -78,12 +78,10 @@ func (r diagnosticRun) discover(ctx context.Context, target string, checks disco
 
 func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks discoveryContentChecks, defaults requestDefaults, routes []string, headers map[string]string) discoveryReport {
 	stages := []string{"plain", "tls_fingerprint"}
-	if r.solver != "" {
-		if r.solverPass {
-			stages = append(stages, "cloudflare")
-		} else {
-			stages = append(stages, "flaresolverr")
-		}
+	if r.solverPass && len(r.solvers) > 0 {
+		stages = append(stages, "cloudflare")
+	} else if r.solver != "" {
+		stages = append(stages, "flaresolverr")
 	}
 	stages = append(stages, "browser")
 
@@ -98,6 +96,31 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			if dead[route] || !r.routeSupports(route, method) {
 				continue
 			}
+			// The cloudflare pass tries every configured solver in order and
+			// stops at the first solved pass.
+			if method == "cloudflare" {
+				for _, solver := range r.solvers {
+					if reason := discoveryStop(ctx); reason != "" {
+						return discoveryReport{Attempts: attempts, StopReason: reason}
+					}
+					transport, operation := discoveryOperation(method, route, target)
+					defaults.apply(&operation)
+					operation.Request.Headers = headers
+					operation.Retry = optionalBool{set: true}
+					operation.idleTimeoutSet = true
+					report := r.discoverStage(ctx, method, transport, operation, checks, solver)
+					attempts = append(attempts, report.Attempts...)
+					if report.proxyUnavailable {
+						dead[route] = true
+						break
+					}
+					if report.Method != "" || report.StopReason != "" {
+						report.Attempts = attempts
+						return report
+					}
+				}
+				continue
+			}
 			if reason := discoveryStop(ctx); reason != "" {
 				return discoveryReport{Attempts: attempts, StopReason: reason}
 			}
@@ -110,7 +133,7 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 				operation.Retry = optionalBool{set: true}
 				operation.idleTimeoutSet = true
 			}
-			report := r.discoverStage(ctx, method, transport, operation, checks)
+			report := r.discoverStage(ctx, method, transport, operation, checks, diagnosticSolver{})
 			attempts = append(attempts, report.Attempts...)
 			if report.proxyUnavailable {
 				dead[route] = true
@@ -149,6 +172,15 @@ func discoveryOperation(method, route, target string) (transport string, operati
 	return transport, operation
 }
 
+// solverName is the label recorded for a solver attempt: the configured name,
+// or a stable placeholder for a single --flare-solverr override.
+func solverName(solver diagnosticSolver) string {
+	if solver.Name != "" {
+		return solver.Name
+	}
+	return "flag"
+}
+
 // routeSupports reports whether a discovery method can honor the selected route.
 // The solver reference runs a direct browser context and is
 // only valid on a direct route; a credentialed proxy cannot be honored by Chromium.
@@ -170,13 +202,16 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 	}
 }
 
-func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, checks discoveryContentChecks) (report discoveryReport) {
+func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, checks discoveryContentChecks, solver diagnosticSolver) (report discoveryReport) {
 	item := discoveryAttempt{Method: method, Route: "direct", Outcome: "error"}
 	if operation.Proxy != "" {
 		item.Route = "proxy:" + operation.Proxy
 	}
 	if transport == "flaresolverr" {
 		item.Route = "solver-owned"
+	}
+	if transport == "cloudflare" {
+		item.Route = "solver:" + solverName(solver)
 	}
 	defer func() { report.Attempts = []discoveryAttempt{item} }()
 	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser"}
@@ -187,7 +222,7 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), operation.timeout())
 	defer cancel()
 
-	result, err := r.fetch(attempt, diagnosticCase{Transport: transport, Operation: operation}, trace)
+	result, err := r.fetch(attempt, diagnosticCase{Transport: transport, Operation: operation, solverURL: solver.URL}, trace)
 	if trace.browserCleanup != nil {
 		trace.browserCleanup()
 	}
