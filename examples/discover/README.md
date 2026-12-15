@@ -5,7 +5,7 @@ go build -o /tmp/hobot ./cmd/hobot
 go run ./examples/discover -hobot /tmp/hobot -json
 ```
 
-The recipe starts a read-only loopback fixture and runs discovery against it. Add `-javascript` to require browser rendering for the content check. Chromium and a display (or Xvfb on Linux) are required
+The recipe starts a read-only loopback fixture and runs discovery with an isolated user configuration and solvers disabled, so it contacts only that fixture. Add `-javascript` to require browser rendering for the content check. Chromium and a display (or Xvfb on Linux) are required
 
 ## Guide for agents
 

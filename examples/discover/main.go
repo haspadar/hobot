@@ -31,11 +31,17 @@ func run() error {
 		_, _ = io.WriteString(w, `<!doctype html><main id="ready">stable fixture</main><script id="data" type="application/json">{"name":"fixture"}</script>`)
 	}))
 	defer fixture.Close()
-	args := []string{"discover", "--url", fixture.URL + "/page", "--contains", ">stable fixture</main>"}
+	directory, err := os.MkdirTemp("", "hobot-discover-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(directory) }()
+	args := []string{"discover", "--url", fixture.URL + "/page", "--contains", ">stable fixture</main>", "--flare-solverr="}
 	if *asJSON {
 		args = append(args, "--json")
 	}
 	command := exec.Command(*binary, args...)
+	command.Env = append(os.Environ(), "HOME="+directory, "XDG_CONFIG_HOME="+directory, "AppData="+directory)
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	return command.Run()
