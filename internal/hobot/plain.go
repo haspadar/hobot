@@ -26,6 +26,7 @@ var defaultPlainBase64Limit = shippedConfiguration().Serve.PlainBase64Limit
 type PlainFetcher struct {
 	Transport   http.RoundTripper
 	Base64Limit int
+	trace       *diagnosticTrace
 	doRequest   func(*http.Client, *http.Request, bool) (*http.Response, error)
 }
 
@@ -62,6 +63,10 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 	}
 	if o.IdleTimeoutMS > 0 {
 		transport = &idleTransport{next: transport, timeout: time.Duration(o.IdleTimeoutMS) * time.Millisecond}
+	}
+	// Inspect decoded bytes while the idle guard observes compressed reads.
+	if f.trace != nil {
+		transport = diagnosticTransport{next: transport, trace: f.trace}
 	}
 	var cookies http.CookieJar = jar
 	state, redirectRetry := ctx.Value(redirectRetryKey{}).(*redirectRetryState)

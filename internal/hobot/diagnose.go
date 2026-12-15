@@ -72,7 +72,7 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 		}
 		next = fingerprint
 	}
-	return (&PlainFetcher{Transport: diagnosticTransport{next: next, trace: trace}}).Fetch(ctx, o)
+	return (&PlainFetcher{Transport: next, trace: trace}).Fetch(ctx, o)
 }
 
 // cloudflareFetch reproduces serve's `cloudflare: true` path: solve a pass through
@@ -93,7 +93,7 @@ func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *
 	defer transport.CloseIdleConnections()
 	shipped := shippedConfiguration().Serve
 	solver := newRetryingSolver(newFlareSolverr(solverURL, shipped.SolverTimeout.Duration), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
-	plain := PlainFetcher{Transport: diagnosticTransport{next: transport, trace: trace}}
+	plain := PlainFetcher{Transport: transport, trace: trace}
 	plain.doRequest = func(client *http.Client, req *http.Request, protected bool) (*http.Response, error) {
 		if !protected {
 			return client.Do(req)
