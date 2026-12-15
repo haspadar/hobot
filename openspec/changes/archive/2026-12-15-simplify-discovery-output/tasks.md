@@ -6,5 +6,5 @@
 
 ## Verification
 
-- [ ] Run make check and make docs-check
-- [ ] Resolve two independent Codex reviews and archive this change
+- [x] Run make check and make docs-check
+- [x] Resolve two independent Codex reviews and archive this change
