@@ -93,7 +93,18 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 	stages = append(stages, stage{method: "browser"})
 	report := discoveryReport{Attempts: make([]discoveryAttempt, 0, len(stages))}
 	dead := make(map[string]bool)
-	for _, stage := range stages {
+	total := 0
+	for _, candidate := range stages {
+		for _, route := range routes {
+			if r.routeSupports(route, candidate.method) {
+				total++
+			}
+		}
+	}
+	if r.terminal != nil {
+		r.terminal.total = total
+	}
+	for stageIndex, stage := range stages {
 		for _, route := range routes {
 			if reason := discoveryStop(ctx); reason != "" {
 				report.StopReason = reason
@@ -115,6 +126,13 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			report.Attempts = append(report.Attempts, result.Attempts...)
 			if result.proxyUnavailable {
 				dead[route] = true
+				if r.terminal != nil {
+					for _, pending := range stages[stageIndex+1:] {
+						if r.routeSupports(route, pending.method) {
+							r.terminal.total--
+						}
+					}
+				}
 			}
 			if report.Method == "" && result.Method != "" {
 				report.Method, report.Operation = result.Method, result.Operation
@@ -251,6 +269,7 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	}
 	public := diagnosticPublicOperation(operation)
 	item.Operation = &public
+	item.replaySolver = solver
 	redacted := public.Request.URL != operation.Request.URL
 	if !redacted {
 		payload, err := json.Marshal(public)

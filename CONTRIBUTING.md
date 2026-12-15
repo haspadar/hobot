@@ -22,6 +22,8 @@ This verifies Go source placement, formatting, lint, build, static analysis, and
 HOBOT_REQUIRE_CHROME=1 make check
 ```
 
+`make check` also runs `scripts/check-discovery-terminal.py` against the built CLI and loopback fixtures, checking foreground TTY details, resize, Ctrl+C and terminal restoration, NO_COLOR, local replay, JSON and redirected stdin. This uses Python 3.11+ and Chromium; without Chromium it skips unless `HOBOT_REQUIRE_CHROME=1` is set
+
 Coverage reports are written to `.coverage/coverage.out` and `.coverage/coverage.html`; there is no coverage threshold. GitHub Actions runs `make check` on pull requests and pushes to `main` on `ubuntu-24.04`, with Chrome installed and `HOBOT_REQUIRE_CHROME=1`.
 
 The container CI job runs Hadolint, validates Compose, builds the image, and exercises both transports against a local fixture. To lint locally, run `hadolint Dockerfile` and `docker compose config --quiet`.

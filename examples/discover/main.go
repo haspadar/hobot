@@ -42,6 +42,7 @@ func run() error {
 	}
 	command := exec.Command(*binary, args...)
 	command.Env = append(os.Environ(), "HOME="+directory, "XDG_CONFIG_HOME="+directory, "AppData="+directory)
+	command.Stdin = os.Stdin
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	return command.Run()

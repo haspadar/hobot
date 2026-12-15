@@ -27,7 +27,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	solver := flags.String("flare-solverr", "", "FlareSolverr endpoint; overrides diagnose.solvers (loopback control fixture with --control-fixture)")
 	control := flags.Bool("control-fixture", false, "confirm a local loopback control fixture for the solver-owned reference")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: hobot discover <url> [options]\nOptions may precede or follow the URL; --url <url> remains supported\nTry every method: plain → tls_fingerprint → each configured solver → browser\nSuccess requires matching nonempty 2xx content without a challenge\nRefusals and successes continue; budget, cancellation and unsafe methods stop discovery\nSettings: user configuration directory, hobot/diagnose.json\nDirect only without diagnose.proxy_limit; with a limit, direct after proxies requires direct_last=true\nRequires Chromium and a display or xvfb-run on Linux\nFor authorized read-only sources; browser page-initiated POST is allowed and page actions can repeat\nText: one live terminal row and concise result by default; -v attempts; -vv full safe details and replay commands\n--json keeps the complete report at every verbosity level\nReports hide bodies, cookies and URL query; redacted URLs have no replay command")
+		_, _ = fmt.Fprintln(stderr, "Usage: hobot discover <url> [options]\nOptions may precede or follow the URL; --url <url> remains supported\nTry every method: plain → tls_fingerprint → each configured solver → browser\nSuccess requires matching nonempty 2xx content without a challenge\nRefusals and successes continue; budget, cancellation and unsafe methods stop discovery\nSettings: user configuration directory, hobot/diagnose.json\nDirect only without diagnose.proxy_limit; with a limit, direct after proxies requires direct_last=true\nRequires Chromium and a display or xvfb-run on Linux\nFor authorized read-only sources; browser page-initiated POST is allowed and page actions can repeat\nText: colored compact terminal results by default; d toggles safe details; Ctrl+C stops\nMatching HTTP 200 variants print local hobot fetch --replay commands (7-day lifetime)\nRedirected default: concise result; -v attempts; -vv full safe details and serve commands\n--json keeps the complete report at every verbosity level\nReports hide bodies, cookies and URL query; redacted URLs have no replay command")
 		flags.PrintDefaults()
 	}
 	args, err := discoveryArguments(flags, args)
@@ -117,6 +117,9 @@ func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnos
 	}
 	run := diagnosticRun{routes: routes, discoveryPolicy: c.Diagnose, solver: solverRef, solvers: passSolvers, solverPass: len(passSolvers) > 0, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
 	run.terminal = newDiscoveryTerminal(out, rawURL, asJSON, level)
+	if run.terminal != nil && run.terminal.compact != nil {
+		defer run.terminal.compact.close()
+	}
 	report := run.discover(ctx, rawURL, checks, c.RequestDefaults)
 	if c.Diagnose.ProxyLimit != nil {
 		report.proxyCount = len(diagnosticCandidates(routes))

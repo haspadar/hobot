@@ -28,6 +28,7 @@ trap 'rm -rf "$build"' EXIT
 go build -mod=readonly -o "$build/hobot" ./cmd/hobot
 
 "$GOLANGCI_LINT" run ./...
+python3 -B scripts/check-discovery-terminal.py --binary "$build/hobot"
 mkdir -p .coverage
 go test -mod=readonly -race -shuffle=on -covermode=atomic -coverpkg=./... -coverprofile=.coverage/coverage.out ./...
 go tool cover -func=.coverage/coverage.out
