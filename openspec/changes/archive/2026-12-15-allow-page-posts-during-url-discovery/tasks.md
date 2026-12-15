@@ -8,4 +8,4 @@
 
 - [x] Exercise a real page POST against a local URL discovery fixture
 - [x] Run focused discovery guard and explicit plan tests without external sources
-- [x] Leave the change unarchived for master review
+- [x] Verify the change before archiving

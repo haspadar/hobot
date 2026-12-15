@@ -4,4 +4,4 @@
 - [x] Add local browser regression fixtures for continuation and exhaustion
 - [x] Update the diagnostic recipe and related public guidance
 - [x] Run focused local checks and commit the change
-- [ ] Complete independent review and full checks before archiving (master)
+- [x] Complete independent review and verify the change

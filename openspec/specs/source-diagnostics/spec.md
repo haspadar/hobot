@@ -17,7 +17,7 @@ The CLI SHALL execute only explicitly listed cases sequentially within a shared 
 
 ### Requirement: Stop safely without side effects
 
-Diagnostics SHALL allow bodyless GET/HEAD requests without retries, block other browser network methods, and stop the entire series after HTTP 401/403 or a detected challenge on the main document. A failure from a subresource (image, script, stylesheet, iframe) or selected nested response SHALL NOT count as a refusal; the decision SHALL be based on the main document response. The solver SHALL NOT be used as a fallback after a refusal
+Explicit `--plan` diagnostics SHALL allow bodyless GET/HEAD requests without retries, block other browser network methods, and stop the entire series after HTTP 401/403 or a detected challenge on the main document. A failure from a subresource (image, script, stylesheet, iframe) or selected nested response SHALL NOT count as a refusal; the decision SHALL be based on the main document response. The solver SHALL NOT be used as a fallback after a refusal
 
 #### Scenario: Protection returned a refusal
 
@@ -272,3 +272,63 @@ Diagnostics SHALL exclude a newly attached target from child_target_blocked only
 
 - **WHEN** a newly attached browser_ui target has a different URL
 - **THEN** the existing child target guard still blocks it
+
+### Requirement: Combined URL body conditions
+
+URL discovery SHALL accept repeated --contains, --not-contains, --matches and --not-matches conditions with AND semantics. Substring checks SHALL be case-sensitive and regular expressions SHALL use Go regexp semantics against the response body. Every discovery method SHALL use these conditions. A mismatch SHALL record content_mismatch and continue discovery. Refusals, empty bodies, route behavior and explicit-plan checks SHALL retain their existing rules.
+
+#### Scenario: Mixed conditions fail
+
+- **WHEN** a nonempty successful response violates multiple conditions
+- **THEN** the attempt reports the first violated condition in command-line order as its flag and one-based occurrence within that flag
+- **AND** progress, text and the additive JSON attempt field content_check_failed contain only this label, never condition values
+
+#### Scenario: All conditions pass
+
+- **WHEN** every supplied condition matches a nonempty successful response
+- **THEN** discovery selects the method and does not execute later candidates
+
+#### Scenario: Invalid conditions
+
+- **WHEN** a condition is empty, a regular expression is invalid, or conditions accompany --plan or --print-config
+- **THEN** the command fails before network activity without exposing condition values
+
+### Requirement: Continue URL discovery after browser guards
+
+URL discovery SHALL retain unsafe_method_blocked and child_target_blocked as unsuccessful attempt outcomes and SHALL continue through the remaining eligible routes until success, budget expiry, cancellation or exhaustion. A guarded attempt SHALL NOT select a method or export an Operation. Exhaustion without success SHALL report no_match. Browser method and child-target protections, explicit --plan behavior, route selection and other stopping conditions SHALL remain unchanged.
+
+#### Scenario: Blocked proxy attempt precedes direct success
+
+- **WHEN** a browser attempt through a selected proxy triggers a method or child-target guard and a later permitted direct browser route returns matching content
+- **THEN** the blocked attempt remains visible with its guard outcome and the later browser route is selected successfully
+- **AND** a DELETE blocked by the method guard never reaches the local fixture
+
+#### Scenario: All remaining browser routes are blocked
+
+- **WHEN** every remaining eligible browser attempt triggers a method or child-target guard within the shared budget
+- **THEN** all blocked outcomes remain visible, no method or Operation is selected and discovery ends with no_match
+
+### Requirement: Page POST requests during URL discovery
+
+The browser attempt of `diagnose --url` SHALL allow page-initiated POST without address lists, opt-in flags or confirmation, while its initial request remains GET. Other method and child-target guards, refusal handling, cancellation, deadlines and progression SHALL remain unchanged. Other modes SHALL remain unchanged. Help, documentation and skill SHALL warn callers about repeated actions. Request and response content SHALL NOT be logged.
+
+#### Scenario: Rendering requires a page POST
+
+- **WHEN** a URL discovery browser page sends a POST to obtain the desired content
+- **THEN** the POST reaches the source and the resulting rendered content can qualify the browser attempt
+- **AND** no address list, flag or confirmation is required
+
+#### Scenario: Explicit plans still block POST
+
+- **WHEN** a browser page in `diagnose --plan` initiates a POST
+- **THEN** the POST is blocked under the existing unsafe method behavior
+
+#### Scenario: Other browser methods remain blocked
+
+- **WHEN** a URL discovery page initiates a DELETE request
+- **THEN** the request is blocked and the browser attempt fails under the existing guard behavior
+
+#### Scenario: Discovery repeats an action
+
+- **WHEN** more than one browser attempt executes a page action
+- **THEN** the caller accepts the risk of repeated actions as documented in help, documentation and skill
