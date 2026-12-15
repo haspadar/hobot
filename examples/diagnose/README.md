@@ -41,6 +41,8 @@ Install Chrome or Chromium for URL discovery. Linux without a working display al
 
 Redirected text and `--json` contain the full report without live updates. Successful reports include the selected Operation when available. URL queries and fragments are removed. Redirected text includes a replay command for an unredacted Operation. A redacted report sets `url_redacted` in JSON. For file export, use a plan with `--select` and `--output`.
 
+URL discovery keeps the initial request GET and allows page-initiated POST requests in its browser attempt without address lists, flags or confirmation. Attempts can repeat page actions; the caller accepts this risk. Other method restrictions, child-target guards, refusal handling, cancellation and deadlines remain enabled. `--plan` remains GET/HEAD only and blocks page POST requests. Request and response content is not logged
+
 Discovery is a first-success search through the existing fixed methods, escalating across configured routes (direct only by default, optional direct fallback with proxies). `--plan` is an explicit comparison: it runs every supplied case until a safety or resource stop, even if an earlier case passed. Use it for controlled comparisons and file export. Discovery does not mark untried methods as failed.
 
 Illustrative redirected summaries (the successful report continues with its Operation and, when available, a replay command):
@@ -82,7 +84,7 @@ Each entry contains `method`, `route` (`direct`, `proxy:alias` or `solver-owned`
 | --- | --- |
 | `success` | Matching non-empty 2xx content |
 | `empty_body` | Successful HTTP status with empty content |
-| `content_mismatch` | Non-empty 2xx content does not match `--contains` |
+| `content_mismatch` | Non-empty 2xx content fails a `--contains`, `--not-contains`, `--matches` or `--not-matches` condition |
 | `source_status` | Source status outside 2xx, without a recognized refusal |
 | `error` | Local fetch failed |
 | `headers_unavailable` | Chromium header capture failed or returned no usable headers; no replay occurred |

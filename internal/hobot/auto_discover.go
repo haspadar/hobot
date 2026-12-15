@@ -172,7 +172,7 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		item.Route = "solver-owned"
 	}
 	defer func() { report.Attempts = []discoveryAttempt{item} }()
-	trace := &diagnosticTrace{phase: "setup"}
+	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser"}
 	if r.terminal != nil {
 		finish := r.terminal.attempt(item, trace)
 		defer func() { finish(item) }()

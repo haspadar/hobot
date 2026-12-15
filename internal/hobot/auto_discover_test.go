@@ -242,3 +242,45 @@ func TestDiscoverCapturesHeadersWithoutSendingNavigation(t *testing.T) {
 		t.Fatalf("report=%+v hits=%d", report, hits.Load())
 	}
 }
+
+func TestDiscoverURLAllowsPagePOST(t *testing.T) {
+	browserExecutable(t)
+	setDiagnosticConfig(t, `{"diagnose":{"budget":"45s"},"request_defaults":{"timeout_ms":15000}}`)
+	var posts, gets, other atomic.Int32
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/write" && r.Method == http.MethodPost {
+			posts.Add(1)
+			_, _ = io.WriteString(w, "Pear ready")
+			return
+		}
+		if r.Method != http.MethodGet {
+			other.Add(1)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		gets.Add(1)
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, `<!doctype html><main id="ready">Loading</main><script>
+const request = new XMLHttpRequest();
+request.open('POST', '/write', false);
+request.send('fixture');
+document.querySelector('#ready').textContent = request.responseText;
+</script>`)
+	}))
+	defer source.Close()
+	var out bytes.Buffer
+	err := diagnoseCommand([]string{"--url", source.URL, "--contains=Pear ready", "--json"}, &out, io.Discard)
+	var report discoveryReport
+	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+	if err != nil || report.Method != "browser" || report.Operation == nil || report.StopReason != "" {
+		t.Fatalf("error=%v method=%s stop=%s attempts=%+v", err, report.Method, report.StopReason, report.Attempts)
+	}
+	if posts.Load() != 1 || gets.Load() < 3 || other.Load() != 0 {
+		t.Fatalf("posts=%d gets=%d other=%d", posts.Load(), gets.Load(), other.Load())
+	}
+	if method := report.Operation.Request.Method; method != "" && method != http.MethodGet {
+		t.Fatalf("initial method=%s", report.Operation.Request.Method)
+	}
+}

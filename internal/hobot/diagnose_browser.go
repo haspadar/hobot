@@ -2,15 +2,16 @@ package hobot
 
 import (
 	"context"
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/cdproto/target"
+	"net/http"
 	"os/exec"
 	"runtime"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
@@ -44,9 +45,10 @@ func diagnosticBrowser(ctx context.Context) error {
 			// CDP listeners must not synchronously call CDP. Work is bounded by the tab
 			// context; closeTab cancels outstanding calls before Fetch returns.
 			go func() {
-				if !safeDiagnosticMethod(e.Request.Method) || trace.stopped() {
+				allowed := safeDiagnosticMethod(e.Request.Method) || (trace.allowPagePOST && e.Request.Method == http.MethodPost)
+				if !allowed || trace.stopped() {
 					trace.mu.Lock()
-					if !safeDiagnosticMethod(e.Request.Method) {
+					if !allowed {
 						trace.unsafe = true
 					}
 					trace.mu.Unlock()

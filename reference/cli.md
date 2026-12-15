@@ -22,6 +22,8 @@ Move settings from `--config` or `--proxy-config` into the [diagnostic user file
 
 Set `diagnose.proxy_limit` only in configuration (1–256). Remove an old value of zero for direct-only discovery. With a limit, direct access is allowed only if `direct_last` is true. Check trusted per-user settings with `hobot diagnose --print-config` before accessing a source.
 
+URL discovery keeps the initial request GET and allows page-initiated POST requests in its browser attempt without address lists, flags or confirmation. Attempts can repeat page actions; the caller accepts this risk. Other method restrictions, child-target guards, refusal handling, cancellation and deadlines remain enabled. `--plan` remains GET/HEAD only and blocks page POST requests. Request and response content is not logged
+
 See the [local exercise and report format](../examples/diagnose/) or the [diagnostic skill](../skills/hobot/SKILL.md).
 
 URL discovery records `unsafe_method_blocked` and `child_target_blocked` as unsuccessful browser attempts and continues through remaining eligible routes. Browser protections remain enabled; exhaustion reports `no_match`. This does not change explicit `--plan` behavior

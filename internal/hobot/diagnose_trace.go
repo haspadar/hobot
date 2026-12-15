@@ -15,6 +15,7 @@ type diagnosticHop struct {
 	Status int    `json:"status"`
 }
 type diagnosticTrace struct {
+	allowPagePOST  bool // Immutable; enabled only for the URL discovery browser attempt.
 	childTarget    bool
 	browserCleanup func()
 	mu             sync.Mutex
