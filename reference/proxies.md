@@ -1,0 +1,84 @@
+# Routes and transport settings
+
+[Reference](README.md) · [Recipes](../examples/)
+
+## Proxy routes and concurrency
+
+See the [example proxy config](../examples/proxy-routing/proxies.json). Update the
+endpoint addresses for your environment and start the server:
+
+```sh
+hobot serve --proxy-config examples/proxy-routing/proxies.json
+```
+
+Set `"proxy": "east"` in a `plain` or `browser` operation to use a named endpoint or
+`"proxy": "outbound"` to cycle through a pool. Each concurrent `POST /fetch`
+is an independent operation. For example, two callers selecting `outbound`
+can fetch through different endpoints at the same time. An operation keeps
+its endpoint for the full request chain, redirects and automatic retry.
+Chromium applies the endpoint to the isolated browser context, including
+subresources.
+An omitted `proxy` field uses the usual transport behavior. Unknown routes
+and proxy routing with `cloudflare: true` return HTTP 400. Chromium also
+rejects endpoints with URL credentials and pools containing them.
+
+Endpoint schemes are `http`, `https`, `socks5` and `socks5h`. Credentials may
+be included as URL user information. Keep the configuration file private.
+For Docker, mount the file read-only and use proxy addresses reachable from
+inside the container.
+
+The optional global limit `max_concurrency` is shared across routes and modes,
+in addition to the per-host limit. `--max-concurrency N` overrides the file.
+Zero or omission leaves the global limit unset. Set `browser_concurrency` or
+`--browser-concurrency N` to run multiple isolated Chromium contexts in one
+process. The flag overrides the file, and the default is one. A full limit
+returns HTTP 503.
+
+## Browser TLS fingerprint
+
+A plain operation can make its TLS handshake and HTTP/2 frames look like a real
+browser by setting `tls_fingerprint` to a profile from the tls-client catalog
+(for example `chrome_154`, `firefox_148`, `safari_27_2`):
+
+```json
+{"request":{"url":"https://example.com"},"tls_fingerprint":"chrome_154"}
+```
+
+Omission or an empty string keeps Go's default transport. The profile changes
+only the wire layer — the TLS ClientHello (JA3/JA4) and the HTTP/2 SETTINGS,
+WINDOW_UPDATE and pseudo-header order — while cookie handling, redirects,
+retries, size limits and JSON extraction stay unchanged. It can be combined
+with `cloudflare: true` to earn a FlareSolverr pass and fetch behind Cloudflare
+with the browser fingerprint; it cannot be combined with
+`retry_policy.read_only_post`, and is rejected in browser mode. Unknown names
+return HTTP 400.
+
+The fingerprint does not inject a browser User-Agent or other headers: the
+caller supplies the headers that match the profile, as with the default plain
+transport. A browser TLS fingerprint sent together with Go's default User-Agent
+is a contradiction some protections detect, so always pair the profile with a
+matching User-Agent. With `cloudflare: true` the User-Agent comes from the
+FlareSolverr pass instead of the caller, so the profile should match the
+solver's browser (Chrome). Diagnose can place a fingerprinted plain case before
+a browser case to see whether a source that only checks TLS/HTTP/2 fingerprints
+is served without launching Chromium.
+
+## Cloudflare bypass
+
+A plain request can solve Cloudflare before fetching: set `"cloudflare": true` on the request. Hobot earns the pass through an external FlareSolverr-compatible service, caches it (the `cf_clearance` cookie and User-Agent) per host, and applies it as `Cookie` and `User-Agent` headers. Each protected outgoing request drops its host pass on a network failure or a 403/`Cf-Mitigated` response, including intermediate requests in a chain. Caller cancellation and result processing errors (such as invalid JSON or a body limit) preserve the pass. Browser mode rejects the flag.
+
+The solver is off unless the service is started with its address:
+
+```sh
+go run ./cmd/hobot serve --flare-solverr http://127.0.0.1:8191
+```
+
+Three flags tune the solving:
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--flare-solverr-timeout` | `60s` | Local deadline per solve attempt (at least `1ms`) |
+| `--flare-solverr-attempts` | `3` | Solve attempts in a row before giving up |
+| `--flare-solverr-backoff` | `500ms` | Pause between attempts |
+
+A solve can take its full per-attempt timeout and retries need room, so a Cloudflare request should set a generous `timeout_ms` (up to 300000). Concurrent callers for one host share a solve bounded to five minutes; each caller waits with its own deadline, and its cancellation does not cancel the shared work. Only temporary solver failures (network errors, attempt timeouts, HTTP 429/5xx and challenge failures) are retried. Malformed replies, incomplete passes and other HTTP errors fail immediately.

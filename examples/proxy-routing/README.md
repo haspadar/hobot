@@ -1,6 +1,6 @@
 # Use proxies and run operations concurrently
 
-The operator defines proxy and pool names in the [server configuration](../../README.md#proxy-routes-and-concurrency). Use those names in the top-level `proxy` field. The [example config](proxies.json) defines two local proxy addresses. Set them to reachable proxy endpoints before running `hobot serve --proxy-config examples/proxy-routing/proxies.json`. This example takes the next exit from the `outbound` pool:
+The operator defines proxy and pool names in the [server configuration](../../reference/proxies.md#proxy-routes-and-concurrency). Use those names in the top-level `proxy` field. The [example config](proxies.json) defines two local proxy addresses. Set them to reachable proxy endpoints before running `hobot serve --proxy-config examples/proxy-routing/proxies.json`. This example takes the next exit from the `outbound` pool:
 
 [Request body](request.json)
 
@@ -13,3 +13,17 @@ To run two jobs through specific endpoints, send separate concurrent `POST /fetc
 Use concurrent HTTP calls for independent operations. Items in `requests` run sequentially as one plain operation. The server applies its per-host limit and pacing, plus any configured global limit. To overlap browser operations, set `browser_concurrency` in the configuration or pass `--browser-concurrency` at startup. The browser limit defaults to one. A full limit returns service HTTP 503 with an `error` field.
 
 An unknown name returns HTTP 400. A browser route must use endpoints without URL credentials. Operations using a configured proxy cannot also request `cloudflare: true`.
+
+## One attempt per parallel batch item
+
+For independent concurrent downloads, send a separate operation per item with `retry:false`:
+
+```json
+{"retry":false,"request":{"url":"https://files.example.invalid/file-a"}}
+```
+
+```json
+{"retry":false,"request":{"url":"https://files.example.invalid/file-b"}}
+```
+
+The client may send these API calls concurrently; each is one upstream attempt. Alternatively set `retry_policy:{"attempts":1,"backoff_ms":500}` without `retry`. Do not put batch items in `requests`: that field is a sequential chain. Check the API HTTP code separately from the result's upstream status. See [retry control](../../examples/retry-control/).

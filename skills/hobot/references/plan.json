@@ -1,0 +1,13 @@
+{
+  "cases": [
+    {
+      "name": "page",
+      "transport": "plain",
+      "operation": {
+        "mode": "plain",
+        "request": {"url": "https://example.invalid/catalog"}
+      },
+      "check": {"status": 200, "contains": "Replace with a stable page marker"}
+    }
+  ]
+}

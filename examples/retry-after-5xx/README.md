@@ -56,3 +56,24 @@ Local regressions:
 ```sh
 go test -race -shuffle=on -run '^TestRetryAfter5xx' ./internal/hobot
 ```
+
+## Wait for Retry-After on safe plain 5xx
+
+Use `retry_policy.retry_after_5xx:true` only for a single bodyless plain GET/HEAD
+without Cloudflare. The default is false. Select the intended 5xx in `statuses`
+and keep the entire retry inside one Operation, with the same proxy route and
+overall deadline. The flag may combine with `redirect_hosts`; it does not permit
+foreign hosts outside the allowlist. It rejects POST (including read_only_post),
+browser and request chains
+
+```json
+{"request":{"url":"https://source.example.invalid/start"},"retry_policy":{"attempts":2,"backoff_ms":100,"max_backoff_ms":100,"statuses":[503],"retry_after_5xx":true,"redirect_hosts":["source.example.invalid","catalog.example.invalid"]},"attempt_timeout_ms":1000,"overall_timeout_ms":5000}
+```
+
+A single valid Retry-After integer seconds or HTTP date waits at least backoff
+and the server pause, without truncation to max_backoff_ms. Malformed, empty or
+multiple values, pauses beyond 30 seconds or insufficient overall budget return
+the upstream response without retry. Missing headers retain ordinary selected
+5xx behavior. Unselected statuses, incomplete bodies, 401/403 and challenge remain
+terminal. Run the [executable local redirect → 503 → 200 fixture](../../examples/retry-after-5xx/)
+with one API call and no external sources
