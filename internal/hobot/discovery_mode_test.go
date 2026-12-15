@@ -1,6 +1,7 @@
 package hobot
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestDiscoveryReplayBrowserModeCompatibility(t *testing.T) {
@@ -90,6 +92,9 @@ func TestDiscoverySavesActualBrowserMode(t *testing.T) {
 func TestDiscoveryHeadlessCaptureAndPageIdentity(t *testing.T) {
 	browserExecutable(t)
 	// No real display and no Xvfb are needed. Do not execute a headed browser here.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("DISPLAY", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	var hits atomic.Int32
@@ -102,9 +107,13 @@ func TestDiscoveryHeadlessCaptureAndPageIdentity(t *testing.T) {
 	}))
 	defer server.Close()
 	run := diagnosticRun{}
-	headers, reason := run.prepareHeaders(t.Context(), server.URL, requestDefaults{TimeoutMS: 10000})
-	if reason != "" {
-		t.Fatal(reason)
+	// Exercise the actual capture before CLI redaction. Only the private
+	// loopback fixture is used here, so test failures can identify the stage.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	headers, err := run.captureBrowserHeaders(ctx, server.URL)
+	if err != nil {
+		t.Fatalf("headless header capture: %v", err)
 	}
 	if hits.Load() != 0 || run.closeDisplay != nil || len(run.display) != 0 {
 		t.Fatal("capture sent request or acquired a display")
