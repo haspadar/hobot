@@ -72,7 +72,19 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 			details = append(details, "Offline: "+safeLabel(route))
 		}
 		if len(details) == 0 {
-			details = append(details, "Direct only")
+			if e.total == 0 {
+				details = append(details, "Direct only")
+			} else {
+				details = append(details, "No route selected")
+			}
+		}
+		t.model.Proxies.Tone = discoveryui.Good
+		if e.total > 0 && len(e.down) == e.total {
+			t.model.Proxies.Tone = discoveryui.Bad
+		}
+		if e.total > 0 && e.routes == nil && e.down == nil {
+			details = []string{"Probe interrupted"}
+			t.model.Proxies.Tone = discoveryui.Warning
 		}
 		t.model.Proxies.Details = details
 	case discoveryHeadersStarted:
@@ -80,8 +92,12 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		t.model.Headers.Label = "Headers  capturing"
 	case discoveryHeadersFinished:
 		if e.headers == nil {
+			t.model.Headers.Label = "Headers  unavailable"
+			t.model.Headers.Details = []string{"Header capture did not complete"}
+			t.model.Headers.Tone = discoveryui.Bad
 			break
 		}
+		t.model.Headers.Tone = discoveryui.Good
 		t.model.Headers.Label = "Headers  captured from Chromium"
 		var details []string
 		for _, name := range []string{"User-Agent", "Accept", "Accept-Language"} {

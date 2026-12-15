@@ -58,3 +58,12 @@ func TestTreeAdapterAllowsOnlyPortableHeaders(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+func TestTreeAdapterEndsFailedHeaderCapture(t *testing.T) {
+	adapter := &discoveryTree{view: discoveryui.New(func() {}, false)}
+	adapter.observe(discoveryHeadersStarted{})
+	adapter.observe(discoveryHeadersFinished{})
+	if adapter.model.Headers.Label != "Headers  unavailable" {
+		t.Fatal(adapter.model.Headers.Label)
+	}
+}

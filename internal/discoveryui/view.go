@@ -92,7 +92,7 @@ func New(cancel func(), color bool) *View {
 		w, _ := screen.Size()
 		if w != v.width {
 			v.width = w
-			v.render()
+			v.session.notify()
 		}
 		if first {
 			v.render()
