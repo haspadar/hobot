@@ -45,6 +45,7 @@ type discoveryReport struct {
 	Method             string             `json:"method,omitempty"`
 	Operation          *Operation         `json:"operation,omitempty"`
 	StopReason         string             `json:"stop_reason,omitempty"`
+	proxyCount         int
 	proxyUnavailable   bool
 	URLRedacted        bool `json:"url_redacted,omitempty"`
 }

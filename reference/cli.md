@@ -6,11 +6,11 @@ Build with `go build -o hobot ./cmd/hobot`, or install the published binary
 | --- | --- |
 | `hobot serve` | Start the synchronous HTTP service |
 | `hobot fetch https://example.com/` | Fetch one URL |
-| `hobot discover --url https://example.com/ --contains "Example Domain"` | Try every eligible fetch method and report every result |
+| `hobot discover --url https://example.com/ --contains "Example Domain"` | Try every eligible fetch method and summarize matching methods |
 | `hobot discover --help` | Inspect discovery flags |
 | `hobot discover --print-config` | Inspect effective redacted user configuration |
 
-Discovery runs plain, TLS fingerprint, each configured Cloudflare solver, then browser, even after success or refusal. Every successful replayable attempt emits its own runnable serve command. The first success remains in top-level method and operation fields. Budget, cancellation and unsafe method stops return nonzero even after a success. Plan comparison, selection and file export are removed
+Discovery runs plain, TLS fingerprint, each configured Cloudflare solver, then browser, even after success or refusal. Default text shows the count of distinct proxy endpoints checked (zero in direct-only mode), matching methods and any stop reason. Use `-v` for attempt progress and outcomes; use `-vv` for full safe details and each successful replayable attempt's runnable serve command. The same levels apply when redirecting text to a file; redirected output contains no terminal controls. `--json` always retains the complete report, regardless of verbosity. The first success remains in top-level method and operation fields. Budget, cancellation and unsafe method stops return nonzero even after a success. Plan comparison, selection and file export are removed
 
 Only the trusted `hobot/diagnose.json` user file overrides shipped diagnostic settings. The configuration key remains `diagnose`. Default budget is five minutes; default solvers are flaresolverr at `http://127.0.0.1:8191` and byparr at `http://127.0.0.1:8192`. No proxy limit means direct only; a positive limit (1–256) selects responsive configured proxies and direct requires `direct_last: true`
 

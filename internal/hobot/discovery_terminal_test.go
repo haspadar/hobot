@@ -15,7 +15,7 @@ import (
 
 func TestDiscoveryTerminalStages(t *testing.T) {
 	var out bytes.Buffer
-	view := &discoveryTerminal{out: &out, started: time.Now(), width: 64, color: true}
+	view := &discoveryTerminal{verbosity: 2, out: &out, started: time.Now(), width: 64, color: true}
 	dead := httptest.NewServer(http.NotFoundHandler())
 	dead.Close()
 	routes, err := (proxyConfig{Proxies: map[string]string{"west": dead.URL}}).routes()
@@ -53,7 +53,7 @@ func TestDiscoveryTerminalStages(t *testing.T) {
 
 func TestDiscoveryTerminalMonochrome(t *testing.T) {
 	var out bytes.Buffer
-	view := &discoveryTerminal{out: &out, width: 48}
+	view := &discoveryTerminal{verbosity: 2, out: &out, width: 48}
 	view.headers(map[string]string{"User-Agent": "A\x1b[31m", "Accept": strings.Repeat("x", 130), "Cookie": "secret"}, false)
 	text := out.String()
 	if text == "" || !utf8.ValidString(text) || strings.ContainsAny(text, "\x1b") || strings.Contains(text, "secret") {
@@ -63,7 +63,7 @@ func TestDiscoveryTerminalMonochrome(t *testing.T) {
 
 func TestDiscoveryLiveAttempt(t *testing.T) {
 	var out bytes.Buffer
-	view := &discoveryTerminal{out: &out, width: 80, color: true}
+	view := &discoveryTerminal{verbosity: 2, out: &out, width: 80, color: true}
 	item := discoveryAttempt{Method: "plain", Route: "direct", Outcome: "refusal", SourceStatus: 403}
 	finish := view.attempt(item, &diagnosticTrace{phase: "network"})
 	time.Sleep(250 * time.Millisecond)
@@ -76,7 +76,7 @@ func TestDiscoveryLiveAttempt(t *testing.T) {
 
 func TestDiscoveryTerminalNoDirect(t *testing.T) {
 	var out bytes.Buffer
-	view := &discoveryTerminal{out: &out, started: time.Now(), width: 64}
+	view := &discoveryTerminal{verbosity: 2, out: &out, started: time.Now(), width: 64}
 	view.step(1, "Check proxies")
 	view.probes(2)(nil, []string{"east", "west"})
 	if err := view.finish(discoveryReport{StopReason: "proxy_unavailable"}); err != nil {

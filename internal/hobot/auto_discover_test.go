@@ -132,7 +132,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	c.Diagnose.ProxyLimit = new(1)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
-	if err := diagnoseURL(source.URL, parsedContentChecks(t, "--contains=ready"), nil, false, c, &out, true); err != nil {
+	if err := diagnoseURL(source.URL, parsedContentChecks(t, "--contains=ready"), nil, false, c, &out, true, 0); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -163,7 +163,7 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	// The target is the same loopback server that backs proxy "b"; with
 	// direct_last=false there is no direct route, so success proves the ladder
 	// advanced past the refusing proxy "a" to proxy "b".
-	if err := diagnoseURL(working.URL, parsedContentChecks(t, "--contains=ready"), nil, false, c, &out, true); err != nil {
+	if err := diagnoseURL(working.URL, parsedContentChecks(t, "--contains=ready"), nil, false, c, &out, true, 0); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
 	}
 	var report discoveryReport
@@ -195,13 +195,14 @@ func TestDiscoverHonorsBudget(t *testing.T) {
 
 func TestDiscoverRedactsPublicURL(t *testing.T) {
 	browserExecutable(t)
+	setDiagnosticConfig(t, `{"diagnose":{"solvers":[]}}`)
 	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("q") == "find-me" {
 			_, _ = io.WriteString(w, "fixture")
 		}
 	}))
 	defer donor.Close()
-	for _, format := range [][]string{nil, {"--json"}} {
+	for _, format := range [][]string{nil, {"-v"}, {"-vv"}, {"--json"}} {
 		var out bytes.Buffer
 		if err := diagnoseCommand(append([]string{"--url", donor.URL + "?q=find-me#anchor"}, format...), &out, io.Discard); err != nil {
 			t.Fatal(err)
@@ -209,7 +210,7 @@ func TestDiscoverRedactsPublicURL(t *testing.T) {
 		if strings.Contains(out.String(), "find-me") || strings.Contains(out.String(), "anchor") || strings.Contains(out.String(), "curl") {
 			t.Fatalf("report=%s", &out)
 		}
-		if len(format) > 0 {
+		if len(format) > 0 && format[0] == "--json" {
 			var report discoveryReport
 			if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.URLRedacted || report.Operation == nil || report.Operation.Request.URL != donor.URL {
 				t.Fatalf("report=%s error=%v", &out, err)
