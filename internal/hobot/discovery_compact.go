@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,11 +87,14 @@ func (c *discoveryCompact) row(index int, row discoveryRow, width int) string {
 		}
 		return discoveryProgressRow(fmt.Sprintf("%d/%d %s %s %.1fs", index+1, c.terminal.total, method, verdict, row.elapsed.Seconds()), width)
 	}
-	methodWidth, verdictWidth := 15, 23
-	if width < 75 {
-		methodWidth, verdictWidth = len(method), len(verdict)
+	digits := max(2, len(strconv.Itoa(max(c.terminal.total, index+1))))
+	methodWidth := 15
+	if width < 60 {
+		methodWidth = 11
 	}
-	return discoveryProgressRow(fmt.Sprintf("%2d/%-2d  %-*s  %-*s %6.1fs", index+1, c.terminal.total, methodWidth, method, verdictWidth, verdict, row.elapsed.Seconds()), width)
+	verdictWidth := max(1, min(23, width-1-(2*digits+methodWidth+13)))
+	verdict = discoveryProgressRow(verdict, verdictWidth+1)
+	return discoveryProgressRow(fmt.Sprintf("%*d/%-*d  %-*s  %-*s %6.1fs", digits, index+1, digits, c.terminal.total, methodWidth, method, verdictWidth, verdict, row.elapsed.Seconds()), width)
 }
 
 func compactVerdict(item discoveryAttempt) string {
@@ -119,8 +123,14 @@ func compactVerdict(item discoveryAttempt) string {
 			return status + "Rate limit"
 		}
 		return status + http.StatusText(item.SourceStatus)
+	case "proxy_unavailable":
+		return status + "Proxy offline"
+	case "unsafe_method_blocked":
+		return status + "Unsafe method blocked"
+	case "child_target_blocked":
+		return status + "Child target blocked"
 	default:
-		return status + strings.TrimSpace(discoveryAttemptText(item))
+		return status + "Error"
 	}
 }
 
@@ -276,13 +286,15 @@ func (c *discoveryCompact) finish(report discoveryReport) error {
 		t.write("%s\n", t.paint(amber, "Stopped: "+discoveryStopText(report.StopReason)))
 	}
 	t.write("%d attempts in %.1fs\n", len(c.rows), time.Since(t.started).Seconds())
+	store := &discoveryReplayStore{}
+	defer store.close()
 	warnings := make(map[string]bool)
 	heading := false
 	for _, item := range report.Attempts {
 		if item.Outcome != "success" || item.SourceStatus != 200 || item.Operation == nil || item.Command == "" {
 			continue
 		}
-		id, err := saveDiscoveryReplay(*item.Operation, item.replaySolver)
+		id, err := store.save(*item.Operation, item.replaySolver)
 		if err != nil {
 			if !warnings[err.Error()] {
 				t.write("%s\n", t.paint(amber, "Replay unavailable: "+err.Error()))

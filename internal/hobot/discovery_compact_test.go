@@ -123,3 +123,15 @@ func TestDiscoveryDeadlineBeatsBrowserCancellation(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCompactColumnsStayAligned(t *testing.T) {
+	view := &discoveryTerminal{total: 768}
+	c := &discoveryCompact{terminal: view}
+	for _, width := range []int{40, 60, 80, 100} {
+		first := c.row(0, discoveryRow{item: discoveryAttempt{Method: "plain", Outcome: "success", SourceStatus: 200}}, width)
+		last := c.row(767, discoveryRow{item: discoveryAttempt{Method: "browser", Outcome: "source_status", SourceStatus: 500}}, width)
+		if strings.Index(first, "plain") != strings.Index(last, "browser") || strings.Index(first, "200") != strings.Index(last, "500") {
+			t.Fatalf("width=%d first=%q last=%q", width, first, last)
+		}
+	}
+}

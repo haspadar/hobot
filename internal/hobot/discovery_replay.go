@@ -85,7 +85,25 @@ func safeReplayOperation(o Operation) bool {
 	return o.Request.Method == "" || o.Request.Method == "GET"
 }
 
+type discoveryReplayStore struct {
+	root *os.Root
+	now  time.Time
+	err  error
+}
+
+func (s *discoveryReplayStore) close() {
+	if s.root != nil {
+		_ = s.root.Close()
+	}
+}
+
 func saveDiscoveryReplay(operation Operation, solver diagnosticSolver) (string, error) {
+	store := &discoveryReplayStore{}
+	defer store.close()
+	return store.save(operation, solver)
+}
+
+func (s *discoveryReplayStore) save(operation Operation, solver diagnosticSolver) (string, error) {
 	if operation.Request != nil && operation.Request.Cloudflare && solver.Name == "" {
 		return "", errors.New("one-off solver override cannot be replayed locally; configure a named solver and run discover again")
 	}
@@ -96,13 +114,18 @@ func saveDiscoveryReplay(operation Operation, solver diagnosticSolver) (string, 
 	if err := checked.validate(); err != nil {
 		return "", errors.New("operation is not valid for local replay")
 	}
-	root, err := replayDirectory()
-	if err != nil {
-		return "", err
+	if s.err != nil {
+		return "", s.err
 	}
-	defer func() { _ = root.Close() }()
-	now := time.Now().UTC()
-	cleanupDiscoveryReplays(root, now)
+	if s.root == nil {
+		s.root, s.err = replayDirectory()
+		if s.err != nil {
+			return "", s.err
+		}
+		s.now = time.Now().UTC()
+		cleanupDiscoveryReplays(s.root, s.now)
+	}
+	root, now := s.root, s.now
 	data, err := json.Marshal(discoveryReplay{SolverName: solver.Name, SolverDigest: solverDigest(solver), Version: 1, Created: now, Operation: operation})
 	if err != nil || len(data) > discoveryReplayLimit {
 		return "", errors.New("cannot encode replay operation")
