@@ -43,7 +43,7 @@ Use Python 3.11+ and Node.js 24 with npm for documentation checks. Run `make doc
 1. Read the current [requirements](openspec/specs/) for the affected behavior
 2. Before implementation, create `openspec/changes/<name>/` with a proposal, tasks and specification deltas. Describe observable outcomes in English
 3. Update the [reference](reference/), [recipes](examples/) and [OpenAPI document](openapi.yaml) with the code. Keep the OpenAPI file in JSON-compatible YAML for the Go tests
-4. Run `make check docs-check`. The tests decode published requests, exercise offline extraction and parse the skill and example plans
+4. Run `make check docs-check`. The tests decode published requests, exercise offline extraction and run the discovery recipes
 5. After review, mark verified tasks complete and run `openspec archive <name> --yes`. Commit the updated specs and archive in the same pull request
 
 CI validates OpenAPI and its examples. To repeat that check locally, install `openapi-spec-validator==0.9.0` and `jsonschema==4.26.0` in an isolated Python environment and run `python3 scripts/check-openapi.py`.
