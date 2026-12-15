@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -76,7 +74,7 @@ func TestBrowserWaitCancellation(t *testing.T) {
 	}
 }
 
-func TestBrowserWaitOptionalContentAndExport(t *testing.T) {
+func TestBrowserWaitOptionalContent(t *testing.T) {
 	browser := diagnosticWarmBrowser(t)
 	var calls atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -95,21 +93,7 @@ func TestBrowserWaitOptionalContentAndExport(t *testing.T) {
 	defer target.Close()
 	for _, path := range []string{"/card", "/empty"} {
 		t.Run(path, func(t *testing.T) {
-			cases := diagnosticCases(t, fmt.Sprintf(`{"step_sets":{"settle":[{"action":"wait_for","selector":"main"},{"action":"wait","duration_ms":500}]},"cases":[{"name":"settled","transport":"browser","step_set":"settle","operation":{"mode":"browser","wait_until":"domcontentloaded","timeout_ms":5000,"request":{"url":%q}},"check":{"status":200,"contains":%q}}]}`, target.URL+path, map[string]string{"/card": "Late review", "/empty": "General"}[path]), proxyRoutes{})
-			run := diagnosticTestRun(t, proxyRoutes{})
-			run.browser = browser
-			report := run.execute(t.Context(), cases)
-			if len(report.Cases) != 1 || report.Cases[0].CheckStatus != "pass" {
-				t.Fatalf("report=%+v", report)
-			}
-			file := filepath.Join(t.TempDir(), "operation.json")
-			if err := exportDiagnostic(cases, report, "settled", file); err != nil {
-				t.Fatal(err)
-			}
-			data, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
+			data := []byte(fmt.Sprintf(`{"mode":"browser","wait_until":"domcontentloaded","timeout_ms":5000,"request":{"url":%q},"steps":[{"action":"wait_for","selector":"main"},{"action":"wait","duration_ms":500}]}`, target.URL+path))
 			operation, err := decodeOperation(strings.NewReader(string(data)))
 			if err != nil || len(operation.Steps) != 2 {
 				t.Fatalf("operation=%s err=%v", data, err)
@@ -127,7 +111,7 @@ func TestBrowserWaitOptionalContentAndExport(t *testing.T) {
 			}
 		})
 	}
-	if calls.Load() != 4 {
+	if calls.Load() != 2 {
 		t.Fatalf("navigations=%d", calls.Load())
 	}
 }

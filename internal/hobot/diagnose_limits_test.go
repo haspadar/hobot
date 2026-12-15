@@ -2,60 +2,15 @@ package hobot
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
-
-func diagnosticFixturePlan(target string, count int) diagnosticPlan {
-	plan := diagnosticPlan{}
-	for i := range count {
-		plan.Cases = append(plan.Cases, diagnosticCase{
-			Name: fmt.Sprintf("case-%d", i), Transport: "plain",
-			Operation: Operation{Request: &Request{URL: target}},
-			Check:     diagnosticCheck{Status: 200, Contains: "catalog"},
-		})
-	}
-	return plan
-}
-
-func TestDiagnosticPlanAcceptsLargerExplicitPlans(t *testing.T) {
-	for _, count := range []int{17, 64, 256} {
-		t.Run(fmt.Sprint(count), func(t *testing.T) {
-			var hits atomic.Int32
-			donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				hits.Add(1)
-				_, _ = io.WriteString(w, "catalog")
-			}))
-			defer donor.Close()
-			cases, err := diagnosticFixturePlan(donor.URL, count).prepare(proxyRoutes{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			report := (diagnosticRun{budget: 5 * time.Second}).execute(t.Context(), cases)
-			if len(report.Cases) != count || hits.Load() != int32(count) || diagnosticOutcome(report, false) != nil {
-				t.Fatalf("executed=%d requests=%d stop=%s", len(report.Cases), hits.Load(), report.StopReason)
-			}
-		})
-	}
-}
-
-func TestDiagnosticPlanRejectsInvalidSize(t *testing.T) {
-	for _, count := range []int{0, 257} {
-		if _, err := diagnosticFixturePlan("http://unused.invalid/", count).prepare(proxyRoutes{}); err == nil {
-			t.Fatalf("принят план из %d случаев", count)
-		}
-	}
-}
 
 func TestDiagnoseLimitsPrecedence(t *testing.T) {
 
@@ -93,41 +48,6 @@ func TestDiagnoseRejectsRemovedAttemptConfiguration(t *testing.T) {
 		if err == nil || err.Error() != "invalid config fields or types" {
 			t.Fatalf("значение=%d ошибка=%v", value, err)
 		}
-	}
-}
-
-func TestDiagnosticCommandExecutesFullPlan(t *testing.T) {
-	var hits atomic.Int32
-	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		_, _ = io.WriteString(w, "catalog")
-	}))
-	defer donor.Close()
-	data, err := json.Marshal(diagnosticFixturePlan(donor.URL, 256))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	err = diagnoseCommand([]string{"--plan", configFile(t, string(data)), "--json"}, &out, io.Discard)
-	var report diagnosticReport
-	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil {
-		t.Fatal(decodeErr)
-	}
-	if err != nil || report.StopReason != "" || len(report.Cases) != 256 || hits.Load() != 256 {
-		t.Fatalf("случаев=%d запросов=%d остановка=%s ошибка=%v", len(report.Cases), hits.Load(), report.StopReason, err)
-	}
-}
-
-func TestDiagnosticCancelledPlanDoesNotStartCases(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	cases, err := diagnosticFixturePlan("http://unused.invalid/", 17).prepare(proxyRoutes{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	report := (diagnosticRun{budget: time.Minute}).execute(ctx, cases)
-	if len(report.Cases) != 0 || report.StopReason != "cancelled" || diagnosticOutcome(report, false) == nil {
-		t.Fatalf("report=%+v", report)
 	}
 }
 

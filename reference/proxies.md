@@ -59,9 +59,8 @@ transport. A browser TLS fingerprint sent together with Go's default User-Agent
 is a contradiction some protections detect, so always pair the profile with a
 matching User-Agent. With `cloudflare: true` the User-Agent comes from the
 FlareSolverr pass instead of the caller, so the profile should match the
-solver's browser (Chrome). Diagnose can place a fingerprinted plain case before
-a browser case to see whether a source that only checks TLS/HTTP/2 fingerprints
-is served without launching Chromium.
+solver's browser (Chrome). Discovery tries a fingerprinted plain request before
+Cloudflare solvers and browser, recording every method's outcome.
 
 ## Cloudflare bypass
 

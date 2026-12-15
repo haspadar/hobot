@@ -244,15 +244,3 @@ func TestPlainDelayOverallPolicyBudget(t *testing.T) {
 		}
 	})
 }
-
-func TestPlainDelayDiagnoseRejectsSolverReference(t *testing.T) {
-	var op Operation
-	if err := json.Unmarshal([]byte(`{"delay_before_ms":800,"request":{"url":"http://local.invalid"}}`), &op); err != nil {
-		t.Fatal(err)
-	}
-	routes, _ := proxyConfig{}.routes()
-	plan := diagnosticPlan{Cases: []diagnosticCase{{Name: "local", Transport: "flaresolverr", Operation: op, Check: diagnosticCheck{Status: 200, Contains: "proof"}}}}
-	if _, err := plan.prepare(routes); err == nil {
-		t.Fatal("solver reference silently ignored delay")
-	}
-}

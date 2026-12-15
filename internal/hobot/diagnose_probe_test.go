@@ -38,7 +38,7 @@ func TestDiscoveryOfflineFallback(t *testing.T) {
 				t.Fatalf("report=%s error=%v", out.String(), err)
 			}
 			if allow {
-				if hits.Load() != 1 || len(report.Attempts) != 1 || report.Attempts[0].Method != "plain" || report.Attempts[0].Route != "direct" || report.StopReason != "no_match" {
+				if hits.Load() < 2 || len(report.Attempts) != 3 || report.Attempts[0].Method != "plain" || report.Attempts[0].Route != "direct" || report.StopReason != "no_match" {
 					t.Fatalf("direct hits=%d report=%s", hits.Load(), out.String())
 				}
 			} else if hits.Load() != 0 || len(report.Attempts) != 0 || report.StopReason != "proxy_unavailable" {

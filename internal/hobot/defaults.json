@@ -20,7 +20,8 @@
     "idle_timeout_ms": 0
   },
   "diagnose": {
-    "budget": "5m"
+    "budget": "5m",
+    "solvers": [{"name":"flaresolverr","url":"http://127.0.0.1:8191"},{"name":"byparr","url":"http://127.0.0.1:8192"}]
   },
   "fetch": {
     "timeout_ms": 10000

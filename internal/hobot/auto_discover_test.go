@@ -16,22 +16,39 @@ import (
 	"github.com/chromedp/cdproto/network"
 )
 
-func TestDiscoverFetchMethodStopsAtPlain(t *testing.T) {
+func TestDiscoverReportsEverySuccessfulMethod(t *testing.T) {
 	browserExecutable(t)
 	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "hello donor")
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, "<main>hello donor</main>")
 	}))
 	defer donor.Close()
-
+	setDiagnosticConfig(t, `{"diagnose":{"solvers":[]}}`)
 	var out bytes.Buffer
-	if err := diagnoseCommand([]string{"--url", donor.URL}, &out, io.Discard); err != nil {
+	if err := diagnoseCommand([]string{"--url", donor.URL, "--json"}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Method: plain") {
-		t.Fatalf("unexpected output: %s", out.String())
+	var report discoveryReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(out.String(), "Method: browser") {
-		t.Fatalf("browser should not run when plain succeeds: %s", out.String())
+	if len(report.Attempts) != 3 || report.StopReason != "" {
+		t.Fatalf("report=%s", &out)
+	}
+	for i, method := range []string{"plain", "tls_fingerprint", "browser"} {
+		item := report.Attempts[i]
+		if item.Method != method || item.Outcome != "success" || item.Operation == nil || !strings.HasPrefix(item.Command, "curl -sS http://127.0.0.1:3030/fetch ") {
+			t.Fatalf("attempt=%+v", item)
+		}
+	}
+	for _, asJSON := range []bool{false, true} {
+		out.Reset()
+		if err := writeDiscoveryReport(&out, report, asJSON); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(out.String(), "curl -sS ") != 3 {
+			t.Fatalf("report=%s", &out)
+		}
 	}
 }
 
@@ -122,7 +139,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Attempts) != 2 || report.Attempts[0].Outcome != "refusal" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "direct" || report.Method != "plain" {
+	if len(report.Attempts) != 6 || report.Attempts[0].Outcome != "refusal" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "direct" || report.Method != "plain" {
 		t.Fatalf("report=%s", &out)
 	}
 }
@@ -153,7 +170,7 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Attempts) != 2 || report.Attempts[0].Outcome != "refusal" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "proxy:b" || report.Attempts[1].Outcome != "success" || report.Method != "plain" {
+	if len(report.Attempts) != 6 || report.Attempts[0].Outcome != "refusal" || report.Attempts[0].Route != "proxy:a" || report.Attempts[1].Route != "proxy:b" || report.Attempts[1].Outcome != "success" || report.Method != "plain" {
 		t.Fatalf("report=%s", &out)
 	}
 }
@@ -236,9 +253,9 @@ func TestDiscoverCapturesHeadersWithoutSendingNavigation(t *testing.T) {
 	defer donor.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{fingerprints: fingerprints, budget: 15 * time.Second}
+	run := diagnosticRun{fingerprints: fingerprints, budget: 30 * time.Second}
 	report := run.discover(context.Background(), donor.URL, parsedContentChecks(t, "--contains=matching content"), requestDefaults{TimeoutMS: 10000})
-	if report.Method != "plain" || hits.Load() != 1 || report.Operation == nil || report.Operation.Request.Headers["User-Agent"] == "" {
+	if report.Method != "plain" || hits.Load() < 3 || report.Operation == nil || report.Operation.Request.Headers["User-Agent"] == "" {
 		t.Fatalf("report=%+v hits=%d", report, hits.Load())
 	}
 }

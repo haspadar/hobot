@@ -50,6 +50,6 @@ curl --fail-with-body --max-time 45 -sS "$api" -H 'Content-Type: application/jso
     -d "{\"mode\":\"browser\",\"request\":{\"url\":\"$url\"},\"result\":{\"type\":\"text\",\"selector\":\"h1\"}}" |
     jq -e '.status == 200 and .body == "Container check"'
 # Run URL discovery without a host display and check the first operation.
-"${compose[@]}" exec -T hobot hobot diagnose --url "$url" --contains 'Container check' --json |
+"${compose[@]}" exec -T hobot hobot discover --url "$url" --contains 'Container check' --json |
     jq -e '.method == "plain" and (.attempts | length == 1) and
         (.operation.request.headers["User-Agent"] | contains("Chrome/") and (contains("HeadlessChrome") | not))'

@@ -1,7 +1,6 @@
 package hobot
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,112 +8,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 )
-
-type diagnosticCurlTransport struct{ proxy *url.URL }
-
-// Curl is only an HTTP exchange implementation: PlainFetcher still owns redirects,
-// the operation cookie jar, size limits and JSON extraction.
-func (t diagnosticCurlTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	var config strings.Builder
-	option := func(key, value string) { config.WriteString(key + " = " + strconv.Quote(value) + "\n") }
-	option("url", req.URL.String())
-	option("request", req.Method)
-	option("proxy", "")
-	option("noproxy", "")
-	if t.proxy != nil {
-		option("proxy", t.proxy.String())
-	}
-	if req.Method == "HEAD" {
-		config.WriteString("head\n")
-	}
-	for name, values := range req.Header {
-		for _, value := range values {
-			option("header", name+": "+value)
-		}
-	}
-	command := exec.CommandContext(req.Context(), "curl", "--disable", "--silent", "--raw", "--suppress-connect-headers", "--dump-header", "-", "--config", "-")
-	command.Stdin = strings.NewReader(config.String())
-	pipe, err := command.StdoutPipe()
-	if err != nil {
-		return nil, errors.New("could not open curl output")
-	}
-	if err := command.Start(); err != nil {
-		_ = pipe.Close()
-		return nil, errors.New("reference curl did not start")
-	}
-	reader := bufio.NewReader(io.LimitReader(pipe, int64(defaultPlainBase64Limit)+(64<<10)))
-	for i := 0; i < 16; i++ {
-		// curl's HTTP/2 and HTTP/3 dump uses "HTTP/2" / "HTTP/3".
-		// net/http's HTTP message parser requires the equivalent dotted version.
-		line, readErr := reader.ReadString('\n')
-		if readErr != nil {
-			_ = pipe.Close()
-			_ = command.Process.Kill()
-			_ = command.Wait()
-			return nil, errors.New("could not read curl headers")
-		}
-		if strings.HasPrefix(line, "HTTP/2 ") {
-			line = "HTTP/2.0 " + strings.TrimPrefix(line, "HTTP/2 ")
-		}
-		if strings.HasPrefix(line, "HTTP/3 ") {
-			line = "HTTP/3.0 " + strings.TrimPrefix(line, "HTTP/3 ")
-		}
-		reader = bufio.NewReader(io.MultiReader(strings.NewReader(line), reader))
-		response, err := http.ReadResponse(reader, req)
-		if err != nil {
-			_ = pipe.Close()
-			_ = command.Process.Kill()
-			_ = command.Wait()
-			return nil, errors.New("invalid curl HTTP response")
-		}
-		if response.StatusCode >= 100 && response.StatusCode < 200 {
-			_ = response.Body.Close()
-			continue
-		}
-		response.Body = &diagnosticCurlBody{ReadCloser: response.Body, pipe: pipe, command: command}
-		return response, nil
-	}
-	_ = pipe.Close()
-	_ = command.Process.Kill()
-	_ = command.Wait()
-	return nil, errors.New("too many interim curl responses")
-}
-
-type diagnosticCurlBody struct {
-	io.ReadCloser
-	pipe    io.ReadCloser
-	command *exec.Cmd
-	eof     bool
-}
-
-func (b *diagnosticCurlBody) Read(p []byte) (int, error) {
-	n, err := b.ReadCloser.Read(p)
-	if errors.Is(err, io.EOF) {
-		b.eof = true
-	}
-	return n, err
-}
-func (b *diagnosticCurlBody) Close() error {
-	closeErr := b.ReadCloser.Close()
-	_ = b.pipe.Close()
-	if !b.eof {
-		_ = b.command.Process.Kill()
-	}
-	waitErr := b.command.Wait()
-	if closeErr != nil {
-		return closeErr
-	}
-	if b.eof && waitErr != nil {
-		return errors.New("reference curl did not complete the exchange")
-	}
-	return nil
-}
 
 func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, trace *diagnosticTrace) (Result, error) {
 	diagnosticPhase(ctx, "solver")

@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -193,34 +191,4 @@ func containsGREASE(data []byte) bool {
 		}
 	}
 	return false
-}
-
-func TestDiagnoseFingerprintCaseAndExport(t *testing.T) {
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "fingerprinted")
-	}))
-	defer target.Close()
-
-	cases := diagnosticCases(t, `{"cases":[{"name":"fingerprint","transport":"plain","operation":{"request":{"url":"`+target.URL+`"},"tls_fingerprint":"chrome_154"},"check":{"status":200,"contains":"fingerprinted"}}]}`, proxyRoutes{})
-	report := diagnosticTestRun(t, proxyRoutes{}).execute(context.Background(), cases)
-	item := report.Cases[0]
-	if item.SourceStatus != http.StatusOK || item.CheckStatus != "pass" || !strings.Contains(item.Defaults, "tls-client") {
-		t.Fatalf("%+v", item)
-	}
-
-	path := filepath.Join(t.TempDir(), "operation.json")
-	if err := exportDiagnostic(cases, report, "fingerprint", path); err != nil {
-		t.Fatal(err)
-	}
-	payload, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	operation, err := decodeOperation(bytes.NewReader(payload))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if operation.TLSFingerprint != "chrome_154" {
-		t.Fatalf("fingerprint not exported: %s", payload)
-	}
 }

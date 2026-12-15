@@ -21,7 +21,7 @@ func TestDiagnoseBrowserSelectorIsNotNetworkTimeout(t *testing.T) {
 	run.browser = browser
 	run.budget = 45 * time.Second
 	cases := diagnosticCases(t, `{"cases":[{"name":"present","transport":"browser","operation":{"mode":"browser","timeout_ms":30000,"request":{"url":"`+target.URL+`"},"result":{"type":"text","selector":"#ready"}},"check":{"status":200,"contains":"stable fixture"}},{"name":"absent","transport":"browser","operation":{"mode":"browser","timeout_ms":700,"request":{"url":"`+target.URL+`"},"result":{"type":"text","selector":"h1"}},"check":{"status":200,"contains":"stable fixture"}}]}`, proxyRoutes{})
-	report := run.execute(context.Background(), cases)
+	report := runFetchFixtures(context.Background(), run, cases)
 	if len(report.Cases) != 2 {
 		t.Fatalf("%+v", report)
 	}
@@ -46,8 +46,8 @@ func TestDiagnoseBrowserBlocksSideEffects(t *testing.T) {
 	browser := diagnosticWarmBrowser(t)
 	run := diagnosticTestRun(t, proxyRoutes{})
 	run.browser = browser
-	cases := diagnosticCases(t, `{"step_sets":{"send":[{"action":"click","selector":"#send"},{"action":"wait_for","selector":"#never"}]},"cases":[{"name":"blocked","transport":"browser","step_set":"send","operation":{"mode":"browser","timeout_ms":3000,"request":{"url":"`+target.URL+`"}},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
-	report := run.execute(context.Background(), cases)
+	cases := diagnosticCases(t, `{"cases":[{"name":"blocked","transport":"browser","operation":{"mode":"browser","timeout_ms":3000,"steps":[{"action":"click","selector":"#send"},{"action":"wait_for","selector":"#never"}],"request":{"url":"`+target.URL+`"}},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
+	report := runFetchFixtures(context.Background(), run, cases)
 	if posts.Load() != 0 || report.Cases[0].ClientStatus != "unsafe_method_blocked" || report.Cases[0].Phase != "steps" {
 		t.Fatalf("posts=%d %+v", posts.Load(), report)
 	}
@@ -66,7 +66,7 @@ func TestDiagnoseBrowserStopsChallengeBeforeSteps(t *testing.T) {
 	run := diagnosticTestRun(t, proxyRoutes{})
 	run.browser = browser
 	cases := diagnosticCases(t, `{"cases":[{"name":"challenge","transport":"browser","operation":{"mode":"browser","request":{"url":"`+target.URL+`"},"steps":[{"action":"click","selector":"#next"}]},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
-	report := run.execute(context.Background(), cases)
+	report := runFetchFixtures(context.Background(), run, cases)
 	if next.Load() != 0 || report.StopReason != "refusal" || report.Cases[0].SourceStatus != 200 {
 		t.Fatalf("clicks=%d %+v", next.Load(), report)
 	}
@@ -82,7 +82,7 @@ func TestDiagnoseBrowserChallengeInRefusedStatusBody(t *testing.T) {
 	run := diagnosticTestRun(t, proxyRoutes{})
 	run.browser = browser
 	cases := diagnosticCases(t, `{"cases":[{"name":"challenge","transport":"browser","operation":{"mode":"browser","request":{"url":"`+target.URL+`"}},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
-	report := run.execute(context.Background(), cases)
+	report := runFetchFixtures(context.Background(), run, cases)
 	if report.StopReason != "refusal" || report.Cases[0].ClientStatus != "refusal" {
 		t.Fatalf("%+v", report)
 	}
@@ -104,7 +104,7 @@ func TestDiagnoseBrowserIgnoresSubresourceRefusal(t *testing.T) {
 	run := diagnosticTestRun(t, proxyRoutes{})
 	run.browser = browser
 	cases := diagnosticCases(t, `{"cases":[{"name":"doc","transport":"browser","operation":{"mode":"browser","request":{"url":"`+target.URL+`"}},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
-	report := run.execute(context.Background(), cases)
+	report := runFetchFixtures(context.Background(), run, cases)
 	if forbidden.Load() == 0 || report.StopReason == "refusal" || report.Cases[0].ClientStatus == "refusal" || report.Cases[0].CheckStatus != "pass" {
 		t.Fatalf("forbidden=%d %+v", forbidden.Load(), report)
 	}
@@ -126,13 +126,13 @@ func TestDiagnoseBrowserIgnoresIframeRefusal(t *testing.T) {
 	run := diagnosticTestRun(t, proxyRoutes{})
 	run.browser = browser
 	cases := diagnosticCases(t, `{"cases":[{"name":"doc","transport":"browser","operation":{"mode":"browser","request":{"url":"`+target.URL+`"}},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
-	report := run.execute(context.Background(), cases)
+	report := runFetchFixtures(context.Background(), run, cases)
 	if frame.Load() == 0 || report.StopReason == "refusal" || report.Cases[0].ClientStatus == "refusal" || report.Cases[0].CheckStatus != "pass" || report.Cases[0].SourceStatus != 200 {
 		t.Fatalf("frame=%d %+v", frame.Load(), report)
 	}
 }
 
-func TestDiagnoseBrowserResponseBodyRefusalDoesNotStopPlan(t *testing.T) {
+func TestDiscoverBrowserResponseBodyRefusalDoesNotStopAttempts(t *testing.T) {
 	var api atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api" {
@@ -152,7 +152,7 @@ func TestDiagnoseBrowserResponseBodyRefusalDoesNotStopPlan(t *testing.T) {
 		{"name":"ajax","transport":"browser","operation":{"mode":"browser","request":{"url":"`+target.URL+`"},"steps":[{"action":"click","selector":"#send","wait_for_response":{"method":"GET","url":"`+target.URL+`/api","save_as":"api"}}],"result":{"type":"response_body","from":"api"}},"check":{"status":403,"contains":"denied"}},
 		{"name":"after","transport":"plain","operation":{"mode":"plain","request":{"url":"`+target.URL+`"}},"check":{"status":200,"contains":"fixture"}}
 	]}`, proxyRoutes{})
-	report := run.execute(context.Background(), cases)
+	report := runFetchFixtures(context.Background(), run, cases)
 	if api.Load() == 0 || report.StopReason != "" || len(report.Cases) != 2 || report.Cases[0].ClientStatus == "refusal" {
 		t.Fatalf("api=%d %+v", api.Load(), report)
 	}
@@ -177,7 +177,7 @@ func TestDiagnoseBrowserBlocksPopupBeforeItsScript(t *testing.T) {
 	run := diagnosticTestRun(t, proxyRoutes{})
 	run.browser = browser
 	cases := diagnosticCases(t, `{"cases":[{"name":"popup","transport":"browser","operation":{"mode":"browser","timeout_ms":2000,"request":{"url":"`+target.URL+`"},"steps":[{"action":"wait_for","selector":"#never"}]},"check":{"status":200,"contains":"fixture"}}]}`, proxyRoutes{})
-	report := run.execute(context.Background(), cases)
+	report := runFetchFixtures(context.Background(), run, cases)
 	if posts.Load() != 0 || report.Cases[0].ClientStatus != "child_target_blocked" {
 		t.Fatalf("posts=%d %+v", posts.Load(), report)
 	}
@@ -205,7 +205,7 @@ func TestDiagnoseBrowserNamedProxy(t *testing.T) {
 	run := diagnosticTestRun(t, routes)
 	run.browser = browser
 	cases := diagnosticCases(t, `{"cases":[{"name":"proxy","transport":"browser","operation":{"mode":"browser","proxy":"fixture","request":{"url":"http://source.invalid/"},"result":{"type":"text","selector":"#ready"}},"check":{"status":200,"contains":"fixture"}}]}`, routes)
-	report := run.execute(context.Background(), cases)
+	report := runFetchFixtures(context.Background(), run, cases)
 	if hits.Load() < 1 || report.Cases[0].CheckStatus != "pass" || report.Cases[0].Route != "proxy:fixture" {
 		t.Fatalf("hits=%d %+v", hits.Load(), report)
 	}

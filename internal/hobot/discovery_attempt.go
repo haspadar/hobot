@@ -7,11 +7,13 @@ import (
 
 // discoveryAttempt contains only bounded classifications, never upstream data.
 type discoveryAttempt struct {
-	ContentCheckFailed string `json:"content_check_failed,omitempty"`
-	Method             string `json:"method"`
-	Route              string `json:"route"`
-	SourceStatus       int    `json:"source_status,omitempty"`
-	Outcome            string `json:"outcome"`
+	Operation          *Operation `json:"operation,omitempty"`
+	Command            string     `json:"command,omitempty"`
+	ContentCheckFailed string     `json:"content_check_failed,omitempty"`
+	Method             string     `json:"method"`
+	Route              string     `json:"route"`
+	SourceStatus       int        `json:"source_status,omitempty"`
+	Outcome            string     `json:"outcome"`
 }
 
 func discoveryOutcome(result Result, err error, ctx context.Context) string {

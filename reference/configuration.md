@@ -4,13 +4,13 @@
 
 ## Configuration
 
-Shipped configurable defaults live in [`defaults.json`](../internal/hobot/defaults.json), embedded in the standalone binary. For serve and fetch, use one optional partial `--config` override; explicitly supplied flags win. Serve and diagnose use the same `request_defaults`, while Operation fields express the caller's own requirements. See [configuration scope, precedence, API value semantics and the executable local example](../examples/configuration/)
+Shipped configurable defaults live in [`defaults.json`](../internal/hobot/defaults.json), embedded in the standalone binary. For serve and fetch, use one optional partial `--config` override; explicitly supplied flags win. Serve and discover use the same `request_defaults`, while Operation fields express the caller's own requirements. See [configuration scope, precedence, API value semantics and the executable local example](../examples/configuration/)
 
 ```sh
 hobot serve --config examples/configuration/override.json --timeout-ms 4000 --print-config
 ```
 
-Diagnose reads only the trusted per-user configuration; see [persistent diagnostic routes](../examples/diagnose/#persistent-diagnostic-routes). Serve does not read it
+Discover reads only the trusted per-user configuration; see [persistent diagnostic routes](../examples/discover/#persistent-diagnostic-routes). Serve does not read it
 
 `--print-config` shows effective settings with proxy and solver endpoints redacted, without making requests. Help takes its defaults from the bundled file. For serve, the compatibility flag `--proxy-config` remains available separately from `--config`
 

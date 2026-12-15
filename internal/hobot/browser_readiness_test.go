@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -134,38 +132,6 @@ func TestBrowserReadinessResponsesAndRetry(t *testing.T) {
 				t.Fatalf("calls=%d actions=%d result=%+v", calls.Load(), actions.Load(), result)
 			}
 		})
-	}
-}
-
-func TestBrowserReadinessDiagnosticExport(t *testing.T) {
-	browser := diagnosticWarmBrowser(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/hang" {
-			<-r.Context().Done()
-			return
-		}
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(w, `<p>Ready</p><img src="/hang">`)
-	}))
-	defer target.Close()
-	cases := diagnosticCases(t, fmt.Sprintf(`{"cases":[{"name":"dom","transport":"browser","operation":{"mode":"browser","wait_until":"domcontentloaded","timeout_ms":2000,"request":{"url":%q}},"check":{"status":200,"contains":"Ready"}}]}`, target.URL), proxyRoutes{})
-	run := diagnosticTestRun(t, proxyRoutes{})
-	run.browser = browser
-	report := run.execute(t.Context(), cases)
-	if report.Cases[0].CheckStatus != "pass" {
-		t.Fatalf("report=%+v", report)
-	}
-	path := filepath.Join(t.TempDir(), "operation.json")
-	if err := exportDiagnostic(cases, report, "dom", path); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	exported, err := decodeOperation(strings.NewReader(string(data)))
-	if err != nil || exported.WaitUntil != "domcontentloaded" {
-		t.Fatalf("operation=%s err=%v", data, err)
 	}
 }
 

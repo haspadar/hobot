@@ -1,0 +1,345 @@
+## REMOVED Requirements
+
+### Requirement: Explicit bounded diagnostics
+
+**Reason**: Explicit plans and file export are removed
+**Migration**: Use `hobot discover --url` and the per-success serve commands
+
+### Requirement: Safe report and portable scenario
+
+**Reason**: Explicit plans and file export are removed
+**Migration**: Use `hobot discover --url` and the per-success serve commands
+
+### Requirement: Explicit selection exit status
+
+**Reason**: Explicit plans and file export are removed
+**Migration**: Use `hobot discover --url` and the per-success serve commands
+
+### Requirement: Diagnostic plan bounds
+
+**Reason**: Explicit plans and file export are removed
+**Migration**: Use `hobot discover --url` and the per-success serve commands
+
+## MODIFIED Requirements
+
+### Requirement: Automatic fetch-method discovery by URL
+
+The discover CLI SHALL accept URL-only discovery and reject the old command and plan flags. It SHALL try every eligible route for plain, tls_fingerprint, each configured cloudflare solver, then browser, even after success or refusal. Success requires matching nonempty 2xx content without a challenge. Budget, cancellation and unsafe methods SHALL stop execution. Existing content checks, child-target guards, route eligibility, header preparation and redaction SHALL remain enforced.
+
+#### Scenario: All methods work
+
+- **WHEN** plain returns matching content
+- **THEN** discovery still tries fingerprint, every configured solver and browser
+
+#### Scenario: Plain is enough
+
+- **WHEN** a plain request returns real content
+- **THEN** the CLI reports plain success and continues through every eligible later method, including browser
+
+#### Scenario: Browser headers are enough
+
+- **WHEN** at least one route is eligible
+- **THEN** discovery SHALL intercept and abort a headed Chromium navigation before the first source request and reuse its User-Agent and any available Accept and Accept-Language values on plain and fingerprint attempts
+- **AND** if capture fails or the user agent is absent, headless or the Go default, discovery SHALL report headers_unavailable with zero source attempts
+
+#### Scenario: Fingerprint is enough
+
+- **WHEN** plain returns no matching content without an access refusal but a fingerprinted request returns real content
+- **THEN** the CLI reports the fingerprinted method and includes a per-success Operation and replay command with `tls_fingerprint`, then continues
+
+#### Scenario: Refusal is not success
+
+- **WHEN** a method returns a 401/403 status, a Cf-Mitigated challenge, or a recognized challenge body
+- **THEN** that method SHALL NOT count as successful and discovery SHALL continue with the next route or method
+
+#### Scenario: Proxies precede direct
+
+- **WHEN** configured proxy routes are selected for discovery and a method does not succeed
+- **THEN** that method SHALL be tried through eligible selected proxies, followed by direct access only when direct_last is enabled
+
+#### Scenario: Full browser is required
+
+- **WHEN** only a Chromium request returns real content
+- **THEN** the CLI reports the browser method
+
+#### Scenario: Exact content check
+
+- **WHEN** `--contains` is supplied and a method's body does not contain that text
+- **THEN** that method SHALL NOT count as successful
+
+#### Scenario: Discovery uses shared bounds
+
+- **WHEN** the overall budget or cancellation is reached
+- **THEN** discovery does not start another stage and reports why it stopped
+
+#### Scenario: Public report excludes query
+
+- **WHEN** a result is reported for a URL with a public query or fragment
+- **THEN** text and JSON omit those values and the report omits the replay command
+
+#### Scenario: Solver is local reference only
+
+- **WHEN** a solver-owned reference is explicitly selected with --control-fixture
+- **THEN** both endpoints must be loopback and the operator must confirm the fixture before any network call
+- **AND** a solver result has no replayable Operation
+
+#### Scenario: Discovery on a Linux server
+
+- **WHEN** no display is available or the native Chromium launch fails on Linux
+- **THEN** discovery SHALL try an isolated Xvfb display before giving up, without counting browser preparation as a source attempt
+- **AND** Chromium SHALL close after header preparation and reopen for the browser fetch after every earlier method, including successes
+
+### Requirement: Ordered discovery verdicts
+
+Discovery SHALL report every started attempt in order with method, safe route, source status and stable outcome. Each successful replayable attempt SHALL include a safe Operation and runnable serve curl command in text and JSON. Reports SHALL hide raw errors, bodies, cookies, secrets and URL parameters. Commands SHALL be omitted for redacted URLs and solver-owned references. Budget, cancellation and unsafe stops SHALL remain nonzero even after success.
+
+#### Scenario: Multiple successes
+
+- **WHEN** plain and browser succeed
+- **THEN** both attempts and their individual replay commands are reported
+
+#### Scenario: First request succeeds
+
+- **WHEN** plain returns matching non-empty 2xx content
+- **THEN** the successful plain attempt is recorded and all eligible later methods still run
+
+#### Scenario: Failed attempts remain visible
+
+- **WHEN** earlier methods return empty content, mismatched content, another source status, error, refusal or timeout before a successful method
+- **THEN** their individual safe outcomes remain visible before the successful entry
+
+#### Scenario: Stopped methods are not failures
+
+- **WHEN** budget or cancellation stops the run
+- **THEN** only started methods appear and the final stopping reason is retained
+
+### Requirement: discover-cloudflare-pass
+
+The discover ladder SHALL try every configured solver in order between tls_fingerprint and browser, without stopping after a solved pass. Each solver SHALL receive a separate named attempt. Only the pass-applied matching nonempty 2xx response without a challenge proves success. Each success SHALL yield a plain Operation with cloudflare: true. Refusals and failures SHALL continue to the next solver and browser.
+
+#### Scenario: Two solvers succeed
+
+- **WHEN** both solvers return passes that fetch matching content
+- **THEN** both successes are reported and browser is attempted afterwards
+
+#### Scenario: Cloudflare is enough
+
+- **WHEN** plain and fingerprinted attempts return no matching content and a configured solver returns a pass that fetches matching content
+- **THEN** discovery reports the cloudflare success with a plain Operation and replay command using `cloudflare: true`, then continues to the next solver and browser
+
+#### Scenario: A later solver wins
+
+- **WHEN** the first configured solver fails to solve and a later solver returns a pass that fetches matching content
+- **THEN** discovery reports the cloudflare success with the later solver's name and continues through all remaining solvers and browser
+
+#### Scenario: Solve does not prove the fetch
+
+- **WHEN** a solver replies ok but the pass-applied fetch does not return matching 2xx content without a challenge
+- **THEN** the cloudflare method SHALL NOT count as successful and discovery tries the next solver
+
+#### Scenario: Cloudflare is refused
+
+- **WHEN** the pass-applied request returns 401/403, a Cf-Mitigated challenge or a recognized challenge body
+- **THEN** the attempt is recorded as a refusal and discovery continues to the next solver and then to browser
+
+#### Scenario: Browser is not solved
+
+- **WHEN** only Chromium returns matching content
+- **THEN** discovery reports browser and does not apply a solver pass to browser
+
+### Requirement: real-solver-target
+
+Discovery SHALL try every ordered diagnose.solvers endpoint, or the single --flare-solverr override, against the real target. Shipped defaults SHALL set budget to 5m and list flaresolverr at http://127.0.0.1:8191 then byparr at http://127.0.0.1:8192. An empty override SHALL disable solvers. Explicit control fixtures SHALL require loopback source and solver endpoints without replay. Solver timeout, retries and backoff SHALL use shipped serve defaults.
+
+#### Scenario: Default solver list
+
+- **WHEN** no solver override is provided
+- **THEN** discovery tries flaresolverr then byparr before browser
+
+#### Scenario: Solver against a real source
+
+- **WHEN** a caller supplies `--url https://example.com/ --flare-solverr http://127.0.0.1:8191` without `--control-fixture`
+- **THEN** discovery runs the cloudflare method against the real target using that single endpoint
+
+#### Scenario: Configured solver default
+
+- **WHEN** `diagnose.solvers` lists several named endpoints and a caller supplies `--url https://example.com/` without `--flare-solverr`
+- **THEN** discovery runs the cloudflare method trying every solver in list order, even after success
+
+#### Scenario: Control fixture stays restricted
+
+- **WHEN** a caller supplies `--control-fixture`
+- **THEN** both solver and source must be loopback, as before, and the solver-owned reference runs without producing a replayable Operation
+
+### Requirement: Stop safely without side effects
+
+Discovery SHALL keep the initial request GET, allow page-initiated browser POST, and block other unsafe methods. Main-document 401/403 or challenges SHALL be refusals that continue discovery. Subresource and selected nested-response refusals SHALL NOT become main-document refusals. Child targets SHALL remain guarded.
+
+#### Scenario: Protection returned a refusal
+
+- **WHEN** any attempt receives 401/403 or a challenge on the main document
+- **THEN** the attempt is a refusal and all eligible remaining methods continue
+
+#### Scenario: A subresource was refused
+
+- **WHEN** the document returns 2xx but a subresource or iframe returns 401/403 or a challenge
+- **THEN** the refusal SHALL NOT count as a document refusal
+
+#### Scenario: A selected nested response was refused
+
+- **WHEN** the document returns 2xx but a nested selected response returns 401/403 or a challenge
+- **THEN** the document refusal decision SHALL remain based on the main document
+
+### Requirement: Browser TLS fingerprint before browser launch
+
+Discovery SHALL try tls_fingerprint after plain and before cloudflare solvers and browser. A successful fingerprint attempt SHALL include an Operation retaining tls_fingerprint and its replay command.
+
+#### Scenario: Fingerprinted plain case precedes browser
+
+- **WHEN** discovery starts with eligible routes
+- **THEN** fingerprinted requests run before browser regardless of plain success
+
+### Requirement: Diagnostic attempt count removal
+
+The discover CLI SHALL reject --max-attempts. Configuration SHALL reject diagnose.max_attempts and effective configuration SHALL omit it. Discovery SHALL impose no attempt-count cap and SHALL try every eligible method and route until exhaustion, budget, cancellation or an unsafe stop.
+
+#### Scenario: Removed CLI option
+
+- **WHEN** discover receives --max-attempts
+- **THEN** it rejects the unknown flag before network activity
+
+#### Scenario: Removed configuration setting
+
+- **WHEN** configuration contains diagnose.max_attempts
+- **THEN** it rejects the unknown field before network activity
+
+#### Scenario: Discovery exhausts candidates
+
+- **WHEN** the budget permits executing all available discovery candidates
+- **THEN** discovery tries every supported candidate, including after successes, without an attempt-count stop
+
+### Requirement: check-discovery-proxies
+
+With a proxy limit, discovery SHALL probe distinct configured endpoints concurrently within the run budget without contacting the source. It SHALL select responsive routes in alias order and report unavailable aliases separately. When all proxies fail and direct_last permits direct, discovery SHALL run every eligible direct method. Without that permission no direct request is allowed.
+
+#### Scenario: Consumer contract
+
+- **WHEN** all configured proxy endpoints are unreachable and direct_last=true
+- **THEN** the report shows unavailable aliases and the full direct ladder, even after success or refusal
+
+### Requirement: Trusted diagnose routes
+
+Discover SHALL load os.UserConfigDir()/hobot/diagnose.json, ignoring cwd configuration. Missing user configuration SHALL preserve existing behavior. Invalid user configuration SHALL fail closed. CLI flags SHALL NOT replace the user file.
+
+#### Scenario: Configured route discovery
+
+- **WHEN** diagnose.proxy_limit is set to a value from 1 through 256
+- **THEN** discovery selects up to that many responsive distinct endpoints in sorted alias order, appending direct only when direct_last=true
+
+#### Scenario: Connection failure
+
+- **WHEN** connecting to the selected proxy fails before a source response
+- **THEN** discovery may try the next configured route within the shared limits
+
+#### Scenario: Source contacted
+
+- **WHEN** a source responds, including mismatch, HTTP error or challenge
+- **THEN** the attempt is recorded and discovery continues with the next route or method within the shared limits, without changing the route of an in-flight request
+
+#### Scenario: Unsupported proxy transport
+
+- **WHEN** a transport cannot honor an explicit proxy
+- **THEN** it never sends a direct request
+
+#### Scenario: Shared proxy configuration
+
+- **WHEN** diagnose.proxy_config names an absolute existing legacy proxy file
+- **THEN** diagnose reads it at each startup and rejects conflicts with inline proxies or pools before sending requests
+
+
+### Requirement: keep-diagnostic-proxy-limit-in-config
+Only configuration diagnose.proxy_limit SHALL control the proxy count. CLI help SHALL describe direct-only discovery when absent and direct_last opt-in when set.
+
+#### Scenario: Consumer contract
+- **WHEN** a caller passes --proxy-limit or --proxy_limit
+- **THEN** discover rejects the unknown flag before starting discovery
+
+
+### Requirement: configure-diagnostic-limits-in-files
+Discover SHALL take budgets, request timeouts and automatic route limits from configuration only. Only the standard user file may override shipped diagnose settings. No path override is accepted. Serve and fetch SHALL retain their existing flags.
+
+#### Scenario: Consumer contract
+- **WHEN** a caller supplies --budget, --timeout-ms, --idle-timeout-ms , --config or --proxy-config to discover
+- **THEN** the command fails before starting any request
+
+
+### Requirement: Live discovery output
+Interactive URL discovery SHALL show proxy checks, each active attempt with method, safe route, phase and elapsed time, then its outcome and all successes and their replay commands or the stop reason. It SHALL distinguish upstream refusals from connection failures without relying on color. NO_COLOR SHALL disable color. JSON and redirected output SHALL remain free of terminal controls and live updates.
+
+#### Scenario: An attempt takes time
+- **WHEN** an interactive attempt waits for an upstream response
+- **THEN** its timer advances before completion and its result appears once
+
+
+### Requirement: Combined URL body conditions
+
+URL discovery SHALL accept repeated --contains, --not-contains, --matches and --not-matches conditions with AND semantics. Substring checks SHALL be case-sensitive and regular expressions SHALL use Go regexp semantics against the response body. Every discovery method SHALL use these conditions. A mismatch SHALL record content_mismatch and continue discovery. Refusals, empty bodies, route behavior SHALL retain their existing rules.
+
+#### Scenario: Mixed conditions fail
+
+- **WHEN** a nonempty successful response violates multiple conditions
+- **THEN** the attempt reports the first violated condition in command-line order as its flag and one-based occurrence within that flag
+- **AND** progress, text and the additive JSON attempt field content_check_failed contain only this label, never condition values
+
+#### Scenario: All conditions pass
+
+- **WHEN** every supplied condition matches a nonempty successful response
+- **THEN** discovery records a success with a replay command and executes every remaining eligible candidate
+
+#### Scenario: Invalid conditions
+
+- **WHEN** a condition is empty, a regular expression is invalid, or conditions accompany --print-config
+- **THEN** the command fails before network activity without exposing condition values
+
+
+### Requirement: Continue URL discovery after browser guards
+
+URL discovery SHALL retain unsafe_method_blocked and child_target_blocked as unsuccessful attempt outcomes and SHALL stop on unsafe_method_blocked and continue after child_target_blocked through every remaining eligible route until budget expiry, cancellation or exhaustion. A guarded attempt SHALL NOT select a method or export an Operation. Exhaustion without success SHALL report no_match. Browser protections and route eligibility SHALL remain enforced.
+
+#### Scenario: Blocked proxy attempt precedes direct success
+
+- **WHEN** a browser attempt through a selected proxy triggers a child-target guard and a later permitted direct browser route returns matching content
+- **THEN** the blocked attempt remains visible with its guard outcome and the later browser route is selected successfully
+- **AND** a DELETE blocked by the method guard never reaches the local fixture
+
+#### Scenario: All remaining browser routes are blocked
+
+- **WHEN** every remaining eligible browser attempt triggers a child-target guard within the shared budget
+- **THEN** all blocked outcomes remain visible, no method or Operation is selected and discovery ends with no_match
+
+
+### Requirement: Page POST requests during URL discovery
+
+The browser attempt of `discover --url` SHALL allow page-initiated POST without address lists, opt-in flags or confirmation, while its initial request remains GET. Other method and child-target guards, refusal handling, cancellation, deadlines and progression SHALL remain unchanged. Help, documentation and skill SHALL warn callers about repeated actions. Request and response content SHALL NOT be logged.
+
+#### Scenario: Rendering requires a page POST
+
+- **WHEN** a URL discovery browser page sends a POST to obtain the desired content
+- **THEN** the POST reaches the source and the resulting rendered content can qualify the browser attempt
+- **AND** no address list, flag or confirmation is required
+
+#### Scenario: Explicit plans still block POST
+
+- **WHEN** a caller supplies a removed --plan option
+- **THEN** the command is rejected before any source or browser request
+
+#### Scenario: Other browser methods remain blocked
+
+- **WHEN** a URL discovery page initiates a DELETE request
+- **THEN** the request is blocked, the attempt reports unsafe_method_blocked and discovery stops with that reason
+
+#### Scenario: Discovery repeats an action
+
+- **WHEN** more than one browser attempt executes a page action
+- **THEN** the caller accepts the risk of repeated actions as documented in help, documentation and skill
+

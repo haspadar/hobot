@@ -26,9 +26,7 @@ The existing `timeout_ms` or policy `overall_timeout_ms` still bounds the whole
 operation. With `retry_policy`, `attempt_timeout_ms` bounds initial navigation
 through the selected event. This option does not make post-response/commit
 failures retryable, and steps/extraction never replay. Existing redirect, retry,
-cancellation and refusal rules apply. Diagnose accepts this option on browser
-cases and preserves it in its report and exported Operation; diagnostic retry
-policies remain forbidden
+cancellation and refusal rules apply. Automatic discovery uses the default load readiness and does not insert steps
 
 Run the [loopback hanging-image example](../examples/browser-readiness/) to compare
 both readiness values and verify one initial GET per operation
@@ -39,7 +37,7 @@ Use `{"action":"wait","duration_ms":4000}` in browser `steps` to allow optional 
 
 A delay runs once on the current page after initial navigation, within the same `timeout_ms` or policy `overall_timeout_ms`, and caller cancellation interrupts it. It does not extend the budget or restart navigation. With a retry policy, `attempt_timeout_ms` still caps only initial navigation; wait and extraction failures never replay the scenario. Existing initial 401/403/Cf-Mitigated and diagnostic challenge handling runs before steps
 
-Omitting this step preserves current behavior. `wait_for` still waits for a visible element; use it for required content. A fixed delay allows empty optional sections and does not guarantee application readiness. Explicit diagnose plans and step sets can include `wait`; export preserves it. Automatic discovery does not insert it. See the [executable loopback example](../examples/browser-wait/)
+Omitting this step preserves current behavior. `wait_for` still waits for a visible element; use it for required content. A fixed delay allows empty optional sections and does not guarantee application readiness. Automatic discovery does not insert it. See the [executable loopback example](../examples/browser-wait/)
 
 ## Binary browser responses
 

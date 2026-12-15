@@ -27,12 +27,7 @@ still need explicit `wait_for`. Retry policy, redirects, refusal handling,
 status/header attribution and cancellation keep their existing semantics. No
 solver, route change or external content is used
 
-A diagnostic browser case can use the same option; a selected passing case keeps
-it in the exported Operation. Diagnose does not permit retry policies
-
-```json
-{"cases":[{"name":"dom","transport":"browser","operation":{"mode":"browser","wait_until":"domcontentloaded","request":{"url":"http://127.0.0.1:8081/card"}},"check":{"status":200,"contains":"tel:123"}}]}
-```
+Discovery uses the default load readiness and does not insert steps
 
 Run local regressions, including final-document attribution and no scenario replay
 
@@ -56,5 +51,4 @@ fields, explicitly wait for a suitable element. Do not emulate readiness with a
 short timeout or retries after commit. `attempt_timeout_ms` with `retry_policy`
 ends at the selected event; the whole-operation deadline remains active during
 steps and extraction. Status/headers retain document or captured-response
-attribution, and 401/403/challenge remain terminal. Diagnose browser plans and
-exported Operations preserve the option, while diagnostic retries stay forbidden
+attribution, and 401/403/challenge remain terminal within each browser operation

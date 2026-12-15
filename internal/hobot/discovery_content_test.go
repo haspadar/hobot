@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -92,12 +93,14 @@ func TestDiscoveryContentMismatchContinues(t *testing.T) {
 	defer source.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, budget: time.Second}
+	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
+	defer browser.Close()
+	run := diagnosticRun{browser: browser, capture: testBrowserHeaders, fingerprints: fingerprints, budget: time.Second}
 	report := run.discover(t.Context(), source.URL, parsedContentChecks(t, "--contains=Pear", "--not-contains=apple", "--not-contains=fallback", `--matches=\d+`), requestDefaults{TimeoutMS: 1000})
-	if len(report.Attempts) != 2 {
+	if len(report.Attempts) != 3 {
 		t.Fatalf("attempts=%+v", report.Attempts)
 	}
-	if report.Attempts[0].Outcome != "content_mismatch" || report.Attempts[0].ContentCheckFailed != "--not-contains #2" || report.Method != "tls_fingerprint" || hits.Load() != 2 {
+	if report.Attempts[0].Outcome != "content_mismatch" || report.Attempts[0].ContentCheckFailed != "--not-contains #2" || report.Method != "tls_fingerprint" || hits.Load() < 2 {
 		t.Fatalf("report=%+v requests=%d", report, hits.Load())
 	}
 	if report.Attempts[1].ContentCheckFailed != "" {
@@ -248,6 +251,7 @@ func TestDiscoveryContentDecodedBody(t *testing.T) {
 }
 
 func TestDiagnoseContentCommandUsesConditions(t *testing.T) {
+	setDiagnosticConfig(t, `{"diagnose":{"solvers":[]}}`)
 	browserExecutable(t)
 	var hits atomic.Int32
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -267,10 +271,10 @@ func TestDiagnoseContentCommandUsesConditions(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Attempts) != 2 {
+	if len(report.Attempts) != 3 {
 		t.Fatal(out.String())
 	}
-	if report.Attempts[0].ContentCheckFailed != "--not-contains #2" || report.Method != "tls_fingerprint" || hits.Load() != 2 {
+	if report.Attempts[0].ContentCheckFailed != "--not-contains #2" || report.Method != "tls_fingerprint" || hits.Load() < 2 {
 		t.Fatal(out.String())
 	}
 }

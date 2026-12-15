@@ -20,7 +20,7 @@ func Run(args []string) int {
 	}
 	var err error
 	switch args[0] {
-	case "diagnose":
+	case "discover":
 		err = diagnoseCommand(args[1:], os.Stdout, os.Stderr)
 		if err == flag.ErrHelp {
 			return 0
@@ -43,7 +43,7 @@ func Run(args []string) int {
 }
 
 func usage() int {
-	fmt.Fprintln(os.Stderr, "Usage: hobot fetch <url>, hobot serve or hobot diagnose --help")
+	fmt.Fprintln(os.Stderr, "Usage: hobot fetch <url>, hobot serve or hobot discover --help")
 	return 1
 }
 

@@ -24,7 +24,6 @@ The fixture serves only loopback pages. General content is present immediately; 
 
 The existing sixteen-step limit and one overall deadline include every wait. Cancellation interrupts it, and wait or extraction failures never replay navigation or earlier actions. With `retry_policy`, `attempt_timeout_ms` still bounds only initial navigation; `overall_timeout_ms` bounds the complete Operation. Initial refusal handling runs before steps
 
-An explicit [diagnose plan](../diagnose/) can put the same step in `operation.steps` or `step_sets`; successful export keeps the delay. Automatic discovery never adds a delay
 
 ## Allow time for optional browser rendering
 

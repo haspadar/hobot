@@ -19,21 +19,6 @@ func readExample(t *testing.T, path string) []byte {
 	return data
 }
 
-func TestPublishedPlans(t *testing.T) {
-	for _, path := range []string{"../../skills/hobot/references/plan.json", "../../examples/diagnose/plan.json"} {
-		t.Run(path, func(t *testing.T) {
-			plan, err := readDiagnosticPlan(bytes.NewReader(readExample(t, path)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			cases, err := plan.prepare(proxyRoutes{})
-			if err != nil || len(cases) == 0 {
-				t.Fatalf("invalid example plan: %v", err)
-			}
-		})
-	}
-}
-
 func checkPublishedRequest(t *testing.T, endpoint string, data []byte) {
 	t.Helper()
 	if endpoint == "/fetch" {
