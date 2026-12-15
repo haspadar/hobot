@@ -30,15 +30,15 @@ type discoveryTerminal struct {
 	out         io.Writer
 	color       bool
 	width       int
-	height      int
 	started     time.Time
 	count       int
 	err         error
 }
 
-func newDiscoveryTerminal(out io.Writer, raw string, json bool, level int) *discoveryTerminal {
+func newDiscoveryTerminal(raw string, output discoveryOutput) *discoveryTerminal {
+	out, level := output.writer, output.verbosity
 	f, ok := out.(*os.File)
-	if json || level == 0 {
+	if output.json || level == 0 {
 		return nil
 	}
 	if !ok || os.Getenv("TERM") == "dumb" || !term.IsTerminal(int(f.Fd())) {
@@ -47,11 +47,11 @@ func newDiscoveryTerminal(out io.Writer, raw string, json bool, level int) *disc
 		}
 		return &discoveryTerminal{out: out, verbosity: level, plain: true}
 	}
-	width, height, _ := term.GetSize(int(f.Fd()))
+	width, _, _ := term.GetSize(int(f.Fd()))
 	if width <= 0 {
 		width = 80
 	}
-	t := &discoveryTerminal{verbosity: level, out: out, color: os.Getenv("NO_COLOR") == "", width: width, height: height, started: time.Now()}
+	t := &discoveryTerminal{verbosity: level, out: out, color: os.Getenv("NO_COLOR") == "", width: width, started: time.Now()}
 
 	u, _ := url.Parse(raw)
 	if level >= 2 {
@@ -99,9 +99,6 @@ func (t *discoveryTerminal) live(label func() string) func() {
 			if current, _, err := term.GetSize(int(f.Fd())); err == nil && current > 0 {
 				width = current
 			}
-		}
-		if t.verbosity == 0 && width < 40 {
-			row = fmt.Sprintf("%.0fs %s", elapsed.Seconds(), label())
 		}
 		row = discoveryProgressRow(row, width)
 		t.write("\r\033[2K%s", t.paint(cyan, row))
@@ -153,9 +150,6 @@ func (t *discoveryTerminal) probes(total int) func([]string, []string) {
 	return func(routes, down []string) {
 		stop()
 
-		if t.verbosity == 0 {
-			return
-		}
 		if routes == nil && down == nil && total > 0 {
 			t.write("    %s\n", t.paint(amber, "Check interrupted"))
 			return
@@ -221,30 +215,23 @@ func (t *discoveryTerminal) attempt(item discoveryAttempt, trace *diagnosticTrac
 		if phase == "body" {
 			phase = "reading response"
 		}
-		if t.verbosity == 0 {
-			return fmt.Sprintf("#%02d %s", t.count, item.Method)
-		}
 		return fmt.Sprintf("%02d  %s  %s  %s", t.count, item.Method, safeLabel(item.Route), strings.ReplaceAll(phase, "_", " "))
 	})
 	return func(result discoveryAttempt) {
 		stop()
-		if t.verbosity == 0 {
-			return
-		}
-		code, mark, description := red, "×", discoveryAttemptText(result)
-		switch result.Outcome {
-		case "success":
-			code, mark, description = green, "✓", "Matched"
-		case "refusal":
-			code, mark, description = amber, "!", "Refused / challenge"
-		case "source_status", "content_mismatch", "empty_body":
+		code, mark := red, "×"
+		description := describeDiscoveryAttempt(result)
+		switch description.category {
+		case discoverySuccess:
+			code, mark = green, "✓"
+		case discoveryWarning:
 			code, mark = amber, "!"
 		}
 		status := "   "
 		if result.SourceStatus != 0 {
 			status = fmt.Sprint(result.SourceStatus)
 		}
-		t.write("  %s  %s  %s  %s  %s\n", t.paint(code, mark), name, t.paint(muted, fmt.Sprintf("%5.1fs", time.Since(start).Seconds())), t.paint(code, status), description)
+		t.write("  %s  %s  %s  %s  %s\n", t.paint(code, mark), name, t.paint(muted, fmt.Sprintf("%5.1fs", time.Since(start).Seconds())), t.paint(code, status), description.detail)
 	}
 }
 
@@ -261,15 +248,17 @@ func (t *discoveryTerminal) finish(report discoveryReport) error {
 		t.step(next, []string{"", "Check proxies", "Capture browser headers", "Try every method"}[next])
 		t.write("    %s\n", t.paint(muted, "Skipped"))
 	}
-	code, title, detail := red, "Stopped", discoveryStopText(report.StopReason)
-	if report.StopReason == "" {
-		successes := 0
-		for _, item := range report.Attempts {
-			if item.Outcome == "success" {
-				successes++
-			}
+	code, title, detail := red, "Stopped", discoveryStopDescription(report)
+	successes := 0
+	for _, item := range report.Attempts {
+		if describeDiscoveryAttempt(item).category == discoverySuccess {
+			successes++
 		}
+	}
+	if report.StopReason == "" {
 		code, title, detail = green, "Completed", fmt.Sprintf("%d successful methods", successes)
+	} else if successes > 0 {
+		detail = fmt.Sprintf("%d successful methods · %s", successes, detail)
 	}
 	noun := "attempts"
 	if t.count == 1 {
@@ -287,9 +276,6 @@ func (t *discoveryTerminal) finish(report discoveryReport) error {
 
 func (t *discoveryTerminal) headers(headers map[string]string, virtual bool) {
 
-	if t.verbosity == 0 {
-		return
-	}
 	if t.verbosity < 2 {
 		t.write("Browser headers captured\n")
 		return

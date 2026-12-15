@@ -120,26 +120,6 @@ func loadConfiguration(path string) (configuration, error) {
 	return c, nil
 }
 
-// Reject nulls and ambiguous duplicates before decoding a partial override.
-func checkConfigObject(data []byte) error {
-	fields, err := retryObjectFields(data)
-	if err != nil {
-		return errors.New("config requires objects without duplicate fields")
-	}
-	for _, value := range fields {
-		value = bytes.TrimSpace(value)
-		if bytes.Equal(value, []byte("null")) {
-			return errors.New("config does not accept null")
-		}
-		if len(value) > 0 && value[0] == '{' {
-			if err := checkConfigObject(value); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 func (c configuration) proxyConfig() proxyConfig {
 	return proxyConfig{BrowserConcurrency: &c.Serve.BrowserConcurrency, MaxConcurrency: c.Serve.MaxConcurrency, Proxies: c.Proxies, Pools: c.Pools, requestDefaults: &c.RequestDefaults, browserBase64Limit: c.Serve.BrowserBase64Limit}
 }
@@ -210,12 +190,8 @@ func addConfigurationFlags(flags *flag.FlagSet) *configurationFlags {
 	return options
 }
 func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, options *configurationFlags) error {
-	output := flags.Output()
-	flags.SetOutput(io.Discard)
-	err := flags.Parse(args)
-	flags.SetOutput(output)
-	if err != nil {
-		return flags.Parse(args)
+	if err := selectConfiguration(flags, args, options); err != nil {
+		return err
 	}
 	if options.path != "" && options.legacy != "" {
 		return errors.New("use --config or --proxy-config, not both")

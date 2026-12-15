@@ -92,12 +92,12 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		if *veryVerbose {
 			level = 2
 		}
-		return diagnoseURL(*discoverURL, *checks, solvers, *control, c, out, *jsonOutput, level, *autoExit)
+		return diagnoseURL(*discoverURL, *checks, solvers, *control, c, discoveryOutput{writer: out, json: *jsonOutput, verbosity: level, autoExit: *autoExit})
 	}
 	return nil
 }
 
-func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnosticSolver, control bool, c configuration, out io.Writer, asJSON bool, level int, autoExit ...bool) error {
+func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnosticSolver, control bool, c configuration, output discoveryOutput) error {
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -119,46 +119,20 @@ func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnos
 		passSolvers = solvers
 	}
 	run := diagnosticRun{routes: routes, discoveryPolicy: c.Diagnose, solver: solverRef, solvers: passSolvers, solverPass: len(passSolvers) > 0, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
-	var tree *discoveryTree
-	var terminal *discoveryTerminal
-	if !asJSON && level == 0 {
-		tree, err = startDiscoveryTree(out, cancel)
-		if err != nil {
-			return fmt.Errorf("start discovery terminal: %w", err)
-		}
+	presentation, err := output.start(rawURL, cancel)
+	if err != nil {
+		return err
 	}
-	if tree != nil {
-		run.observer = tree
-		defer tree.view.Close()
-	} else {
-		terminal = newDiscoveryTerminal(out, rawURL, asJSON, level)
-		if terminal != nil {
-			run.observer = terminal
-		}
-	}
+	defer presentation.close()
+	run.observer = presentation.observer
 	report := run.discover(ctx, rawURL, checks, c.RequestDefaults)
 	if c.Diagnose.ProxyLimit != nil {
 		report.proxyCount = len(diagnosticCandidates(routes))
 	}
-	if tree != nil {
-		if err := tree.finish(out, report, len(autoExit) > 0 && autoExit[0], ctx); err != nil {
-			return err
-		}
-	} else if terminal != nil {
-		if err := terminal.finish(report); err != nil {
-			return err
-		}
-	} else if asJSON || level >= 2 {
-		if err := writeDiscoveryReport(out, report, asJSON); err != nil {
-			return err
-		}
-	} else if err := writeDiscoverySummary(out, report); err != nil {
+	if err := presentation.finish(report, ctx); err != nil {
 		return err
 	}
-	if report.StopReason != "" {
-		return errors.New("automatic discovery finished without a result; see report")
-	}
-	return nil
+	return discoveryCompletionError(report)
 }
 
 func diagnosticLoopback(raw string) bool {

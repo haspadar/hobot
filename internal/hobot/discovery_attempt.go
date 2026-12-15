@@ -39,48 +39,18 @@ func discoveryOutcome(result Result, err error, ctx context.Context) string {
 }
 
 func discoveryOutcomeText(outcome string) string {
-	switch outcome {
-	case "proxy_unavailable":
-		return "proxy connection unavailable"
-	case "success":
-		return "success: matching content"
-	case "empty_body":
-		return "empty response"
-	case "content_mismatch":
-		return "content did not match"
-	case "source_status":
-		return "source status outside 2xx"
-	case "refusal":
-		return "source refusal or challenge"
-	case "timeout":
-		return "timeout"
-	case "cancelled":
-		return "cancelled"
-	case "headers_unavailable":
-		return "no usable Chromium User-Agent (check Chrome and the display)"
-	case "unsafe_method_blocked":
-		return "unsafe network method blocked"
-	case "child_target_blocked":
-		return "browser child target blocked"
-	default:
-		return "execution error"
-	}
+	return describeDiscoveryOutcome(outcome).detail
 }
 
 func discoveryStopText(reason string) string {
 	switch reason {
 	case "budget":
 		return "total time budget exhausted"
-	case "no_match":
-		return "attempted methods returned no matching content"
 	default:
 		return discoveryOutcomeText(reason)
 	}
 }
 
 func discoveryAttemptText(item discoveryAttempt) string {
-	if item.Outcome == "content_mismatch" && item.ContentCheckFailed != "" {
-		return "Failed " + item.ContentCheckFailed
-	}
-	return discoveryOutcomeText(item.Outcome)
+	return describeDiscoveryAttempt(item).detail
 }

@@ -5,8 +5,10 @@ package discoveryui
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -253,7 +255,12 @@ func (v *View) renderStatus() {
 	hint := "Click / Enter expand · wheel / arrows scroll · d details · Ctrl+C stop"
 	if m.Completed {
 		status = m.Summary
-		hint = "Completed · q / Esc exit · click / Enter expand · wheel / arrows scroll · d details"
+		if v.width < 45 && len(m.Commands) > 0 {
+			status = "q / Esc: exit"
+			hint = "Full commands on exit"
+		} else {
+			hint = "Completed · q / Esc exit · full commands on exit · click / Enter expand · wheel / arrows scroll · d details"
+		}
 	}
 	v.hint.SetText(status + "\n" + hint)
 }
@@ -265,5 +272,27 @@ func attemptLabel(b Block, total, width int) string {
 	if width >= 45 {
 		return fmt.Sprintf("%d/%d %-15s %-16s %.1fs", b.Ordinal, total, b.Method, b.Verdict, b.Elapsed.Seconds())
 	}
-	return fmt.Sprintf("%d/%d %s %s %.1fs", b.Ordinal, total, b.Method, b.Verdict, b.Elapsed.Seconds())
+	// At narrow widths put the status before the method. Tree indentation and
+	// the branch marker consume six columns. Keep time only after the verdict.
+	method := b.Method
+	switch method {
+	case "tls_fingerprint":
+		method = "TLS"
+	case "flaresolverr", "cloudflare":
+		method = "solver"
+	}
+	status, verdict, hasStatus := strings.Cut(b.Verdict, " ")
+	if !hasStatus {
+		status, verdict = b.Verdict, ""
+	}
+	label := strings.TrimSpace(status + " " + method + " " + verdict)
+	available := max(0, width-6)
+	if utf8.RuneCountInString(label) > available {
+		return string([]rune(label)[:available])
+	}
+	withTime := fmt.Sprintf("%s %.1fs", label, b.Elapsed.Seconds())
+	if utf8.RuneCountInString(withTime) <= available {
+		return withTime
+	}
+	return label
 }

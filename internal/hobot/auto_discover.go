@@ -318,7 +318,7 @@ func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) er
 		}
 	}
 	if report.StopReason != "" {
-		_, err := fmt.Fprintf(out, "Series stopped: %s (%s)\n", discoveryStopText(report.StopReason), report.StopReason)
+		_, err := fmt.Fprintf(out, "Series stopped: %s (%s)\n", discoveryStopDescription(report), report.StopReason)
 		return err
 	}
 	return nil
