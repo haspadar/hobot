@@ -109,3 +109,24 @@ func TestTransportFetchErrorsHideQuery(t *testing.T) {
 		t.Fatalf("error=%v", err)
 	}
 }
+
+func TestFetchFailureContext(t *testing.T) {
+	cause := &url.Error{Op: "Get", URL: "https://example.invalid/?secret=hidden", Err: context.DeadlineExceeded}
+	for _, tc := range []struct {
+		label string
+		err   error
+		want  string
+	}{
+		{"step", &operationError{"step 2 (wait)", cause}, "step 2 (wait): operation deadline exceeded"},
+		{"identifier", resultError("phone", cause), `result "phone": operation deadline exceeded`},
+		{"URL", resultError(cause.URL, cause), "operation deadline exceeded"},
+		{"buffer", errBrowserByteEventsFull, errBrowserByteEventsFull.Error()},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			got := safeFetchError(tc.err)
+			if got.Error() != tc.want || !errors.Is(got, tc.err) {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

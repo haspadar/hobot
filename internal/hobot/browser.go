@@ -275,7 +275,7 @@ func runBrowserSteps(ctx context.Context, steps []Step, sources map[string]Resul
 	for index, step := range steps {
 		result, err := runBrowserStep(ctx, step, sources)
 		if err != nil {
-			return fmt.Errorf("step %d (%s): %w", index+1, step.Action, err)
+			return &operationError{fmt.Sprintf("step %d (%s)", index+1, step.Action), err}
 		}
 		if step.WaitForResponse != nil {
 			name := step.WaitForResponse.SaveAs

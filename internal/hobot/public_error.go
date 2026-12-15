@@ -7,13 +7,36 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
-	"github.com/chromedp/chromedp"
+	"fmt"
 	"io"
 	"net"
 	"regexp"
 	"strings"
 	"syscall"
+
+	"github.com/chromedp/chromedp"
 )
+
+// Keep trusted operation metadata separate from untrusted error text.
+type operationError struct {
+	label string
+	cause error
+}
+
+func (e *operationError) Error() string { return e.label + ": " + e.cause.Error() }
+func (e *operationError) Unwrap() error { return e.cause }
+
+var resultIdentifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`)
+
+func resultError(name string, cause error) error {
+	label := fmt.Sprintf("result %q", name)
+	if !resultIdentifier.MatchString(name) {
+		// Preserve the internal detail for offline extraction, without marking
+		// arbitrary strings as safe context for a public fetch error.
+		return fmt.Errorf("%s: %w", label, cause)
+	}
+	return &operationError{label, cause}
+}
 
 // publicFetchError changes presentation only: Is/As retain the original cause.
 type publicFetchError struct {
@@ -30,6 +53,10 @@ func safeFetchError(err error) error {
 	if err == nil {
 		return nil
 	}
+	var op *operationError
+	if errors.As(err, &op) {
+		return &publicFetchError{op.label + ": " + safeFetchError(op.cause).Error(), err}
+	}
 	var safe *publicFetchError
 	if errors.As(err, &safe) {
 		return &publicFetchError{safe.reason, err}
@@ -42,6 +69,8 @@ func safeFetchError(err error) error {
 		reason = "operation canceled"
 	case errors.Is(err, context.DeadlineExceeded):
 		reason = "operation deadline exceeded"
+	case errors.Is(err, errBrowserByteEventsFull):
+		reason = errBrowserByteEventsFull.Error()
 	case errors.Is(err, errBrowserBusy):
 		reason = errBrowserBusy.Error()
 	case errors.Is(err, errHostBusy):
@@ -98,7 +127,7 @@ func stableFailureReason(err error) string {
 		return "browser navigation failed"
 	}
 	// Only complete known reasons are exposed. Never publish arbitrary transport,
-	// Chromium or solver text, URLs, result names or source values.
+	// Chromium or solver text, URLs or source values.
 	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
 		message := cause.Error()
 		if boundedFailureReason.MatchString(message) {
