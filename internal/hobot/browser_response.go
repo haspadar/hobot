@@ -20,7 +20,7 @@ func clickAndWait(ctx context.Context, selector chromedp.CSS, match ResponseMatc
 	defer cancel()
 	done := make(chan completedResponse, 1)
 	watch := responseWatcher{match: match, done: done}
-	if err := chromedp.Listen(listenerContext, watch.observe); err != nil {
+	if err := listenBrowserOperation(listenerContext, watch.observe); err != nil {
 		return Result{}, err
 	}
 	if err := chromedp.Do(ctx, chromedp.Click(selector)); err != nil {

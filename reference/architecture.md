@@ -2,8 +2,9 @@
 
 Hobot handles one synchronous operation per request. The caller owns scheduling, site-specific interpretation and storage. [FetchHandler](../internal/hobot/) validates the operation, sets the deadline and dispatches to a transport. See the [code map](../CONTRIBUTING.md#architecture).
 
+- Operation preparation is a pure transformation: the accepted JSON request form stays serializable, while execution uses one ordered request list. Validation can be repeated without modifying the input, including explicit idle zero and empty retry error selections
 - Plain HTTP uses an operation-scoped cookie jar across ordered requests
-- Chromium reuses a browser process and isolates each operation in a separate context. Steps and captures belong to one page target
+- Chromium reuses a browser process and isolates each operation in a separate context. Each operation owns its tab, listener callbacks, asynchronous CDP calls and diagnostic cleanup, and stops them before returning. Steps and captures belong to one page target; cancelling an operation leaves the shared process available
 - Supplied HTML, plain responses and browser snapshots share the same bounded [HTML evaluator](extraction.md)
 - The HTTP service holds shared admission and failure state across callers. A separate CLI process cannot coordinate independent clients
 

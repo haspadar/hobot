@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
@@ -44,7 +43,7 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 	}
 	mainFrame := tree.FrameTree.Frame.ID
 	events := make(chan any, 128)
-	if err := chromedp.Listen(ctx, browserByteEventSink(events, cancel)); err != nil {
+	if err := listenBrowserOperation(ctx, browserByteEventSink(events, cancel)); err != nil {
 		return Result{}, err
 	}
 
@@ -54,8 +53,7 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 	if _, err := chromedp.Call(ctx, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*", RequestStage: fetch.RequestStageRequest}}}); err != nil {
 		return Result{}, err
 	}
-	var workers sync.WaitGroup
-	defer func() { cancel(context.Canceled); workers.Wait() }()
+	operation := browserOperationFrom(ctx)
 	var paused fetch.RequestID
 	defer func() {
 		if cleanupErr := stopBrowserByteNavigation(ctx, paused); cleanupErr != nil && err == nil {
@@ -64,7 +62,7 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 		}
 	}()
 	navigated := make(chan error, 1)
-	workers.Go(func() {
+	operation.Go(func() {
 		reply, err := chromedp.Call(ctx, page.Navigate, page.NavigateParams{URL: url})
 		if err == nil && reply.ErrorText != "" {
 			err = fmt.Errorf("browser GET failed: %s", reply.ErrorText)
@@ -165,7 +163,7 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 				}
 				// Body capture must not stop request denials or fill the event queue.
 				requestID := active
-				workers.Go(func() {
+				operation.Go(func() {
 					reply, err := chromedp.Call(ctx, fetch.GetResponseBody, fetch.GetResponseBodyParams{RequestID: requestID})
 					capture <- browserByteCapture{body: reply.Body, encoded: reply.Base64encoded, err: err}
 				})

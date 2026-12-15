@@ -65,9 +65,6 @@ func fetchDiscoveryReplay(id string, out io.Writer) error {
 	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser"}
 	work := context.WithValue(ctx, diagnosticKey{}, trace)
 	result, err := run.fetch(work, diagnosticCase{Transport: transport, Operation: operation, solverURL: solver}, trace)
-	if trace.browserCleanup != nil {
-		trace.browserCleanup()
-	}
 	if err != nil {
 		return errors.New("replay fetch failed; run discover again to diagnose")
 	}

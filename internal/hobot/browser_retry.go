@@ -61,7 +61,7 @@ func navigateOnce(ctx context.Context, o Operation, retry bool) (*documentWatche
 	listenContext, stopListener := context.WithCancel(ctx)
 	defer stopListener()
 	state := &initialNavigationState{frame: document.frame, url: o.Requests[0].URL, stopped: make(chan struct{})}
-	if err := chromedp.Listen(listenContext, state.observe); err != nil {
+	if err := listenBrowserOperation(listenContext, state.observe); err != nil {
 		return nil, Result{}, err
 	}
 	navigationContext := ctx

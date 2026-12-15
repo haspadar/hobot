@@ -221,9 +221,6 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	defer cancel()
 
 	result, err := r.fetch(attempt, diagnosticCase{Transport: transport, Operation: operation, solverURL: solver.URL}, trace)
-	if trace.browserCleanup != nil {
-		trace.browserCleanup()
-	}
 	trace.mu.Lock()
 	refused, unsafe, childTarget := trace.refused, trace.unsafe, trace.childTarget
 	item.SourceStatus = trace.status
