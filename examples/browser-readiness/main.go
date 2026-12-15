@@ -75,7 +75,7 @@ func run() error {
 	if calls.Load() != 2 {
 		return fmt.Errorf("requests=%d, expected 2: scenario repeated", calls.Load())
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"проверки": output, "начальных_GET": calls.Load()})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"checks": output, "initial_GETs": calls.Load()})
 }
 
 func call(client *http.Client, api string, operation map[string]any) (int, []byte, error) {
