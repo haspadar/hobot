@@ -46,7 +46,7 @@ func TestDiscoverCloudflareSolvesPass(t *testing.T) {
 
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
-	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, solver: solver.URL, solverPass: true, budget: 5 * time.Second}
+	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, solvers: []diagnosticSolver{{URL: solver.URL}}, solverPass: true, budget: 5 * time.Second}
 	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 2000})
 
 	if report.Method != "cloudflare" || report.StopReason != "" {
@@ -89,7 +89,7 @@ func TestDiscoverCloudflareRefusalKeepsLadder(t *testing.T) {
 	defer fingerprints.close()
 	browser := newDiagnosticBrowserFetcher(filepath.Join(t.TempDir(), "missing-browser"))
 	defer browser.Close()
-	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, browser: browser, solver: solver.URL, solverPass: true, budget: 5 * time.Second}
+	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: fingerprints, browser: browser, solvers: []diagnosticSolver{{URL: solver.URL}}, solverPass: true, budget: 5 * time.Second}
 	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 2000})
 
 	if report.StopReason != "no_match" {
@@ -102,6 +102,67 @@ func TestDiscoverCloudflareRefusalKeepsLadder(t *testing.T) {
 		if attempt.Outcome != "refusal" {
 			t.Fatalf("attempt=%+v, want refusal", attempt)
 		}
+	}
+}
+
+func TestDiscoverCloudflareTriesSolversInOrder(t *testing.T) {
+	var firstHits, secondHits int
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		firstHits++
+		// Answers ok but with no clearance: an incomplete pass, not a solved captcha.
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":   "ok",
+			"solution": map[string]any{"cookies": []map[string]string{}, "userAgent": "Solver/1"},
+		})
+	}))
+	defer first.Close()
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1" || r.Method != http.MethodPost {
+			http.Error(w, "unexpected", http.StatusNotFound)
+			return
+		}
+		secondHits++
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": "ok",
+			"solution": map[string]any{
+				"cookies":   []map[string]string{{"name": "cf_clearance", "value": "token"}},
+				"userAgent": "Solver/2",
+			},
+		})
+	}))
+	defer second.Close()
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "cf_clearance=token" || r.UserAgent() != "Solver/2" {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, "challenge")
+			return
+		}
+		_, _ = io.WriteString(w, "catalog")
+	}))
+	defer donor.Close()
+
+	fingerprints := newFingerprintPool()
+	defer fingerprints.close()
+	run := diagnosticRun{
+		capture:      testBrowserHeaders,
+		fingerprints: fingerprints,
+		solvers:      []diagnosticSolver{{Name: "first", URL: first.URL}, {Name: "second", URL: second.URL}},
+		solverPass:   true,
+		budget:       5 * time.Second,
+	}
+	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 2000})
+
+	if report.Method != "cloudflare" || report.StopReason != "" {
+		t.Fatalf("report=%+v firstHits=%d secondHits=%d", report, firstHits, secondHits)
+	}
+	if report.Operation == nil || !report.Operation.Request.Cloudflare {
+		t.Fatalf("expected exported cloudflare Operation")
+	}
+	if firstHits != 1 || secondHits != 1 || len(report.Attempts) != 4 {
+		t.Fatalf("firstHits=%d secondHits=%d attempts=%+v", firstHits, secondHits, report.Attempts)
+	}
+	if report.Attempts[2].Route != "solver:first" || report.Attempts[3].Route != "solver:second" {
+		t.Fatalf("attempts=%+v", report.Attempts)
 	}
 }
 
@@ -131,7 +192,7 @@ func TestDiscoverCloudflareFromConfiguredSolver(t *testing.T) {
 	}))
 	defer donor.Close()
 
-	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"flare_solverr":%q}}`, solver.URL))
+	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"solvers":[{"name":"primary","url":%q}]}}`, solver.URL))
 	var out bytes.Buffer
 	if err := diagnoseCommand([]string{"--url", donor.URL, "--contains", "catalog", "--json"}, &out, io.Discard); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
@@ -158,7 +219,7 @@ func TestDiscoverControlFixtureIgnoresConfiguredSolver(t *testing.T) {
 	}))
 	defer donor.Close()
 
-	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"flare_solverr":%q}}`, solver.URL))
+	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"solvers":[{"name":"primary","url":%q}]}}`, solver.URL))
 	var out bytes.Buffer
 	if err := diagnoseCommand([]string{"--url", donor.URL, "--control-fixture", "--json"}, &out, io.Discard); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
@@ -185,7 +246,7 @@ func TestDiscoverExplicitEmptySolverDisablesDefault(t *testing.T) {
 	}))
 	defer donor.Close()
 
-	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"flare_solverr":%q}}`, solver.URL))
+	setDiagnosticConfig(t, fmt.Sprintf(`{"diagnose":{"solvers":[{"name":"primary","url":%q}]}}`, solver.URL))
 	var out bytes.Buffer
 	if err := diagnoseCommand([]string{"--url", donor.URL, "--contains", "fixture", "--flare-solverr=", "--json"}, &out, io.Discard); err != nil {
 		t.Fatalf("err=%v out=%s", err, &out)
@@ -220,12 +281,12 @@ func TestDiscoverCloudflareCancellationStopsSolverRetries(t *testing.T) {
 		cancel()
 	}()
 
-	run := diagnosticRun{solver: solver.URL}
+	run := diagnosticRun{}
 	operation := Operation{Mode: "plain", Request: &Request{URL: "https://donor.invalid/", Cloudflare: true}}
 	if err := operation.validate(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run.cloudflareFetch(ctx, operation, &diagnosticTrace{}); err == nil {
+	if _, err := run.cloudflareFetch(ctx, operation, &diagnosticTrace{}, solver.URL); err == nil {
 		t.Fatal("expected cancellation error")
 	}
 	// A second attempt would fire after the shipped backoff only if the solve

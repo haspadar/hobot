@@ -25,6 +25,7 @@ type diagnosticCase struct {
 	StepSet   string          `json:"step_set,omitempty"`
 	Operation Operation       `json:"operation"`
 	Check     diagnosticCheck `json:"check"`
+	solverURL string
 }
 type diagnosticCheck struct {
 	Status      int             `json:"status"`

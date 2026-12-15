@@ -142,7 +142,7 @@ func TestDiscoveryContentPreservesOutcomePriority(t *testing.T) {
 			run := diagnosticRun{}
 			_, operation := discoveryOperation("plain", "", source.URL)
 			operation.TimeoutMS = 1000
-			report := run.discoverStage(t.Context(), "plain", "plain", operation, parsedContentChecks(t, "--contains=missing"))
+			report := run.discoverStage(t.Context(), "plain", "plain", operation, parsedContentChecks(t, "--contains=missing"), diagnosticSolver{})
 			if len(report.Attempts) != 1 {
 				t.Fatal(report)
 			}
@@ -203,7 +203,7 @@ func TestDiscoveryContentAllMethods(t *testing.T) {
 					args = append(args, "--not-matches=Pear")
 					want, label = "content_mismatch", "--not-matches #2"
 				}
-				report := run.discoverStage(t.Context(), method, transport, operation, parsedContentChecks(t, args...))
+				report := run.discoverStage(t.Context(), method, transport, operation, parsedContentChecks(t, args...), diagnosticSolver{})
 				if len(report.Attempts) != 1 {
 					t.Fatal(report)
 				}
@@ -241,7 +241,7 @@ func TestDiscoveryContentDecodedBody(t *testing.T) {
 	_, operation := discoveryOperation("plain", "", source.URL)
 	operation.TimeoutMS = 1000
 	operation.BodyEncoding = "base64"
-	report := (diagnosticRun{}).discoverStage(t.Context(), "plain", "plain", operation, parsedContentChecks(t, "--contains=Pear", `--matches=^Pear \d+$`))
+	report := (diagnosticRun{}).discoverStage(t.Context(), "plain", "plain", operation, parsedContentChecks(t, "--contains=Pear", `--matches=^Pear \d+$`), diagnosticSolver{})
 	if len(report.Attempts) != 1 || report.Attempts[0].Outcome != "success" {
 		t.Fatal(report)
 	}
