@@ -10,6 +10,7 @@ require (
 	github.com/chromedp/cdproto v0.161.4
 	github.com/chromedp/chromedp v0.24.8
 	golang.org/x/net v0.65.0
+	golang.org/x/term v0.49.0
 )
 
 require (

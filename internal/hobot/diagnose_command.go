@@ -30,7 +30,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	selected := flags.String("select", "", "successful case name for manual Operation export")
 	output := flags.String("output", "", "new Operation file; requires --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (plain → fingerprint → headers → local FlareSolverr reference → browser); direct route only without diagnose.proxy_limit; set the limit in the user configuration (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against --contains when specified\nSettings: user configuration directory, hobot/diagnose.json (budget, timeouts and routes)\n--url report: executed attempts in order, followed by the selected method or stop reason\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
+		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (capture Chromium headers → plain → fingerprint → local FlareSolverr reference → browser); direct route only without diagnose.proxy_limit; set the limit in the user configuration (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against --contains when specified\nSettings: user configuration directory, hobot/diagnose.json (budget, timeouts and routes)\n--url requires Chromium and a display or xvfb-run on Linux\n--url report: proxy checks, captured headers and live attempts in a terminal; use --json for automation\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
@@ -120,8 +120,6 @@ func diagnosticOutcome(report diagnosticReport, selecting bool) error {
 }
 
 func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer, asJSON bool) error {
-	browser := newDiagnosticBrowserFetcher("")
-	defer browser.Close()
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -131,9 +129,14 @@ func diagnoseURL(rawURL, contains, solver string, c configuration, out io.Writer
 	if err != nil {
 		return errors.New("invalid proxy-config")
 	}
-	run := diagnosticRun{routes: routes, discoveryPolicy: c.Diagnose, browser: browser, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
+	run := diagnosticRun{routes: routes, discoveryPolicy: c.Diagnose, solver: solver, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
+	run.terminal = newDiscoveryTerminal(out, rawURL, asJSON)
 	report := run.discover(ctx, rawURL, contains, c.RequestDefaults)
-	if err := writeDiscoveryReport(out, report, asJSON); err != nil {
+	if run.terminal != nil {
+		if err := run.terminal.finish(report); err != nil {
+			return err
+		}
+	} else if err := writeDiscoveryReport(out, report, asJSON); err != nil {
 		return err
 	}
 	if report.StopReason != "" {

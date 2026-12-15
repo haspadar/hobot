@@ -18,7 +18,7 @@ Choose the shortest path for the request. For documentation questions, use the [
 hobot diagnose --url "$URL" --contains "$MARKER" --json
 ```
 
-Read started attempts in order. Report the selected method and route or the stop reason. A budget stop leaves candidates untested. Distinguish an upstream refusal, a transport error and a successful response with missing content. Do not infer success from HTTP 200 alone. Keep redacted URLs redacted and never replay a stripped query as if it were the original.
+URL discovery requires Chromium and, on Linux without a working display, Xvfb and xauth. Treat `headers_unavailable` as a preparation failure. Proxy checks and header capture do not count as source attempts. Read started attempts in order. Report the selected method and route or the stop reason. A budget stop leaves candidates untested. Distinguish an upstream refusal, a transport error and a successful response with missing content. Do not infer success from HTTP 200 alone. Keep redacted URLs redacted and never replay a stripped query as if it were the original.
 
 ## Compare or export
 

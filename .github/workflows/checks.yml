@@ -34,10 +34,12 @@ jobs:
         run: |
           GOBIN="$RUNNER_TEMP/go-tools" go install "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION"
           "$RUNNER_TEMP/go-tools/govulncheck" ./...
+      - name: Install a virtual display for Chromium discovery
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
       - name: Check code and documentation
         env:
           HOBOT_REQUIRE_CHROME: "1"
-        run: make check docs-check
+        run: xvfb-run -a make check docs-check
       - name: Validate OpenAPI examples
         run: |
           python3 -m venv "$RUNNER_TEMP/api-check"

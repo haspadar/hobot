@@ -78,13 +78,24 @@ func (r diagnosticRun) discover(ctx context.Context, target, contains string, de
 	if len(routes) == 0 {
 		return discoveryReport{Attempts: []discoveryAttempt{}, UnavailableProxies: unavailable, StopReason: "proxy_unavailable"}
 	}
-	report := r.discoverRoutes(ctx, target, contains, defaults, routes)
+	headers, reason := r.prepareHeaders(ctx, target, defaults)
+	if r.closeDisplay != nil {
+		defer r.closeDisplay()
+	}
+	if reason != "" {
+		return discoveryReport{Attempts: []discoveryAttempt{}, UnavailableProxies: unavailable, StopReason: reason}
+	}
+	if r.browser == nil {
+		r.browser = diagnosticChromium("", true, r.display...)
+		defer r.browser.Close()
+	}
+	report := r.discoverRoutes(ctx, target, contains, defaults, routes, headers)
 	report.UnavailableProxies = unavailable
 	return report
 }
 
-func (r diagnosticRun) discoverRoutes(ctx context.Context, target, contains string, defaults requestDefaults, routes []string) discoveryReport {
-	stages := []string{"plain", "tls_fingerprint", "plain+headers"}
+func (r diagnosticRun) discoverRoutes(ctx context.Context, target, contains string, defaults requestDefaults, routes []string, headers map[string]string) discoveryReport {
+	stages := []string{"plain", "tls_fingerprint"}
 	if r.solver != "" {
 		stages = append(stages, "flaresolverr")
 	}
@@ -106,6 +117,9 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target, contains stri
 			}
 			transport, operation := discoveryOperation(method, route, target)
 			defaults.apply(&operation)
+			if transport != "flaresolverr" {
+				operation.Request.Headers = headers
+			}
 			if operation.Mode == "plain" {
 				operation.Retry = optionalBool{set: true}
 				operation.idleTimeoutSet = true
@@ -147,7 +161,7 @@ func discoveryOperation(method, route, target string) (transport string, operati
 }
 
 // routeSupports reports whether a discovery method can honor the selected route.
-// Header capture and the solver reference run a direct browser context and are
+// The solver reference runs a direct browser context and is
 // only valid on a direct route; a credentialed proxy cannot be honored by Chromium.
 func (r diagnosticRun) routeSupports(route, method string) bool {
 	if route == "" {
@@ -158,7 +172,7 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 		return false
 	}
 	switch method {
-	case "plain+headers", "flaresolverr":
+	case "flaresolverr":
 		return false
 	case "browser":
 		return endpoint.User == nil
@@ -177,20 +191,12 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	}
 	defer func() { report.Attempts = []discoveryAttempt{item} }()
 	trace := &diagnosticTrace{phase: "setup"}
+	if r.terminal != nil {
+		finish := r.terminal.attempt(item, trace)
+		defer func() { finish(item) }()
+	}
 	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), operation.timeout())
 	defer cancel()
-
-	if method == "plain+headers" {
-		headers, err := r.browser.captureDocumentHeaders(attempt, operation.Request.URL)
-		if err != nil || len(headers) == 0 {
-			item.Outcome = discoveryOutcome(Result{}, err, attempt, contains)
-			if item.Outcome == "source_status" || item.Outcome == "error" {
-				item.Outcome = "headers_unavailable"
-			}
-			return discoveryReport{StopReason: discoveryStop(ctx)}
-		}
-		operation.Request.Headers = headers
-	}
 
 	result, err := r.fetch(attempt, diagnosticCase{Transport: transport, Operation: operation}, trace)
 	if trace.browserCleanup != nil {

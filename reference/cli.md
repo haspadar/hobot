@@ -6,7 +6,7 @@ Install from a checkout with `go install ./cmd/hobot` or use the latest publishe
 go install github.com/haspadar/hobot/cmd/hobot@latest
 ```
 
-Ensure the Go binary directory is on `PATH`. Install Chromium for browser operations.
+Ensure the Go binary directory is on `PATH`. Install Chromium for browser operations and URL discovery. On Linux without a display, install Xvfb and xauth. Interactive discovery shows proxy availability, captured browser headers and live attempts. Set `NO_COLOR=1` to disable color or use `--json` for scripts.
 
 | Command | Purpose |
 | --- | --- |
