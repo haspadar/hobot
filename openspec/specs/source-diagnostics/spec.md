@@ -217,7 +217,7 @@ With a proxy limit, discovery SHALL probe distinct configured endpoints concurre
 
 ### Requirement: Live discovery output
 
-Discovery text SHALL offer a concise default, `-v` attempt progress and `-vv` full safe details in terminals and files. Verbosity SHALL preserve requests, budgets, exit status, JSON and rejection of removed plan flags. Refusals SHALL be distinguishable from connection failures without color. NO_COLOR SHALL disable color. JSON and redirected output SHALL have no terminal controls or live updates.
+Discovery text SHALL offer a concise default with one transient progress row in interactive terminals, `-v` attempt progress and `-vv` full safe details in terminals and files. Verbosity SHALL preserve requests, budgets, exit status, JSON and rejection of removed plan flags. Refusals SHALL be distinguishable from connection failures without color. NO_COLOR SHALL disable color. JSON and redirected output SHALL have no terminal controls or live updates.
 
 #### Scenario: Default concise result
 
@@ -248,7 +248,14 @@ Discovery text SHALL offer a concise default, `-v` attempt progress and `-vv` fu
 
 - **WHEN** an interactive discovery attempt takes time and `-v` or `-vv` is enabled
 - **THEN** the CLI shows the active method, safe route, phase and elapsed time, then the outcome without relying on color
-- **AND** default text and JSON do not show live updates
+- **AND** redirected default text and JSON do not show live updates
+
+#### Scenario: Default interactive progress
+
+- **WHEN** discovery runs without verbosity or JSON in an interactive terminal
+- **THEN** one rewritten row shows the current proxy check with candidate count, header capture or numbered attempt with method, and elapsed time, without proxy aliases, header values or stage blocks
+- **AND** every update fits strictly inside the current terminal width, including after resizing
+- **AND** completion, failure and cancellation clear the row before the unchanged concise result
 
 ### Requirement: Internal omnibox UI target exception
 

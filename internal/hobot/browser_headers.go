@@ -109,6 +109,9 @@ func portableHeaders(headers network.Headers) map[string]string {
 }
 
 func (r *diagnosticRun) prepareHeaders(ctx context.Context, target string, defaults requestDefaults) (map[string]string, string) {
+	if reason := discoveryStop(ctx); reason != "" {
+		return nil, reason
+	}
 	capture := r.capture
 	if capture == nil {
 		capture = r.captureBrowserHeaders
@@ -116,7 +119,12 @@ func (r *diagnosticRun) prepareHeaders(ctx context.Context, target string, defau
 	var stop func()
 	if r.terminal != nil {
 		r.terminal.step(2, "Capture browser headers")
-		stop = r.terminal.live(func() string { return "Chromium  Preparing request headers" })
+		stop = r.terminal.live(func() string {
+			if r.terminal.verbosity == 0 {
+				return "Capture headers"
+			}
+			return "Chromium  Preparing request headers"
+		})
 	}
 	var op Operation
 	defaults.apply(&op)

@@ -135,7 +135,10 @@ func (f *BrowserFetcher) start(ctx context.Context) error {
 	if f.quiet {
 		options = append(options, chromedp.WithErrorf(func(string, ...any) {}), chromedp.WithLogf(func(string, ...any) {}))
 	}
-	browser, stop := chromedp.NewContext(f.allocator, options...)
+	browser, closeBrowser := chromedp.NewContext(f.allocator, options...)
+	// The cancellation callback can race the error path before allocation starts.
+	// chromedp's cancel-and-wait consumes its allocation token in that case.
+	stop := sync.OnceFunc(closeBrowser)
 	cancelStart := context.AfterFunc(ctx, stop)
 	err := chromedp.Do(browser)
 	cancelStart()
