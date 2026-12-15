@@ -50,39 +50,50 @@ func (s *flareSolverr) Solve(ctx context.Context, rawURL string) (Pass, error) {
 		MaxTimeout: int(s.maxTimeout / time.Millisecond),
 	})
 	if err != nil {
-		return Pass{}, &solverError{cause: err}
+		return Pass{}, &solverError{cause: safeFetchError(err)}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.baseURL+"/v1", bytes.NewReader(payload))
 	if err != nil {
-		return Pass{}, &solverError{cause: err}
+		return Pass{}, &solverError{cause: safeFetchError(err)}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return Pass{}, &solverError{cause: err, temporary: true}
+		return Pass{}, &solverError{cause: safeFetchError(err), temporary: true}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return Pass{}, &solverError{cause: fmt.Errorf("solver answered %d for %s", resp.StatusCode, rawURL), temporary: resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500}
+		return Pass{}, &solverError{cause: fmt.Errorf("solver answered HTTP %d", resp.StatusCode), temporary: resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500}
 	}
 	var answer solverResponse
-	reader := &solverResponseReader{Reader: io.LimitReader(resp.Body, maxSolverResponse)}
-	if err := json.NewDecoder(reader).Decode(&answer); err != nil {
-		return Pass{}, &solverError{cause: err, temporary: reader.err != nil}
+	reader := &solverResponseReader{Reader: io.LimitReader(resp.Body, maxSolverResponse+1)}
+	data, err := io.ReadAll(reader)
+	if len(data) > maxSolverResponse {
+		return Pass{}, &solverError{cause: errors.New("solver response exceeds size limit")}
+	}
+	if err != nil {
+		return Pass{}, &solverError{cause: safeFetchError(err), temporary: reader.err != nil}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(&answer); err != nil {
+		return Pass{}, &solverError{cause: &publicFetchError{"solver returned invalid JSON", err}}
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("solver response requires one JSON document")
+		}
+		return Pass{}, &solverError{cause: &publicFetchError{"solver response requires one JSON document", err}}
 	}
 	if answer.Status != "ok" {
-		message := answer.Message
-		if message == "" {
-			message = "unknown error"
-		}
-		return Pass{}, &solverError{cause: fmt.Errorf("solver failed for %s: %s", rawURL, message), temporary: true}
+		return Pass{}, &solverError{cause: errors.New("solver failed to obtain clearance"), temporary: true}
 	}
 	pass := Pass{Cookie: answer.cookieHeader(), UserAgent: answer.Solution.UserAgent}
 	if !answer.hasClearance() || strings.TrimSpace(pass.UserAgent) == "" {
-		return Pass{}, &solverError{cause: fmt.Errorf("solver returned an incomplete pass for %s", rawURL)}
+		return Pass{}, &solverError{cause: errors.New("solver returned an incomplete pass")}
 	}
 	if !httpguts.ValidHeaderFieldValue(pass.Cookie) || !httpguts.ValidHeaderFieldValue(pass.UserAgent) {
-		return Pass{}, &solverError{cause: fmt.Errorf("solver returned an invalid pass for %s", rawURL)}
+		return Pass{}, &solverError{cause: errors.New("solver returned an invalid pass")}
 	}
 	return pass, nil
 }
