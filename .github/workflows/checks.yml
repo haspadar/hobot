@@ -39,7 +39,7 @@ jobs:
       - name: Check code and documentation
         env:
           HOBOT_REQUIRE_CHROME: "1"
-        run: make check docs-check
+        run: xvfb-run -a make check docs-check
       - name: Validate OpenAPI examples
         run: |
           python3 -m venv "$RUNNER_TEMP/api-check"

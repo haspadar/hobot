@@ -5,6 +5,8 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
+	"os/exec"
+	"runtime"
 	"time"
 
 	"github.com/chromedp/cdproto/fetch"
@@ -131,9 +133,19 @@ func newDiagnosticBrowserFetcher(executable string) *BrowserFetcher {
 }
 
 func diagnosticChromium(executable string, headed bool, env ...string) *BrowserFetcher {
+	// Discovery needs the full browser. The default allocator also searches
+	// for headless-only shells and distribution-specific launchers.
+	if headed && executable == "" && runtime.GOOS == "linux" {
+		for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"} {
+			if path, err := exec.LookPath(name); err == nil {
+				executable = path
+				break
+			}
+		}
+	}
 	browser := browserWithOptions(executable, headed, 1,
 		chromedp.Env(env...),
-		chromedp.Flag("start-minimized", headed),
+		chromedp.Flag("start-minimized", headed && runtime.GOOS != "linux"),
 		chromedp.Flag("disable-background-networking", true),
 		chromedp.Flag("disable-component-update", true),
 		chromedp.Flag("disable-domain-reliability", true),
