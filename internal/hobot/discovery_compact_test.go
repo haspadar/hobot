@@ -135,3 +135,15 @@ func TestCompactColumnsStayAligned(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactShortScreensKeepCurrentActivity(t *testing.T) {
+	for _, height := range []int{1, 2, 3, 4, 8} {
+		var out bytes.Buffer
+		view := &discoveryTerminal{out: &out, width: 40, height: height}
+		c := &discoveryCompact{terminal: view, details: true, headers: []string{"User-Agent: Fixture/1", "Accept: text/html"}}
+		c.draw("1/3 plain", 0)
+		if !strings.Contains(out.String(), "1/3 plain") || strings.Count(out.String(), "\n") >= max(1, height-1) {
+			t.Fatalf("height=%d output=%q", height, out.String())
+		}
+	}
+}

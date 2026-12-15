@@ -51,7 +51,10 @@ func (c *discoveryCompact) close() {
 }
 
 func (c *discoveryCompact) dimensions() (int, int) {
-	width, height := c.terminal.width, 24
+	width, height := c.terminal.width, c.terminal.height
+	if height <= 0 {
+		height = 24
+	}
 	if f, ok := c.terminal.out.(*os.File); ok {
 		if w, h, err := term.GetSize(int(f.Fd())); err == nil && w > 0 && h > 0 {
 			width, height = w, h
@@ -181,13 +184,16 @@ func (c *discoveryCompact) draw(active string, elapsed time.Duration) {
 	if c.keys != nil {
 		hint = "d " + mode + " details · Ctrl+C stop"
 	}
-	lines = append(lines, hint, "")
+	lines = append(lines, discoveryProgressRow(hint, width), "")
+	limit := max(1, height-1)
+	// Even a very short resized screen must retain current activity.
+	lines = lines[:min(len(lines), max(0, limit-1))]
 	tail := []string{fmt.Sprintf("› %s  %.1fs", active, elapsed.Seconds())}
 	if c.details {
-		tail = append(tail, c.headers...)
+		tail = append(tail, c.headers[:min(len(c.headers), limit-len(lines)-1)]...)
 	}
 	// Keep stages and key hint pinned, then the newest completed rows and activity.
-	capacity := max(0, height-len(lines)-len(tail)-1)
+	capacity := max(0, limit-len(lines)-len(tail))
 	if c.details {
 		capacity /= 2
 	}
@@ -204,14 +210,8 @@ func (c *discoveryCompact) draw(active string, elapsed time.Duration) {
 	for _, line := range tail {
 		lines = append(lines, t.paint(cyan, discoveryProgressRow(line, width)))
 	}
-	if len(lines) > max(0, height-1) {
-		lines = lines[:max(0, height-1)]
-	}
 	t.write("\033[H")
 	for i, line := range lines {
-		if i >= 2 && i < 4 {
-			line = discoveryProgressRow(line, width)
-		}
 		t.write("\033[2K%s", line)
 		if i < len(lines)-1 {
 			t.write("\r\n")

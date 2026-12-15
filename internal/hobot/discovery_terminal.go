@@ -29,6 +29,7 @@ type discoveryTerminal struct {
 	out        io.Writer
 	color      bool
 	width      int
+	height     int
 	started    time.Time
 	count      int
 	err        error
@@ -45,11 +46,11 @@ func newDiscoveryTerminal(out io.Writer, raw string, json bool, level int) *disc
 		}
 		return &discoveryTerminal{out: out, verbosity: level, plain: true}
 	}
-	width, _, _ := term.GetSize(int(f.Fd()))
+	width, height, _ := term.GetSize(int(f.Fd()))
 	if width <= 0 {
 		width = 80
 	}
-	t := &discoveryTerminal{verbosity: level, out: out, color: os.Getenv("NO_COLOR") == "", width: width, started: time.Now()}
+	t := &discoveryTerminal{verbosity: level, out: out, color: os.Getenv("NO_COLOR") == "", width: width, height: height, started: time.Now()}
 	if level == 0 {
 		t.compact = &discoveryCompact{terminal: t}
 		t.compact.open()
