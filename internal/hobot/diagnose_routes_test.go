@@ -22,9 +22,67 @@ func TestDiagnoseRouteSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := diagnosticRoutes(diagnoseConfiguration{ProxyLimit: 2, DirectLast: true}, routes)
+	got, err := diagnosticRoutes(diagnoseConfiguration{ProxyLimit: new(2), DirectLast: true}, routes)
 	if err != nil || !reflect.DeepEqual(got, []string{"a", "z", ""}) {
 		t.Fatalf("routes=%v error=%v", got, err)
+	}
+}
+
+func TestDiagnoseProxyLimitConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name, config string
+		valid        bool
+	}{
+		{"omitted", `{}`, true},
+		{"minimum", `{"diagnose":{"proxy_limit":1}}`, true},
+		{"maximum", `{"diagnose":{"proxy_limit":256}}`, true},
+		{"zero", `{"diagnose":{"proxy_limit":0}}`, false},
+		{"negative", `{"diagnose":{"proxy_limit":-1}}`, false},
+		{"overflow", `{"diagnose":{"proxy_limit":257}}`, false},
+		{"null", `{"diagnose":{"proxy_limit":null}}`, false},
+		{"direct without limit", `{"diagnose":{"direct_last":true}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := diagnoseCommand([]string{"--config", configFile(t, tc.config), "--print-config"}, io.Discard, io.Discard)
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%t error=%v", tc.valid, err)
+			}
+		})
+	}
+}
+
+func TestDiagnoseOmittedProxyLimitOutput(t *testing.T) {
+	var out bytes.Buffer
+	if err := diagnoseCommand([]string{"--config", configFile(t, `{}`), "--print-config"}, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), `"proxy_limit"`) {
+		t.Fatalf("omitted limit appeared: %s", &out)
+	}
+}
+
+func TestDiagnoseOmittedProxyLimitUsesDirectOnly(t *testing.T) {
+	var proxyHits atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxyHits.Add(1)
+		_, _ = io.WriteString(w, "ready")
+	}))
+	defer proxy.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ready")
+	}))
+	defer source.Close()
+	config := configFile(t, fmt.Sprintf(`{"proxies":{"edge":%q}}`, proxy.URL))
+	var out bytes.Buffer
+	if err := diagnoseCommand([]string{"--config", config, "--url", source.URL, "--json"}, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var report discoveryReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Attempts) != 1 || report.Attempts[0].Route != "direct" || report.Attempts[0].Outcome != "success" || proxyHits.Load() != 0 {
+		t.Fatalf("report=%s proxy hits=%d", &out, proxyHits.Load())
 	}
 }
 
@@ -59,7 +117,7 @@ func TestDiagnoseProxyDiscovery(t *testing.T) {
 			_ = listener.Close()
 			c := shippedConfiguration()
 			c.Proxies = map[string]string{"a": dead, "b": strings.Replace(proxy.URL, "http://", "http://user:secret@", 1)}
-			c.Diagnose.ProxyLimit = 2
+			c.Diagnose.ProxyLimit = new(2)
 			c.Diagnose.DirectLast = true
 			var out bytes.Buffer
 			err = diagnoseURL(source.URL, "ready", "", c, &out, true)
@@ -95,7 +153,7 @@ func TestDiagnoseDirectLast(t *testing.T) {
 		t.Run(fmt.Sprint(direct), func(t *testing.T) {
 			c := shippedConfiguration()
 			c.Proxies = map[string]string{"a": dead}
-			c.Diagnose.ProxyLimit = 1
+			c.Diagnose.ProxyLimit = new(1)
 			c.Diagnose.DirectLast = direct
 			var out bytes.Buffer
 			err := diagnoseURL(source.URL, "ready", "", c, &out, true)
@@ -197,7 +255,7 @@ func TestDiagnoseMidRequestDisconnectContinuesNextRoute(t *testing.T) {
 	defer other.Close()
 	c := shippedConfiguration()
 	c.Proxies = map[string]string{"a": strings.Replace(proxy.URL, "http://", "http://user:secret@", 1), "b": other.URL}
-	c.Diagnose.ProxyLimit = 2
+	c.Diagnose.ProxyLimit = new(2)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
 	err := diagnoseURL(other.URL, "ready", "", c, &out, true)
@@ -223,7 +281,7 @@ func TestDiagnoseDiscoveryContinuesPastFormerDefault(t *testing.T) {
 	}))
 	defer proxy.Close()
 	c := shippedConfiguration()
-	c.Diagnose.ProxyLimit = 65
+	c.Diagnose.ProxyLimit = new(65)
 	c.Proxies = make(map[string]string)
 	for i := range 65 {
 		name := fmt.Sprintf("route-%02d", i)

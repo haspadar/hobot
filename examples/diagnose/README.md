@@ -152,7 +152,7 @@ Then run without configuration flags:
 hobot diagnose --url http://127.0.0.1:8083/ --contains 'catalog' --json
 ```
 
-`proxy_limit` selects up to N distinct endpoint URLs from the current `proxies`, sorted by alias; duplicate endpoint URLs use their first alias. The range is 0–256; zero preserves direct discovery without automatic route selection. `direct_last` requires a positive limit and explicitly permits direct as the final route. With a positive limit and no proxies, discovery fails unless direct is permitted. Named pools are not selected
+`proxy_limit` selects up to N distinct endpoint URLs from the current `proxies`, sorted by alias; duplicate endpoint URLs use their first alias. When specified, the range is 1–256; explicit zero is rejected. Omitting the field preserves direct-only discovery without automatic route selection, even with configured proxies, and keeps the field absent from `--print-config`. `direct_last` requires a positive limit and explicitly permits direct as the final route. With a positive limit and no proxies, discovery fails unless direct is permitted. Named pools are not selected
 
 A route change is permitted after a failed socket connection to the proxy itself, before any source response. Tunnel, TLS, source and body errors do not establish that condition. Once the source responds, the route stays fixed within that single request even for empty content, mismatches and HTTP errors; a recorded refusal then advances the ladder to the next route or method. A successful response stops discovery. The shared time budget covers all routes and methods
 

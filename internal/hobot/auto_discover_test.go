@@ -143,7 +143,7 @@ func TestDiscoverRefusalViaProxyThenDirect(t *testing.T) {
 	defer source.Close()
 	c := shippedConfiguration()
 	c.Proxies = map[string]string{"a": proxy.URL}
-	c.Diagnose.ProxyLimit = 1
+	c.Diagnose.ProxyLimit = new(1)
 	c.Diagnose.DirectLast = true
 	var out bytes.Buffer
 	if err := diagnoseURL(source.URL, "ready", "", c, &out, true); err != nil {
@@ -170,7 +170,7 @@ func TestDiscoverRefusalViaFirstProxyThenSecond(t *testing.T) {
 	defer working.Close()
 	c := shippedConfiguration()
 	c.Proxies = map[string]string{"a": refusing.URL, "b": working.URL}
-	c.Diagnose.ProxyLimit = 2
+	c.Diagnose.ProxyLimit = new(2)
 	c.Diagnose.DirectLast = false
 	var out bytes.Buffer
 	// The target is the same loopback server that backs proxy "b"; with
