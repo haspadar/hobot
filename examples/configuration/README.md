@@ -12,25 +12,27 @@ The executable starts its own native Hobot and loopback HTTP fixture, then remov
 
 - An omitted idle limit inherits the file's limit and a silent fixture returns service HTTP 504
 - An explicit `idle_timeout_ms: 0` disables that limit and returns upstream status 200
-- Diagnose with the same config and flags exports `timeout_ms: 4000` and `idle_timeout_ms: 0`; serve executes the exported Operation successfully
+- An isolated diagnostic plan with explicit operation settings exports `timeout_ms: 4000` and `idle_timeout_ms: 0`; serve executes the exported Operation successfully
 
 No external source is contacted and no refusal is retried. The example uses `retry: false` to isolate timeout behavior
 
 ## Scope and precedence
 
+`diagnose` reads only the [per-user configuration](../diagnose/#persistent-diagnostic-routes). It has no flags for selecting a different file or reducing time or route limits.
+
 | Settings | Consumers |
 | --- | --- |
 | `serve` | HTTP process: address, concurrency, shared host circuit, base64 size, Chromium visibility, solver settings |
 | `request_defaults` | Serve and diagnose Operation defaults: overall `timeout_ms`, plain-only `idle_timeout_ms` |
-| `diagnose` | Diagnostic run budget; explicit plans and refusal guards remain required |
+| `diagnose` | User file only for diagnostics, including budget and proxy selection |
 | `fetch` | Direct CLI GET timeout; no server routes, solver, retries, extraction or upstream idle option |
 | `proxies`, `pools` | Serve routes; diagnose accepts only named individual endpoints in its cases |
 
-Precedence is shipped file → partial `--config` → explicit flags → Operation fields for request defaults. `serve` also accepts legacy Compose variables `HOBOT_HOST_CONCURRENCY` and `HOBOT_PLAIN_BASE64_LIMIT` between the file and flags; empty variables do nothing. Unknown fields, duplicates, null and invalid types in config fail startup. Durations are strings such as `"30s"`. Zero and false in config and flags are explicit values and are validated for their setting
+For `serve` and `fetch`, precedence is shipped file → partial `--config` → explicit flags → Operation fields for request defaults. `serve` also accepts legacy Compose variables `HOBOT_HOST_CONCURRENCY` and `HOBOT_PLAIN_BASE64_LIMIT` between the file and flags; empty variables do nothing. Unknown fields, duplicates, null and invalid types in config fail startup. Durations are strings such as `"30s"`. Zero and false in config and flags are explicit values and are validated for their setting
 
 The independent `serve.plain_base64_limit` and `serve.browser_base64_limit` both default to 100 MiB. `--browser-base64-limit` overrides the browser binary output limit; ordinary DOM results retain their 4 MiB limit. See [browser byte capture and memory constraints](../browser-bytes/)
 
-Add `proxies` and `pools` to the same override file when needed. The old `--proxy-config` retains its existing schema and concurrency flags; it cannot be combined with `--config`. This is a compatibility path, not a second required file
+Add `proxies` and `pools` to the same override file when needed. Only `serve` accepts the legacy proxy file. The old `--proxy-config` retains its existing schema and concurrency flags; it cannot be combined with `--config`. This is a compatibility path, not a second required file
 
 `--print-config` validates and prints the full merged configuration without starting a service, browser or HTTP request. Proxy values and the solver endpoint are replaced with `[configured]`; route names and pool membership remain visible. Sections for other commands are informational and do not imply those features run in the current command. The output is a safe report, not a loadable replacement for the private config. No remote endpoint exposes the config
 

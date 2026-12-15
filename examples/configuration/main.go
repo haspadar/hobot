@@ -79,13 +79,14 @@ func run() error {
 		}
 		fmt.Printf("%s: HTTP %d\n", tc.name, tc.status)
 	}
-	plan := fmt.Sprintf(`{"cases":[{"name":"local","transport":"plain","operation":{"idle_timeout_ms":0,"request":{"url":%q}},"check":{"status":200,"contains":"proof"}}]}`, fixture.URL+"/ready")
+	plan := fmt.Sprintf(`{"cases":[{"name":"local","transport":"plain","operation":{"timeout_ms":4000,"idle_timeout_ms":0,"request":{"url":%q}},"check":{"status":200,"contains":"proof"}}]}`, fixture.URL+"/ready")
 	planPath := filepath.Join(directory, "plan.json")
 	if err := os.WriteFile(planPath, []byte(plan), 0600); err != nil {
 		return err
 	}
 	operationPath := filepath.Join(directory, "operation.json")
-	diagnostic := exec.CommandContext(ctx, *binary, "diagnose", "--config", config, "--timeout-ms=4000", "--plan", planPath, "--select", "local", "--output", operationPath, "--json")
+	diagnostic := exec.CommandContext(ctx, *binary, "diagnose", "--plan", planPath, "--select", "local", "--output", operationPath, "--json")
+	diagnostic.Env = append(os.Environ(), "HOME="+directory, "XDG_CONFIG_HOME="+directory, "AppData="+directory)
 	if output, err := diagnostic.CombinedOutput(); err != nil {
 		return fmt.Errorf("diagnose: %w: %s", err, output)
 	}

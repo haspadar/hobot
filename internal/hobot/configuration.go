@@ -192,8 +192,10 @@ type configurationFlags struct {
 
 func addConfigurationFlags(flags *flag.FlagSet) *configurationFlags {
 	options := &configurationFlags{}
-	flags.StringVar(&options.path, "config", "", "partial JSON override of the default configuration")
-	if flags.Name() != "fetch" {
+	if flags.Name() != "diagnose" {
+		flags.StringVar(&options.path, "config", "", "partial JSON override of the default configuration")
+	}
+	if flags.Name() == "serve" {
 		flags.StringVar(&options.legacy, "proxy-config", "", "legacy proxy JSON; incompatible with --config")
 	}
 	flags.BoolVar(&options.print, "print-config", false, "print effective configuration without endpoints and exit")
@@ -211,7 +213,7 @@ func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, op
 		return errors.New("use --config or --proxy-config, not both")
 	}
 	path := options.path
-	if flags.Name() == "diagnose" && path == "" && options.legacy == "" {
+	if flags.Name() == "diagnose" {
 		dir, dirErr := os.UserConfigDir()
 		if dirErr != nil || !filepath.IsAbs(dir) {
 			return errors.New("cannot locate diagnose user config directory")
@@ -242,7 +244,7 @@ func parseConfiguration(flags *flag.FlagSet, args []string, c *configuration, op
 		if !filepath.IsAbs(loaded.Diagnose.ProxyConfig) {
 			return errors.New("diagnose proxy_config must be an absolute path")
 		}
-		if len(loaded.Proxies) != 0 || len(loaded.Pools) != 0 || options.legacy != "" {
+		if len(loaded.Proxies) != 0 || len(loaded.Pools) != 0 {
 			return errors.New("diagnose proxy_config conflicts with inline proxies or pools")
 		}
 		proxy, proxyErr := loadProxyConfig(loaded.Diagnose.ProxyConfig)

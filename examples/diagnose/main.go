@@ -76,7 +76,7 @@ func run() error {
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		return err
 	}
-	args := []string{"diagnose", "--plan", path, "--budget", "45s"}
+	args := []string{"diagnose", "--plan", path}
 	if *asJSON {
 		args = append(args, "--json")
 	}
@@ -88,6 +88,7 @@ func run() error {
 		args = append(args, "--select", selected, "--output", *output)
 	}
 	command := exec.Command(*binary, args...)
+	command.Env = append(os.Environ(), "HOME="+directory, "XDG_CONFIG_HOME="+directory, "AppData="+directory)
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	return command.Run()

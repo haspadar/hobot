@@ -19,12 +19,10 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	c := shippedConfiguration()
 	options := addConfigurationFlags(flags)
-	addRequestFlags(flags, &c)
 	planPath := flags.String("plan", "", "JSON with an explicit cases list for one authorized URL")
 	discoverURL := flags.String("url", "", "one URL for automatic method discovery (mutually exclusive with --plan)")
 	contains := flags.String("contains", "", "real page marker: text required in the body")
 
-	flags.DurationVar(&c.Diagnose.Budget.Duration, "budget", c.Diagnose.Budget.Duration, "total budget, from 1ms to 30m")
 	jsonOutput := flags.Bool("json", false, "machine-readable report without bodies, cookies or URL query")
 	curlEnabled := flags.Bool("enable-curl", false, "explicitly enable reference curl if installed")
 	solver := flags.String("flare-solverr", "", "explicit loopback FlareSolverr endpoint for the control fixture")
@@ -32,7 +30,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	selected := flags.String("select", "", "successful case name for manual Operation export")
 	output := flags.String("output", "", "new Operation file; requires --select")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (plain → fingerprint → headers → local FlareSolverr reference → browser); direct route only without diagnose.proxy_limit; the limit is configured only in the config (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against --contains when specified\n--url report: executed attempts in order, followed by the selected method or stop reason\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
+		_, _ = fmt.Fprintln(stderr, "Usage: hobot diagnose --plan plan.json | --url <url> [options]\n--plan: compare an explicit list of cases for one URL; HTTP 200 requires an explicit content check\n--url: discover a method (plain → fingerprint → headers → local FlareSolverr reference → browser); direct route only without diagnose.proxy_limit; set the limit in the user configuration (1–256); direct after proxies requires direct_last=true; success requires a nonempty 2xx response without a challenge, checked against --contains when specified\nSettings: user configuration directory, hobot/diagnose.json (budget, timeouts and routes)\n--url report: executed attempts in order, followed by the selected method or stop reason\nFor owned or authorized sources; GET/HEAD only, no retries\n401/403 or challenge: stops the series in --plan; recorded as a refusal in --url and discovery continues\nURL query is hidden in the report; the selected public URL is saved in the scenario\nDo not put secrets in URLs, selectors or ordinary headers; name filtering cannot detect arbitrary secrets")
 		flags.PrintDefaults()
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {

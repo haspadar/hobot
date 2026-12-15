@@ -198,7 +198,8 @@ func TestDiscoverHonorsBudget(t *testing.T) {
 	}))
 	defer donor.Close()
 	var out bytes.Buffer
-	err := diagnoseCommand([]string{"--url", donor.URL, "--budget", "50ms", "--json"}, &out, io.Discard)
+	setDiagnosticConfig(t, `{"diagnose":{"budget":"50ms"}}`)
+	err := diagnoseCommand([]string{"--url", donor.URL, "--json"}, &out, io.Discard)
 	var report discoveryReport
 	if decodeErr := json.Unmarshal(out.Bytes(), &report); decodeErr != nil || err == nil || report.StopReason != "budget" || len(report.Attempts) != 1 || report.Attempts[0].Outcome != "timeout" {
 		t.Fatalf("report=%s error=%v decode=%v", &out, err, decodeErr)
