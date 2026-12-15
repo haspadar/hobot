@@ -91,15 +91,15 @@ func fetchCommand(args []string, out io.Writer) error {
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, flags.Arg(0), nil)
 	if err != nil {
-		return err
+		return &publicFetchError{"invalid request URL", err}
 	}
 	client := http.Client{}
 	response, err := client.Do(request)
 	if err != nil {
-		return err
+		return safeFetchError(err)
 	}
 	_, copyErr := io.Copy(out, response.Body)
-	return errors.Join(copyErr, response.Body.Close())
+	return safeFetchError(errors.Join(copyErr, response.Body.Close()))
 }
 
 func serveCommand(args []string) error {

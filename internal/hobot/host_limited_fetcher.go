@@ -99,7 +99,8 @@ func requestOutcome(request Request, result Result, err error) fetchOutcome {
 	if !sameUpstreamHost(request, result, err) {
 		return noOutcome
 	}
-	if temporaryFailure(result, err) || (err != nil && temporaryFailure(result, nil)) {
+	facts := responseFactsFor(result, err)
+	if facts.legacyTemporary(err) || (err != nil && facts.legacyTemporary(nil)) {
 		return upstreamFailed
 	}
 	if err != nil && result.Status == 0 {

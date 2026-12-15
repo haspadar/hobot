@@ -144,7 +144,7 @@
             }
           },
           "400": {
-            "description": "Invalid JSON, unknown field, invalid operation or extraction schema, incompatible options, or unavailable proxy route",
+            "description": "Invalid JSON, unknown field, invalid operation or extraction schema, incompatible options, unavailable proxy route, or unavailable requested transport capability",
             "content": {
               "application/json": {
                 "schema": {
@@ -192,7 +192,7 @@
             }
           },
           "503": {
-            "description": "Operation, browser or host concurrency exhausted, or host circuit open",
+            "description": "Operation, browser, host or solver concurrency exhausted, or host circuit open",
             "content": {
               "application/json": {
                 "schema": {
@@ -405,7 +405,7 @@
           "cloudflare": {
             "type": "boolean",
             "default": false,
-            "description": "Plain only. Use the configured Cloudflare solver; cannot be combined with an explicit proxy or pool. Solver availability is deployment dependent."
+            "description": "Plain only. Use the configured Cloudflare solver; cannot be combined with an explicit proxy or pool. Solver availability is deployment dependent; a requested unavailable solver returns HTTP 400 before any request in the operation, including fingerprint routes."
           }
         },
         "additionalProperties": false,
@@ -919,7 +919,7 @@
           "attempts",
           "backoff_ms"
         ],
-        "description": "Replaces the legacy retry rule. Eligible: one plain bodyless GET/HEAD, one opted-in read-only plain POST, or browser GET; cloudflare forbidden. redirect_hosts and retry_after_5xx require plain bodyless GET/HEAD. Redirect allowlist entries must be unique after normalization; all redirect hops must be allowed. Without an allowlist, retry requires the same upstream hostname. Cf-Mitigated and Retry-After can suppress retries. For opted-in 429 and retry_after_5xx, a single valid Retry-After of at most 30 seconds is honored without shortening it to max_backoff_ms; invalid, duplicate or longer values stop replay. Missing Retry-After on 429 waits at least 1 second. Backoff, pacing and attempt execution share the overall deadline; attempts are not guaranteed."
+        "description": "Replaces the legacy retry rule. Eligible: one plain bodyless GET/HEAD, one opted-in read-only plain POST, or browser GET; cloudflare forbidden. redirect_hosts and retry_after_5xx require plain bodyless GET/HEAD. Redirect allowlist entries must be unique after normalization; all redirect hops must be allowed. Without an allowlist, retry requires the same upstream hostname. Any Cf-Mitigated or Retry-After header presence, including empty values, suppresses ordinary retries. For opted-in 429 and retry_after_5xx, a single valid Retry-After of at most 30 seconds is honored without shortening it to max_backoff_ms; invalid, duplicate or longer values stop replay. Missing Retry-After on 429 waits at least 1 second. Backoff, pacing and attempt execution share the overall deadline; attempts are not guaranteed."
       },
       "Operation": {
         "type": "object",

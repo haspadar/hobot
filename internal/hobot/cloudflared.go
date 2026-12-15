@@ -51,7 +51,7 @@ func (t *passTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !sameOrigin(t.origin, req.URL) {
 		return response, err
 	}
-	if networkFailed(err) || (response != nil && (response.StatusCode == http.StatusForbidden || response.Header.Get("Cf-Mitigated") != "")) {
+	if networkFailed(err) || (response != nil && responseFactsFor(Result{Status: response.StatusCode, Headers: response.Header}, nil).invalidatesPass()) {
 		t.failed()
 	}
 	if err == nil {

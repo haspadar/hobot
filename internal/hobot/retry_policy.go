@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"slices"
 	"strconv"
@@ -228,19 +226,18 @@ func (f retryFetcher) fetchAttempt(ctx context.Context, o Operation) (Result, er
 }
 
 func policyFailure(o Operation, result Result, err error) bool {
-	if !retryHostAllowed(o, result, err) || result.Headers.Get("Cf-Mitigated") != "" ||
-		((readOnlyPostOperation(o) || o.RetryPolicy.RedirectHosts != nil || o.RetryPolicy.RetryAfter5xx) &&
-			len(result.Headers.Values("Cf-Mitigated")) != 0) {
+	facts := responseFactsFor(result, err)
+	if !retryHostAllowed(o, result, err) || facts.challenge {
 		return false
 	}
 	if result.Status == http.StatusTooManyRequests {
-		return err == nil && len(result.Headers.Values("Cf-Mitigated")) == 0 && slices.Contains(o.RetryPolicy.Statuses, result.Status)
+		return err == nil && slices.Contains(o.RetryPolicy.Statuses, result.Status)
 	}
-	if o.RetryPolicy.RetryAfter5xx && len(result.Headers.Values("Retry-After")) != 0 {
+	if o.RetryPolicy.RetryAfter5xx && facts.retryAfter {
 		return safeRetryOperation(o) && err == nil && result.Status >= 500 && result.Status <= 599 &&
 			slices.Contains(o.RetryPolicy.Statuses, result.Status)
 	}
-	if result.Headers.Get("Retry-After") != "" {
+	if facts.retryAfter {
 		return false
 	}
 	if err != nil {
@@ -255,19 +252,18 @@ func policyFailure(o Operation, result Result, err error) bool {
 
 // Errors are opt-in for new replay modes; nil preserves the original plain reads.
 func policyError(o Operation, err error) bool {
-	if errors.Is(err, context.Canceled) {
+	facts := responseFactsFor(Result{}, err)
+	if facts.canceled {
 		return false
 	}
 	kinds := o.RetryPolicy.Errors
 	if kinds == nil && safeRetryOperation(o) {
 		kinds = []string{"transport", "timeout"}
 	}
-	var networkError net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkError) && networkError.Timeout()) {
+	if facts.timeout {
 		return slices.Contains(kinds, "timeout")
 	}
-	var dnsError *net.DNSError
-	return slices.Contains(kinds, "transport") && ((errors.As(err, &dnsError) && dnsError.IsTemporary) || errors.Is(err, io.EOF) || temporaryFailure(Result{}, err))
+	return facts.transport && slices.Contains(kinds, "transport")
 }
 
 // A server-requested pause is never shortened to the caller's backoff cap.
@@ -277,11 +273,15 @@ const missingRetryAfterWait = time.Second
 func policyDelay(p RetryPolicy, result Result, retry int, now time.Time) (time.Duration, bool) {
 	delay := p.delay(retry)
 	values := result.Headers.Values("Retry-After")
-	retryAfter5xx := p.RetryAfter5xx && result.Status >= 500 && result.Status <= 599 && len(values) != 0
+	facts := responseFactsFor(result, nil)
+	retryAfter5xx := p.RetryAfter5xx && result.Status >= 500 && result.Status <= 599 && facts.retryAfter
 	if result.Status != http.StatusTooManyRequests && !retryAfter5xx {
 		return delay, true
 	}
 	if len(values) == 0 {
+		if facts.retryAfter {
+			return 0, false
+		}
 		return max(delay, missingRetryAfterWait), true
 	}
 	if len(values) != 1 {
