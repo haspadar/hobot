@@ -8,4 +8,4 @@
 - [x] 1.7 Update reference and example; run focused race tests and documentation checks
 
 ## 2. Integration owner
-- [ ] 2.1 Complete two independent reviews and archive with the combined change
+- [x] 2.1 Complete two independent reviews and archive with the combined change
