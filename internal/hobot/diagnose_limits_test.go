@@ -145,3 +145,22 @@ func TestDiagnoseHelpOmitsAttemptFlag(t *testing.T) {
 		t.Fatalf("error=%v help=%s", err, &stderr)
 	}
 }
+
+func TestDiagnosticProxyLimitIsConfigOnly(t *testing.T) {
+	for _, name := range []string{"proxy-limit", "proxy_limit"} {
+		t.Run(name, func(t *testing.T) {
+			err := diagnoseCommand([]string{"--" + name + "=2", "--print-config"}, io.Discard, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "flag provided but not defined: -"+name) {
+				t.Fatalf("expected unknown proxy limit flag, got %v", err)
+			}
+		})
+	}
+}
+
+func TestDiagnosticHelpExplainsDirectRoute(t *testing.T) {
+	var stderr bytes.Buffer
+	err := diagnoseCommand([]string{"--help"}, io.Discard, &stderr)
+	if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr.String(), "diagnose.proxy_limit") || !strings.Contains(stderr.String(), "direct_last=true") {
+		t.Fatalf("missing route policy: %v, %s", err, stderr.String())
+	}
+}
