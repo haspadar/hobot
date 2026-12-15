@@ -57,7 +57,13 @@ func fetchCommand(args []string, out io.Writer) error {
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
 		return err
 	}
-	if *replay != "" {
+	replaySet := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "replay" {
+			replaySet = true
+		}
+	})
+	if replaySet {
 		if flags.NArg() != 0 || options.print {
 			return errors.New("use fetch --replay <id> without a URL or --print-config")
 		}

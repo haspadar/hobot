@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -303,5 +304,21 @@ func TestDiscoveryReplayFetchBrowserRenders(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), ">rendered pear</main>") {
 		t.Fatal(out.String())
+	}
+}
+
+func TestDiscoveryReplayEmptyIDNeverFallsBackToGET(t *testing.T) {
+	replayTestDirectory(t)
+	var hits atomic.Int32
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits.Add(1); _, _ = io.WriteString(w, "pear") }))
+	defer source.Close()
+	for _, args := range [][]string{{"--replay=", source.URL}, {"--replay", "", source.URL}, {"--replay="}, {"--replay", strings.Repeat("a", 24), "--replay=", source.URL}} {
+		var out bytes.Buffer
+		if err := fetchCommand(args, &out); err == nil {
+			t.Fatalf("accepted empty replay: %v", args)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("empty replay made %d source requests", hits.Load())
 	}
 }
