@@ -51,6 +51,7 @@ func TestReadyFailures(t *testing.T) {
 		name, source string
 		schema       Schema
 	}{
+		{"unterminated string after state", `<script>window.data={};const x='</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
 		{"repeated assignment", `<script>window.data={};window.data={};</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
 		{"malformed duplicate", `<script>window.data={};window.data={bad};</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},
 		{"comment only", `<script>/* window.data={}; */</script>`, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"}},

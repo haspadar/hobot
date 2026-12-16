@@ -202,6 +202,7 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 		}
 		if ch == '"' || ch == '\'' || ch == '`' {
 			quote := ch
+			closed := false
 			i++
 			for i < len(source) {
 				if quote == '`' && source[i] == '$' && i+1 < len(source) && source[i+1] == '{' {
@@ -212,10 +213,14 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 					continue
 				}
 				if source[i] == quote {
+					closed = true
 					i++
 					break
 				}
 				i++
+			}
+			if !closed {
+				return []int{-1}
 			}
 			statement = false
 			regexArgument = false
