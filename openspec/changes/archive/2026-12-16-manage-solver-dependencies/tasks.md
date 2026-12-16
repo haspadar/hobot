@@ -5,4 +5,7 @@
 - [x] Address both master reviews and integrate the merged solver timeout contract
 - [x] Archive the reviewed contract in the implementation PR
 
+- [x] Verify Compose discovery against both real sidecars on a local cookie fixture
+- [x] Select only the Hobot image for container smoke and image scanning
+
 The required pre-push gate runs the complete `make check docs-check` before publication
