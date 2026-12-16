@@ -8,7 +8,10 @@ services:
         condition: service_healthy
       byparr:
         condition: service_healthy
+    volumes:
+      - ./docker/diagnose-compose.json:/tmp/hobot/diagnose.json:ro
     environment:
+      XDG_CONFIG_HOME: /tmp
       HOBOT_HOST_CONCURRENCY: ${HOBOT_HOST_CONCURRENCY:-}
       HOBOT_PLAIN_BASE64_LIMIT: ${HOBOT_PLAIN_BASE64_LIMIT:-}
     ports:

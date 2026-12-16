@@ -98,7 +98,8 @@ jobs:
         run: |
           scan=$(mktemp -d "$RUNNER_TEMP/trivy.XXXXXX")
           trap 'rm -rf "$scan"' EXIT
-          docker image save --output "$scan/hobot-image.tar" "$(docker compose config --images)"
+          image=$(docker compose config --format json | jq -er '.services.hobot.image // (.name + "-hobot")')
+          docker image save --output "$scan/hobot-image.tar" "$image"
           docker run --rm --volume "$scan:/scan" "$TRIVY_IMAGE" image \
             --input /scan/hobot-image.tar --scanners vuln --severity HIGH,CRITICAL \
             --exit-code 0 --format json --output /scan/trivy.json

@@ -32,7 +32,7 @@ A successful Byparr report exports `cloudflare: true`, which does not select the
 
 Set `diagnose.solvers` to `[]` in the user configuration to disable solver discovery, or use `--flare-solverr ""` for a single run. Explicit HTTP endpoints bypass Docker management entirely. Serve prepares both dependencies and defaults to managed FlareSolverr; select managed Byparr with `--flare-solverr http://byparr.hobot.invalid`, or disable with `--flare-solverr ""`. This selects the existing solver transport and does not change the solving algorithm
 
-The supplied Compose deployment starts both independent sidecars on its private network without publishing their ports. A successful Byparr discovery report exports `cloudflare: true`, which does not select a solver on the receiving service. Replay requires a service explicitly configured for Byparr; the default FlareSolverr service cannot guarantee the same result
+The supplied Compose deployment starts both independent sidecars on its private network without publishing their ports. It mounts `docker/diagnose-compose.json` read-only under `/tmp/hobot/diagnose.json` and sets `XDG_CONFIG_HOME=/tmp`, so CLI discovery inside that container uses those same sidecars without a Docker CLI or daemon socket. A successful Byparr discovery report exports `cloudflare: true`, which does not select a solver on the receiving service. Replay requires a service explicitly configured for Byparr; the default FlareSolverr service cannot guarantee the same result
 
 The service uses the FlareSolverr sidecar by default; select `http://byparr:8191` explicitly to use Byparr. Stop the Compose deployment with Docker Compose; binary lifecycle commands manage only binary-owned containers
 
