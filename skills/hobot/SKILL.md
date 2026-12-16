@@ -33,3 +33,5 @@ The retained user configuration key/file is `diagnose` / `hobot/diagnose.json`. 
 Page-initiated POST is allowed in browser discovery. Other unsafe methods stop discovery; child targets remain guarded. Keep source-specific parsing, scheduling and storage in the caller
 
 See [the reference guide](references/guide.md) and the [discovery recipe](https://github.com/haspadar/hobot/tree/main/examples/discover)
+
+Solver rows export `request.solver` with the selected configured alias (`byparr`, `flaresolverr`, or a custom name). Replay JSON and curl against one service configured with those aliases in `diagnose.solvers`. Omission means no solver; never add a solver URL to the operation or combine `solver` with deprecated `cloudflare`. A discovery endpoint override without a matching configured alias exports `flag`; configure that alias explicitly before replay. See [solver configuration](../../reference/proxies.md#cloudflare-bypass).

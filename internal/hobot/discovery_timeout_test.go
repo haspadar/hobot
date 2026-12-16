@@ -119,7 +119,7 @@ func TestDiscoveryReplayTimeoutBoundaries(t *testing.T) {
 				t.Fatal(err)
 			}
 			cache := newCachedPass(newFlareSolverr(solver.URL, time.Second))
-			handler := &FetchHandler{Plain: &cloudflaredFetcher{solver: cache, next: &PlainFetcher{Transport: http.DefaultTransport}}, solver: cache}
+			handler := &FetchHandler{Plain: &cloudflaredFetcher{solver: cache, solvers: map[string]*cachedPass{"flag": cache}, next: &PlainFetcher{Transport: http.DefaultTransport}}, solver: cache, solvers: map[string]*cachedPass{"flag": cache}}
 			result := decodeResult(t, postOperation(t, handler, string(payload)))
 			if result.Status != 200 || result.Body != "pear" {
 				t.Fatalf("result=%+v", result)

@@ -89,7 +89,7 @@ func (o Operation) validateRetryPolicy() error {
 	if o.Retry.set {
 		return fmt.Errorf("provide retry or retry_policy, not both")
 	}
-	if (!safeRetryOperation(o) && !safeBrowserRetryOperation(o) && !readOnlyPostOperation(o)) || o.Requests[0].Cloudflare {
+	if (!safeRetryOperation(o) && !safeBrowserRetryOperation(o) && !readOnlyPostOperation(o)) || o.Requests[0].protected() {
 		return fmt.Errorf("retry_policy requires one plain GET/HEAD, opted-in read-only POST, or browser GET without cloudflare")
 	}
 	if p.ReadOnlyPost && !readOnlyPostOperation(o) {

@@ -79,11 +79,13 @@ func (s *namedSelections) UnmarshalJSON(data []byte) error {
 }
 
 type Request struct {
-	Method     string            `json:"method,omitempty"`
-	URL        string            `json:"url"`
-	Headers    map[string]string `json:"headers,omitempty"`
-	Body       json.RawMessage   `json:"body,omitempty"`
-	Cloudflare bool              `json:"cloudflare,omitempty"`
+	Method        string            `json:"method,omitempty"`
+	URL           string            `json:"url"`
+	Headers       map[string]string `json:"headers,omitempty"`
+	Body          json.RawMessage   `json:"body,omitempty"`
+	Solver        string            `json:"solver,omitempty"`
+	cloudflareSet bool
+	Cloudflare    bool `json:"cloudflare,omitempty"`
 }
 type Step struct {
 	Action          string         `json:"action"`
@@ -137,6 +139,12 @@ func validMethod(method string) bool {
 	return false
 }
 func (r *Request) validate() error {
+	if r.Solver != "" && (r.cloudflareSet || r.Cloudflare) {
+		return fmt.Errorf("solver and cloudflare cannot be combined")
+	}
+	if r.Solver != "" && !validSolverName(r.Solver) {
+		return fmt.Errorf("invalid solver alias")
+	}
 	if r.Method == "" {
 		r.Method = http.MethodGet
 	}
@@ -238,7 +246,7 @@ func (o Operation) validateBrowser() error {
 	if o.Request == nil || len(o.Requests) != 1 || o.Requests[0].Method != "GET" || len(o.Requests[0].Body) > 0 {
 		return fmt.Errorf("browser requires a single GET request without body")
 	}
-	if o.Requests[0].Cloudflare {
+	if o.Requests[0].protected() {
 		return fmt.Errorf("cloudflare is not supported in browser mode")
 	}
 	if len(o.Steps) > maxSteps {

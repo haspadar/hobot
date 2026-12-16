@@ -8,6 +8,9 @@ import (
 // validateCapabilities scans the whole operation before upstream I/O.
 func (h *FetchHandler) validateCapabilities(o Operation) error {
 	for _, request := range o.Requests {
+		if request.Solver != "" && h.solvers[request.Solver] == nil {
+			return errors.New("unknown or disabled solver alias")
+		}
 		if request.Cloudflare && h.solver == nil {
 			return errors.New("cloudflare solver is unavailable")
 		}
@@ -37,7 +40,7 @@ func (h *FetchHandler) operationFetcher(operation Operation) (Fetcher, error) {
 	name := operation.Proxy
 	if operation.Proxy != "" {
 		for _, request := range operation.Requests {
-			if request.Cloudflare {
+			if request.protected() {
 				return nil, errors.New("proxy routing cannot be combined with cloudflare")
 			}
 		}
@@ -62,7 +65,7 @@ func (h *FetchHandler) operationFetcher(operation Operation) (Fetcher, error) {
 		if err != nil {
 			return nil, &publicFetchError{"fingerprint transport initialization failed", err}
 		}
-		return assemblePlainExecutor(transport, h.base64Limit, h.solver, h.policy, name), nil
+		return assemblePlainExecutor(transport, h.base64Limit, h.solver, h.policy, name, h.solvers), nil
 	}
 	return h.proxies[name], nil
 }
@@ -96,7 +99,11 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 		solverImpl := newFlareSolverr(solver.baseURL, solver.timeout)
 		pass = newCachedPass(newRetryingSolver(solverImpl, solver.attempts, solver.backoff))
 	}
-	plain := assemblePlainExecutor(transport, plainBase64Limit, pass, policy, "")
+	named := make(map[string]*cachedPass)
+	for _, entry := range solver.named {
+		named[entry.Name] = newCachedPass(newRetryingSolver(newFlareSolverr(entry.URL, solver.timeout), solver.attempts, solver.backoff))
+	}
+	plain := assemblePlainExecutor(transport, plainBase64Limit, pass, policy, "", named)
 	handler := &FetchHandler{
 		Plain:        plain,
 		defaults:     config.requestDefaults,
@@ -106,6 +113,7 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 		base64Limit:  plainBase64Limit,
 		fingerprints: fingerprints,
 		solver:       pass,
+		solvers:      named,
 	}
 	handler.pools = routes.pools
 	handler.proxies = make(map[string]Fetcher, len(routes.endpoints))
@@ -129,11 +137,15 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 	return handler, closeAll, nil
 }
 
-func assemblePlainExecutor(transport http.RoundTripper, limit int, solver *cachedPass, policy *hostPolicy, route string) Fetcher {
+func assemblePlainExecutor(transport http.RoundTripper, limit int, solver *cachedPass, policy *hostPolicy, route string, registries ...map[string]*cachedPass) Fetcher {
 	plain := &PlainFetcher{Transport: transport, Base64Limit: limit}
 	inner := Fetcher(plain)
-	if solver != nil {
-		inner = &cloudflaredFetcher{solver: solver, next: plain}
+	if solver != nil || len(registries) > 0 {
+		f := &cloudflaredFetcher{solver: solver, next: plain}
+		if len(registries) > 0 {
+			f.solvers = registries[0]
+		}
+		inner = f
 	}
 	return hostLimitedFetcher{next: retryFetcher{next: inner}, policy: policy, route: route}
 }

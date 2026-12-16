@@ -54,7 +54,7 @@ func TestDiscoverCloudflareSolvesPass(t *testing.T) {
 	if report.Method != "cloudflare" || report.StopReason != "" {
 		t.Fatalf("report=%+v solverHits=%d donorHits=%d", report, solverHits, donorHits)
 	}
-	if report.Operation == nil || !report.Operation.Request.Cloudflare {
+	if report.Operation == nil || report.Operation.Request.Solver == "" {
 		t.Fatalf("expected exported cloudflare Operation, got %+v", report.Operation)
 	}
 	if solverHits != 1 || len(report.Attempts) != 4 || report.Attempts[2].Method != "cloudflare" {
@@ -159,7 +159,7 @@ func TestDiscoverCloudflareTriesSolversInOrder(t *testing.T) {
 	if report.Method != "cloudflare" || report.StopReason != "" {
 		t.Fatalf("report=%+v firstHits=%d secondHits=%d", report, firstHits, secondHits)
 	}
-	if report.Operation == nil || !report.Operation.Request.Cloudflare {
+	if report.Operation == nil || report.Operation.Request.Solver == "" {
 		t.Fatalf("expected exported cloudflare Operation")
 	}
 	if firstHits != 1 || secondHits != 1 || len(report.Attempts) != 5 {
@@ -205,7 +205,7 @@ func TestDiscoverCloudflareFromConfiguredSolver(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if report.Method != "cloudflare" || report.Operation == nil || !report.Operation.Request.Cloudflare {
+	if report.Method != "cloudflare" || report.Operation == nil || report.Operation.Request.Solver == "" {
 		t.Fatalf("report=%s", &out)
 	}
 }

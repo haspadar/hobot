@@ -27,6 +27,7 @@ type FetchHandler struct {
 	base64Limit  int
 	fingerprints *fingerprintPool
 	solver       *cachedPass
+	solvers      map[string]*cachedPass
 }
 
 func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -161,6 +162,7 @@ func writeJSON(w http.ResponseWriter, value any) {
 }
 
 type solverConfig struct {
+	named    []diagnosticSolver
 	baseURL  string
 	timeout  time.Duration
 	attempts int

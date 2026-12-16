@@ -125,7 +125,7 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 		if do == nil {
 			do = func(c *http.Client, req *http.Request, _ bool) (*http.Response, error) { return c.Do(req) }
 		}
-		response, err := do(client, req, r.Cloudflare)
+		response, err := do(client, req.WithContext(context.WithValue(req.Context(), solverSelectionKey{}, r.Solver)), r.protected())
 		if err != nil {
 			recordRecovery(ctx, result.recovery, r, Result{}, err)
 			return Result{recovery: result.recovery}, err

@@ -40,7 +40,7 @@ func TestDiscoverKeepsBothSolvedPasses(t *testing.T) {
 	}
 	for i, route := range []string{"solver:first", "solver:second"} {
 		item := report.Attempts[i+2]
-		if item.Outcome != "success" || item.Route != route || item.Operation == nil || !item.Operation.Request.Cloudflare || item.Command == "" {
+		if item.Outcome != "success" || item.Route != route || item.Operation == nil || item.Operation.Request.Solver == "" || item.Command == "" {
 			t.Fatalf("attempt=%+v", item)
 		}
 	}
