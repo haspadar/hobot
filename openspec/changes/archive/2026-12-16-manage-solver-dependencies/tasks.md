@@ -10,4 +10,6 @@
 
 - [x] Reproduce and stabilize queued PTY redraw snapshots without weakening terminal assertions
 
+- [x] Preserve terminal deadlines under continuous output and wait for complete proxy rows
+
 The required pre-push gate runs the complete `make check docs-check` before publication
