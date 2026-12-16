@@ -64,6 +64,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
 
 class Terminal:
     read_size = 65536
+    drain_limit = 32
+    read_bytes = staticmethod(os.read)
 
     def __init__(self, binary, args, env, stdin=None, stdout=None, background=False):
         import pyte
@@ -105,15 +107,21 @@ class Terminal:
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
         os.kill(self.pid, signal.SIGWINCH)
 
-    def read(self, timeout=0.1):
+    def read(self, timeout=0.1, deadline=None):
+        if deadline is not None:
+            if time.monotonic() >= deadline:
+                return True
+            timeout = min(timeout, max(0, deadline - time.monotonic()))
         if not select.select([self.fd], [], [], timeout)[0]:
             return True
         received = False
         # A PTY read can stop halfway through an already queued redraw. Drain
-        # available bytes before callers inspect text or select mouse rows.
-        while True:
+        # a bounded batch so continuous output cannot starve the outer deadline.
+        for _ in range(self.drain_limit):
+            if deadline is not None and time.monotonic() >= deadline:
+                return True
             try:
-                data = os.read(self.fd, self.read_size)
+                data = self.read_bytes(self.fd, self.read_size)
             except OSError as exc:
                 if exc.errno != errno.EIO:
                     raise
@@ -125,13 +133,14 @@ class Terminal:
             self.stream.feed(data)
             if not select.select([self.fd], [], [], 0)[0]:
                 return True
+        return True
 
     def wait(self, predicate, timeout=35):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if predicate(self.text):
                 return
-            if not self.read():
+            if not self.read(deadline=deadline):
                 raise AssertionError("CLI exited before expected screen: " + self.text)
         raise AssertionError("Timed out waiting for screen: " + self.text)
 
@@ -146,7 +155,7 @@ class Terminal:
     def finish(self, tree=True, timeout=35):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if not self.read():
+            if not self.read(deadline=deadline):
                 break
         else:
             raise AssertionError("CLI did not exit: " + self.text)
@@ -168,6 +177,48 @@ class Terminal:
         if self.fd >= 0:
             os.close(self.fd)
 
+
+
+
+def proxies_expanded(text):
+    rows = text.splitlines()
+    direct = next((i for i, line in enumerate(rows) if line.strip() == "Direct only"), None)
+    headers = next((i for i, line in enumerate(rows) if "Headers" in line), None)
+    return "▼ Proxies" in text and direct is not None and headers is not None and headers > direct
+
+
+def check_busy_terminal_budget():
+    """An actually infinite, always-readable source must yield to the caller."""
+    import pyte
+    with open("/dev/zero", "rb", buffering=0) as source:
+        terminal = Terminal.__new__(Terminal)
+        terminal.fd = source.fileno()
+        terminal.read_size = 1
+        terminal.drain_limit = 3
+        terminal.raw = bytearray()
+        terminal.stream = pyte.ByteStream(pyte.Screen(1, 1))
+        reads = 0
+
+        def guarded_read(fd, size):
+            nonlocal reads
+            reads += 1
+            if reads > terminal.drain_limit:
+                raise AssertionError("continuous output did not yield at the drain budget")
+            return os.read(fd, size)
+
+        terminal.read_bytes = guarded_read
+        terminal.read(timeout=0)
+        counts = [reads]
+        # An expired outer deadline must not consume even one more byte.
+        terminal.read(timeout=0, deadline=-1)
+        counts.append(reads)
+        assert counts == [3, 3], counts
+
+
+def check_proxy_redraw_predicate():
+    partial = "▼ Proxies\n▶ Headers\n▼ Attempts"
+    complete = "▼ Proxies\n  Direct only\n▶ Headers\n▼ Attempts"
+    assert [proxies_expanded(partial), proxies_expanded(complete)] == [False, True]
 
 
 def check_fragmented_redraw():
@@ -207,7 +258,7 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
         if exercise:
             terminal.wait(lambda text: "Headers  capturing" in text or "running" in text)
             terminal.click("Proxies")
-            terminal.wait(lambda text: "▼ Proxies" in text)
+            terminal.wait(proxies_expanded)
             terminal.click("Headers")
             terminal.wait(lambda text: "▼ Headers" in text)
             terminal.click("Attempts")
@@ -278,6 +329,8 @@ def main():
     args = parser.parse_args()
     binary = os.path.abspath(args.binary)
     check_fragmented_redraw()
+    check_busy_terminal_budget()
+    check_proxy_redraw_predicate()
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
