@@ -1,0 +1,8 @@
+## Implementation
+- [x] Add managed dependency lifecycle and explicit configuration aliases
+- [x] Cover isolation, disabling, failures and local real services
+- [x] Update documentation and verify focused infrastructure scenarios
+- [x] Address both master reviews and integrate the merged solver timeout contract
+- [x] Archive the reviewed contract in the implementation PR
+
+The required pre-push gate runs the complete `make check docs-check` before publication
