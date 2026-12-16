@@ -3,7 +3,7 @@
 ### Requirement: Private local replay records
 
 **Reason**: Self-contained service requests replace local IDs
-**Migration**: Use discovery --json or -vv and HTTP /fetch; existing records remain untouched
+**Migration**: Use hobot discover --json or -vv and HTTP /fetch; existing records remain untouched
 
 ### Requirement: Immediate attempt-bound replay commands
 
@@ -14,12 +14,12 @@
 
 ### Requirement: Ordered discovery verdicts
 
-Discovery SHALL retain every started attempt in order with method, safe route, source status and stable outcome. Full text and JSON SHALL include a safe Operation and serve curl command for each replayable success. Compact interactive output SHALL use one numbered attempt row and explicit safe curl/JSON clipboard actions. Reports SHALL hide raw errors, bodies, cookies, secrets and URL parameters. Redacted URLs and solver-owned references SHALL have no commands. Budget, cancellation and unsafe stops SHALL remain nonzero after success.
+Discovery SHALL retain every started attempt in order with method, safe route, source status and stable outcome. Verbose and JSON reports SHALL include the safe Operation and service curl for each eligible success. Interactive output SHALL offer copy actions on the attempt row. Reports SHALL hide raw errors, bodies, cookies, secrets and URL parameters. Redacted URLs and solver-owned references SHALL have no commands. Budget, cancellation and unsafe stops SHALL remain nonzero after success.
 
 #### Scenario: Multiple successes
 
 - **WHEN** plain and browser succeed
-- **THEN** both attempts and their individual replay commands are retained
+- **THEN** both attempts and their individual service commands are retained
 
 #### Scenario: First request succeeds
 
@@ -126,6 +126,10 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 - **THEN** its route aliases and addresses remain hidden, clipboard hints stay visible when space permits without a duplicate command row, and NO_COLOR suppresses color
 - **AND** a narrow screen shows the status and a footer hint rather than a truncated command
 
+#### Scenario: Local replay storage fails
+- **WHEN** the legacy storage location is missing or unwritable
+- **THEN** discovery does not access it and still offers safe JSON and curl without a storage warning
+
 ### Requirement: Narrow terminal discovery report
 At 24 columns the interactive report SHALL retain the HTTP status for each completed method. Method labels MAY be shortened, and ordinals and elapsed time MAY be omitted at narrow widths to preserve status and method. Safe curl and JSON SHALL be available through explicit clipboard actions, expanded details, --json or -vv with a visible hint. Resizing SHALL preserve native mouse, keyboard, layout and scrolling behavior.
 
@@ -141,6 +145,10 @@ Discovery and header capture SHALL default to headless Chromium without a displa
 - **THEN** header capture and browser attempts use headless Chromium without requiring Xvfb or modifying the captured User-Agent
 
 
+#### Scenario: Replay mode compatibility
+- **WHEN** an operator submits a discovered browser Operation to the service
+- **THEN** the service uses its own browser settings and does not consult legacy local records
+
 ## ADDED Requirements
 
 ### Requirement: Explicit safe clipboard actions
@@ -150,6 +158,10 @@ Interactive discovery SHALL copy the selected eligible matching HTTP 200 attempt
 #### Scenario: Copy a successful attempt
 - **WHEN** an operator selects a safe matching HTTP 200 attempt and presses c or j
 - **THEN** the clipboard receives its actual service curl or Operation JSON respectively without creating a local record
+
+#### Scenario: Resizing while inspecting an attempt
+- **WHEN** the selected detail line is rewrapped after a width change
+- **THEN** the same attempt remains selected and its copy actions still target that attempt
 
 #### Scenario: No implicit clipboard writes
 - **WHEN** discovery updates, resizes, expands or exits
