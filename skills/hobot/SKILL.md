@@ -18,9 +18,15 @@ Supply exactly one URL. Options may precede or follow it. Legacy `--url <url>` a
 
 Discovery tries every eligible plain, fingerprint, configured solver and browser attempt. It keeps going after successes and refusals. Read every attempt, unavailable proxy and stopping reason. Matching nonempty 2xx content without a challenge proves success. Budget, cancellation and unsafe method stops are nonzero even if an earlier method succeeded
 
-With `--json`, each successful replayable attempt includes a self-contained Operation and a runnable serve curl command; no local replay records are created. Interactive human output instead lists `hobot fetch --replay <id>` for safe matching HTTP 200 variants, stored privately for seven days. Replay executes locally with the original method, headers and configured route; it needs the original named solver with an unchanged endpoint for Cloudflare. Do not copy machine-local IDs into agent workflows. Human TTY output supports `d` to toggle safe details and honors `NO_COLOR`. For JSON curl commands, choose the appropriate successful attempt and run it against a service with compatible routes and solvers. Query or fragment redaction suppresses replay commands. Do not reconstruct hidden values from reports
+## Use the result in an application
 
-The retained user configuration key/file is `diagnose` / `hobot/diagnose.json`. Defaults try flaresolverr on port 8191 and byparr on port 8192. Explicit `--flare-solverr` overrides the list; an empty value disables solvers. A JSON cloudflare Operation replays through `/fetch` using the receiving service's solver configuration; local replay requires the original named diagnostic solver
+1. Choose a trusted `attempts[]` entry with `outcome == "success"`, `source_status == 200`, an `operation` object and a nonempty `command`. If redaction suppressed the command, skip that entry. Never reconstruct hidden values
+2. Give the caller the selected `operation` JSON and the route requirements. Send that object directly as `application/json` in one `POST /fetch` to the trusted running service. Do not send the report, run a shell command from it or spawn the CLI for each request
+3. Check the API HTTP status, then the upstream `status` and expected content in the JSON envelope. Configure any permitted retries in the Operation. See the [Go example](https://github.com/haspadar/hobot/tree/main/examples/fetch-go)
+
+For manual use, select a matching row and press `j` to copy the Operation or `c` for curl. Use `--json` for automation and `-vv` for readable commands.
+
+The retained user configuration key/file is `diagnose` / `hobot/diagnose.json`. Defaults try flaresolverr on port 8191 and byparr on port 8192. Explicit `--flare-solverr` overrides the list; an empty value disables solvers. The receiving service must have compatible routes and solvers
 
 Page-initiated POST is allowed in browser discovery. Other unsafe methods stop discovery; child targets remain guarded. Keep source-specific parsing, scheduling and storage in the caller
 

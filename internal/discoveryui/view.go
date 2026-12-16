@@ -3,6 +3,8 @@
 package discoveryui
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -30,6 +32,7 @@ type Block struct {
 	ID, Label       string
 	Method, Verdict string
 	Command, Notice string
+	JSON            string
 	Ordinal         int
 	Elapsed         time.Duration
 	Details         []string
@@ -62,6 +65,8 @@ type View struct {
 	following                        bool
 	blocks                           map[*tview.TreeNode]Block
 	width                            int
+	renderedWidth                    int
+	screen                           tcell.Screen
 }
 
 func New(cancel func(), color bool) *View {
@@ -103,6 +108,7 @@ func New(cancel func(), color bool) *View {
 	v.app.SetRoot(layout, true).EnableMouse(true).SetInputCapture(v.input)
 	first := true
 	v.app.SetBeforeDrawFunc(func(screen tcell.Screen) bool {
+		v.screen = screen
 		w, _ := screen.Size()
 		if w != v.width {
 			v.width = w
@@ -129,7 +135,11 @@ func (v *View) mark(n *tview.TreeNode) {
 	if n.IsExpanded() {
 		marker = "▼ "
 	}
-	n.SetText(marker + tview.Escape(v.labels[n]))
+	text := marker + tview.Escape(v.labels[n])
+	if v.color {
+		text = strings.Replace(text, "  c curl · j JSON", "[::d]  c curl · j JSON[::D]", 1)
+	}
+	n.SetText(text)
 }
 func (v *View) toggle(n *tview.TreeNode) {
 	if _, ok := v.labels[n]; !ok {
@@ -145,6 +155,17 @@ func (v *View) Update(model Model) { v.mu.Lock(); v.model = model; v.mu.Unlock()
 
 func (v *View) input(event *tcell.EventKey) *tcell.EventKey {
 	m := v.snapshot()
+	if event.Rune() == 'c' || event.Rune() == 'j' {
+		block := v.blocks[v.tree.GetCurrentNode()]
+		value := block.Command
+		if event.Rune() == 'j' {
+			value = block.JSON
+		}
+		if v.screen != nil && block.Command != "" && value != "" {
+			v.screen.SetClipboard([]byte(value))
+		}
+		return nil
+	}
 	if event.Key() != tcell.KeyCtrlC && event.Rune() != 0 {
 		v.following = false
 	}
@@ -175,9 +196,15 @@ func (v *View) input(event *tcell.EventKey) *tcell.EventKey {
 }
 
 func (v *View) details(n *tview.TreeNode, block Block) {
-	old := v.blocks[n]
-	if old.Label == block.Label && old.Tone == block.Tone && slices.Equal(old.Details, block.Details) {
+	old, exists := v.blocks[n]
+	if exists && v.renderedWidth == v.width && old.Label == block.Label && old.Tone == block.Tone && old.Command == block.Command && old.JSON == block.JSON && slices.Equal(old.Details, block.Details) {
 		return
+	}
+	for _, child := range n.GetChildren() {
+		if child == v.tree.GetCurrentNode() {
+			v.tree.SetCurrentNode(n)
+		}
+		delete(v.blocks, child)
 	}
 	v.blocks[n] = block
 	color := tcell.ColorDefault
@@ -193,10 +220,23 @@ func (v *View) details(n *tview.TreeNode, block Block) {
 	}
 	n.SetTextStyle(tcell.StyleDefault.Foreground(color))
 	v.labels[n] = block.Label
+	if block.Command != "" && v.width >= 90 {
+		hint := "  c curl · j JSON"
+
+		v.labels[n] += hint
+	}
 	v.mark(n)
 	children := make([]*tview.TreeNode, 0, len(block.Details))
-	for _, line := range block.Details {
-		children = append(children, tview.NewTreeNode(tview.Escape(line)).SetSelectable(false).SetTextStyle(tcell.StyleDefault))
+	lines := append([]string(nil), block.Details...)
+	if block.Command != "" {
+		lines = append(lines, "curl:\n"+block.Command, "JSON:\n"+prettyJSON(block.JSON))
+	}
+	for _, detail := range lines {
+		for _, line := range tview.WordWrap(tview.Escape(detail), max(1, v.width-8)) {
+			child := tview.NewTreeNode(line).SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true))
+			v.blocks[child] = block
+			children = append(children, child)
+		}
 	}
 	n.SetChildren(children)
 }
@@ -221,44 +261,10 @@ func (v *View) render() {
 			}
 		}
 		v.details(n, block)
-		v.renderCommand(block, width)
-	}
-	v.renderStatus()
-}
 
-// A command is a sibling of its attempt so collapsed route details stay hidden.
-// Stable leaves preserve native selection when updates and resizes arrive.
-func (v *View) renderCommand(block Block, width int) {
-	if block.Command == "" && block.Notice == "" {
-		return
 	}
-	key := "command:" + block.ID
-	leaf := v.nodes[key]
-	if leaf == nil {
-		leaf = tview.NewTreeNode("").SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true))
-		v.nodes[key] = leaf
-		v.attempts.AddChild(leaf)
-	}
-	if block.Notice != "" {
-		leaf.SetText(tview.Escape("  " + block.Notice))
-		if v.color {
-			leaf.SetTextStyle(tcell.StyleDefault.Foreground(tview.Styles.SecondaryTextColor))
-		}
-		return
-	}
-	label := fmt.Sprintf("  #%d", block.Ordinal)
-	command := block.Command
-	if tview.TaggedStringWidth(label+"  "+command)+4 > width {
-		command = "Copy after exit"
-	}
-	if v.color {
-		label = fmt.Sprintf("[%s::D]%s[-::-]", tview.Styles.SecondaryTextColor.String(), label)
-	}
-	separator := "  "
-	if command == "Copy after exit" {
-		separator = " "
-	}
-	leaf.SetText(label + separator + tview.Escape(command))
+	v.renderedWidth = v.width
+	v.renderStatus()
 }
 
 func hasCommands(m Model) bool {
@@ -287,25 +293,26 @@ func (v *View) renderStatus() {
 	if !m.Started.IsZero() {
 		status = fmt.Sprintf("%s  %.1fs", status, time.Since(m.Started).Seconds())
 	}
-	hint := "Click / Enter expand · wheel / arrows scroll · d details · Ctrl+C stop"
+	hint := "c curl · j JSON · Click / Enter expand · wheel / arrows scroll · d details · Ctrl+C stop"
 	if m.Completed {
 		status = m.Summary
 		if v.width < 45 && hasCommands(m) {
 			status = "q / Esc: exit"
-			hint = "Full commands on exit"
+			hint = "c curl · j JSON · --json/-vv"
 		} else {
-			hint = "Completed · q / Esc exit · full commands on exit · click / Enter expand · wheel / arrows scroll · d details"
+			hint = "Completed · q / Esc exit · c curl · j JSON · --json/-vv · click / Enter expand · wheel / arrows scroll · d details"
 		}
 	}
 	v.hint.SetText(status + "\n" + hint)
 }
 
 func attemptLabel(b Block, total, width int) string {
+	digits := max(3, len(fmt.Sprint(total)))
 	if width >= 75 {
-		return fmt.Sprintf("%3d/%-3d %-15s %-23s %6.1fs", b.Ordinal, total, b.Method, b.Verdict, b.Elapsed.Seconds())
+		return fmt.Sprintf("%*d/%-*d %-15s %-23s %6.1fs", digits, b.Ordinal, digits, total, b.Method, b.Verdict, b.Elapsed.Seconds())
 	}
 	if width >= 45 {
-		return fmt.Sprintf("%d/%d %-15s %-16s %.1fs", b.Ordinal, total, b.Method, b.Verdict, b.Elapsed.Seconds())
+		return fmt.Sprintf("%*d/%-*d %-15s %-16s %.1fs", digits, b.Ordinal, digits, total, b.Method, b.Verdict, b.Elapsed.Seconds())
 	}
 	// At narrow widths put the status before the method. Tree indentation and
 	// the branch marker consume six columns. Keep time only after the verdict.
@@ -330,4 +337,12 @@ func attemptLabel(b Block, total, width int) string {
 		return withTime
 	}
 	return label
+}
+
+func prettyJSON(value string) string {
+	var out bytes.Buffer
+	if json.Indent(&out, []byte(value), "", "  ") != nil {
+		return value
+	}
+	return out.String()
 }

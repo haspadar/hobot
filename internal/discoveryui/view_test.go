@@ -200,38 +200,3 @@ func TestWheelViewportSurvivesProgress(t *testing.T) {
 		}
 	})
 }
-
-func TestImmediateCommandsAreStableSiblings(t *testing.T) {
-	v, _ := startTestView(t)
-	m := v.snapshot()
-	m.Total = 3
-	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "plain", Verdict: "200 Matched", Tone: Good, Details: []string{"proxy:private-route"}, Command: "hobot fetch --replay 0123456789abcdef01234567"}}
-	v.Update(m)
-	v.app.QueueUpdateDraw(v.render)
-	var command *tview.TreeNode
-	v.app.QueueUpdate(func() {
-		children := v.attempts.GetChildren()
-		if len(children) != 2 {
-			t.Fatalf("attempt/command siblings missing: %d", len(children))
-		}
-		command = children[1]
-		if v.nodes["1"].IsExpanded() || command.GetText() != "  #1  hobot fetch --replay 0123456789abcdef01234567" {
-			t.Error("command hidden behind details", command.GetText())
-		}
-		if len(v.root.GetChildren()) != 3 {
-			t.Error("duplicating Commands branch")
-		}
-		v.tree.SetCurrentNode(command)
-		v.following = false
-	})
-	m.Attempts = append(append([]Block(nil), m.Attempts...), Block{ID: "2", Ordinal: 2, Method: "browser", Verdict: "running"})
-	v.Update(m)
-	v.app.QueueUpdateDraw(v.render)
-	v.app.QueueUpdateDraw(v.render)
-	v.app.QueueUpdate(func() {
-		children := v.attempts.GetChildren()
-		if len(children) != 3 || children[1] != command || children[2] != v.nodes["2"] || v.tree.GetCurrentNode() != command {
-			t.Error("command ordering, identity or selection changed")
-		}
-	})
-}

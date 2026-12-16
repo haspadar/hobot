@@ -103,12 +103,12 @@ The discover CLI SHALL accept URL-only discovery and reject the old command and 
 
 ### Requirement: Ordered discovery verdicts
 
-Discovery SHALL retain every started attempt in order with method, safe route, source status and stable outcome. Full text and JSON SHALL include a safe Operation and serve curl command for each replayable success. Compact interactive output SHALL use local replay commands. Reports SHALL hide raw errors, bodies, cookies, secrets and URL parameters. Redacted URLs and solver-owned references SHALL have no commands. Budget, cancellation and unsafe stops SHALL remain nonzero after success.
+Discovery SHALL retain every started attempt in order with method, safe route, source status and stable outcome. Verbose and JSON reports SHALL include the safe Operation and service curl for each eligible success. Interactive output SHALL offer copy actions on the attempt row. Reports SHALL hide raw errors, bodies, cookies, secrets and URL parameters. Redacted URLs and solver-owned references SHALL have no commands. Budget, cancellation and unsafe stops SHALL remain nonzero after success.
 
 #### Scenario: Multiple successes
 
 - **WHEN** plain and browser succeed
-- **THEN** both attempts and their individual replay commands are retained
+- **THEN** both attempts and their individual service commands are retained
 
 #### Scenario: First request succeeds
 
@@ -234,7 +234,7 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 #### Scenario: Safe completed commands
 
 - **WHEN** discovery completes with safe matching HTTP 200 variants
-- **THEN** it has prepared each local replay record once on attempt completion, shows its numbered command immediately below that attempt during work and afterwards, and prints the same numbered commands after terminal restoration without a separate Commands branch
+- **THEN** it shows one numbered row per attempt with method, verdict and elapsed time; eligible matching HTTP 200 attempts offer c curl and j JSON actions without local persistence; terminal exit prints a compact summary and --json/-vv guidance
 - **AND** bodies, cookies, credentials, query strings and terminal or widget markup injection SHALL NOT appear in display data
 
 #### Scenario: Default concise result
@@ -256,7 +256,7 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 #### Scenario: JSON with verbosity
 
 - **WHEN** discovery runs with `--json` and any verbosity flag
-- **THEN** it emits only the unchanged structured report with no terminal controls, text progress or local replay records
+- **THEN** it emits only the unchanged structured report with no terminal controls or text progress
 
 #### Scenario: Interrupted run after a match
 
@@ -298,16 +298,16 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 
 - **WHEN** diagnostic execution publishes progress
 - **THEN** it uses typed events through a narrow observer without presentation-mode branches
-- **AND** a focused presentation package receives safe display data without operations, bodies, cookies or secret headers
+- **AND** a focused presentation package receives safe display data without raw operations, bodies, cookies or secret headers
 
 #### Scenario: Commands do not expose collapsed details
 - **WHEN** an attempt is collapsed
-- **THEN** its route aliases and addresses remain hidden, the command stays visible without a duplicate Commands branch, and NO_COLOR suppresses color
-- **AND** a narrow screen shows the original ordinal and an exit hint rather than a truncated command
+- **THEN** its route aliases and addresses remain hidden, clipboard hints stay visible when space permits without a duplicate command row, and NO_COLOR suppresses color
+- **AND** a narrow screen shows the status and a footer hint rather than a truncated command
 
 #### Scenario: Local replay storage fails
-- **WHEN** saving a successful variant fails
-- **THEN** a safe warning is visible immediately in the active report and identical reasons are reported only once
+- **WHEN** the legacy storage location is missing or unwritable
+- **THEN** discovery does not access it and still offers safe JSON and curl without a storage warning
 
 ### Requirement: Internal omnibox UI target exception
 
@@ -481,42 +481,6 @@ The primary form SHALL be `hobot discover <url> [options]`, with options before 
 - **WHEN** a caller supplies a removed or unknown option after the positional address
 - **THEN** the command fails before requests without exposing option values
 
-### Requirement: Private local replay records
-
-Interactive discovery SHALL atomically save safe replayable matching HTTP 200 Operations in a private user directory and print `hobot fetch --replay <id>` with the method. IDs SHALL be unpredictable and strictly validated. Private regular-file records SHALL exclude secrets and hidden URLs, expire after seven days and be cleaned on subsequent writes. Replay SHALL execute the saved Operation locally and output its body without requiring a service. Ordinary fetch SHALL retain its behavior.
-
-#### Scenario: Replay a matching method
-
-- **WHEN** an operator runs a displayed replay command
-- **THEN** fetch uses the stored method, route, headers and request options and prints the response body without substituting a direct GET
-- **AND** named routes come from the trusted diagnostic configuration
-
-#### Scenario: Bind the original solver
-
-- **WHEN** a Cloudflare result is saved
-- **THEN** the original named solver identity and an endpoint digest are retained without storing its endpoint
-- **AND** a missing/changed solver or unnamed one-off override cannot silently fall back to another solver
-
-#### Scenario: Unsafe or stale record
-
-- **WHEN** a replay ID is invalid, missing, expired or names an insecure file
-- **THEN** fetch fails before network activity with an actionable safe error
-
-#### Scenario: Storage failure
-
-- **WHEN** local storage fails for one or more successful variants
-- **THEN** identical failure reasons are reported once while other successful replay commands remain available
-
-#### Scenario: Hidden URL or mismatch
-
-- **WHEN** an attempt has a redacted URL, a mismatch or a solver-owned reference
-- **THEN** no replay record or local replay command is created
-
-#### Scenario: Agent output
-
-- **WHEN** discovery uses --json
-- **THEN** no replay record is written and the report retains its existing self-contained Operation and curl command
-
 ### Requirement: Factual discovery presentation
 Text reports SHALL distinguish successful results from reasons for stopping. A series containing only timeouts SHALL report the timeouts without claiming a content mismatch. Mixed failures SHALL retain their outcome counts. Existing JSON fields and codes SHALL remain unchanged.
 
@@ -529,31 +493,35 @@ Text reports SHALL distinguish successful results from reasons for stopping. A s
 - **THEN** text retains the success and separately describes the stopping reason
 
 ### Requirement: Narrow terminal discovery report
-At 24 columns the interactive report SHALL retain the HTTP status for each completed method. Method labels MAY be shortened, and ordinals and elapsed time MAY be omitted at narrow widths to preserve status and method. Complete replay commands SHALL remain available in permanent scrollback with a visible hint in the report. Resizing SHALL preserve native mouse, keyboard, layout and scrolling behavior.
+At 24 columns the interactive report SHALL retain the HTTP status for each completed method. Method labels MAY be shortened, and ordinals and elapsed time MAY be omitted at narrow widths to preserve status and method. Safe curl and JSON SHALL be available through explicit clipboard actions, expanded details, --json or -vv with a visible hint. Resizing SHALL preserve native mouse, keyboard, layout and scrolling behavior.
 
 #### Scenario: Resize completed report
 - **WHEN** the report is resized from a wide display to 24 columns
-- **THEN** success and refusal HTTP statuses remain visible and the report explains how to obtain full replay commands
-
-### Requirement: Immediate attempt-bound replay commands
-Interactive discovery SHALL save each eligible matching HTTP 200 replay once on attempt completion and show its numbered command immediately below that attempt. Resize and exit SHALL reuse its ID. After exit, one line per command SHALL retain the complete command and an aligned shell comment with original attempt ordinal and method. Existing output policies, redaction and expiry SHALL remain enforced.
-
-#### Scenario: An early method matches
-- **WHEN** attempt 2 returns matching HTTP 200 and later attempts are running
-- **THEN** command 2 is already visible below attempt 2 and its ID stays unchanged after resize and exit
-
-#### Scenario: A method cannot be replayed
-- **WHEN** an attempt is mismatched, non-200, redacted, unsafe or a solver-owned reference
-- **THEN** it does not gain a local replay command and repeated identical storage failures are reported once
+- **THEN** success and refusal HTTP statuses remain visible and the report explains how to obtain safe curl and JSON
 
 ### Requirement: Explicit diagnostic browser mode
-Discovery and header capture SHALL default to headless Chromium without a display or visible window. --headed SHALL explicitly select headed mode for both stages. Replay SHALL retain the actual selected mode, including legacy headed records. Headers and page JavaScript SHALL preserve the real browser identity. Serve configuration SHALL remain independent.
+Discovery and header capture SHALL default to headless Chromium without a display or visible window. --headed SHALL explicitly select headed mode for both stages. Headers and page JavaScript SHALL preserve the real browser identity. Serve configuration SHALL remain independent.
 
 #### Scenario: Default discovery without a display
 - **WHEN** discovery runs without --headed
 - **THEN** header capture and browser attempts use headless Chromium without requiring Xvfb or modifying the captured User-Agent
 
 #### Scenario: Replay mode compatibility
-- **WHEN** a new browser replay is saved
-- **THEN** it records headless or headed explicitly and executes that same mode
-- **AND** existing version 1 records still execute headed
+- **WHEN** an operator submits a discovered browser Operation to the service
+- **THEN** the service uses its own browser settings and does not consult legacy local records
+
+### Requirement: Explicit safe clipboard actions
+
+Interactive discovery SHALL copy the selected eligible matching HTTP 200 attempt command only on c and its compact JSON Operation only on j using the terminal clipboard API. Both SHALL come from the same safe exported Operation used by JSON and verbose reports. Redacted URLs and unsafe or hidden data SHALL NOT be copyable. Expanded details SHALL wrap escaped curl and pretty JSON without truncation. NO_COLOR and native selection SHALL remain supported.
+
+#### Scenario: Copy a successful attempt
+- **WHEN** an operator selects a safe matching HTTP 200 attempt and presses c or j
+- **THEN** the clipboard receives its actual service curl or Operation JSON respectively without creating a local record
+
+#### Scenario: Resizing while inspecting an attempt
+- **WHEN** the selected detail line is rewrapped after a width change
+- **THEN** the same attempt remains selected and its copy actions still target that attempt
+
+#### Scenario: No implicit clipboard writes
+- **WHEN** discovery updates, resizes, expands or exits
+- **THEN** it does not write the clipboard
