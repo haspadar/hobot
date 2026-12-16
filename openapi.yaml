@@ -525,13 +525,15 @@
               "int",
               "attr",
               "inner_html",
-              "object"
+              "object",
+              "spaced_text",
+              "json_assignment"
             ],
             "default": "text"
           },
           "attribute": {
             "type": "string",
-            "description": "Required for attr; optional for int (otherwise integer text is read); forbidden for text, inner_html and object",
+            "description": "Required for attr; optional for int; forbidden for text, inner_html, spaced_text, json_assignment and object",
             "maxLength": 128
           },
           "fields": {
@@ -549,6 +551,55 @@
             "type": "boolean",
             "default": false,
             "description": "Fail extraction for missing required values instead of returning null"
+          },
+          "assignment": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Required dotted ASCII identifier for json_assignment; forbidden on other types"
+          },
+          "exclude": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "CSS subtrees to omit for spaced_text"
+          },
+          "stop_before": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "CSS boundary for spaced_text; permits traversal after selected subtree within current record"
+          },
+          "pointer": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "RFC 6901 pointer into json_assignment value; empty selects the entire value; forbidden on other types"
+          },
+          "value_type": {
+            "type": "string",
+            "enum": [
+              "array",
+              "object",
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "description": "Optional JSON type constraint for json_assignment"
+          },
+          "items_type": {
+            "type": "string",
+            "enum": [
+              "array",
+              "object",
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "description": "Optional constraint for every item; requires value_type array"
+          },
+          "search_all": {
+            "type": "boolean",
+            "default": false,
+            "description": "For json_assignment only: search all matched scripts for exactly one assignment, skipping only absent assignments; rejects all:true, malformed or repeated state"
           }
         },
         "additionalProperties": false,

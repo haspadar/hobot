@@ -133,7 +133,11 @@ func (d *Document) Read(ctx context.Context, schema Schema) (json.RawMessage, er
 }
 
 func (d *Document) evaluate(ctx context.Context, scope *html.Node, c *compiled, path string, b *budget) (any, error) {
-	nodes, err := d.selectNodes(ctx, scope, c)
+	selection := *c
+	if c.searchAll {
+		selection.all = true
+	}
+	nodes, err := d.selectNodes(ctx, scope, &selection)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -146,15 +150,18 @@ func (d *Document) evaluate(ctx context.Context, scope *html.Node, c *compiled, 
 		}
 		return nil, b.add(4)
 	}
+	if c.searchAll {
+		return d.searchAssignment(ctx, nodes, c, b)
+	}
 	if !c.all {
-		return d.value(ctx, nodes[0], c, path, b)
+		return d.value(ctx, scope, nodes[0], c, path, b)
 	}
 	values := make([]any, 0, len(nodes))
 	if err := b.add(2 + len(nodes)); err != nil {
 		return nil, err
 	}
 	for i, node := range nodes {
-		value, err := d.value(ctx, node, c, fmt.Sprintf("%s[%d]", path, i), b)
+		value, err := d.value(ctx, scope, node, c, fmt.Sprintf("%s[%d]", path, i), b)
 		if err != nil {
 			return nil, err
 		}
@@ -163,7 +170,7 @@ func (d *Document) evaluate(ctx context.Context, scope *html.Node, c *compiled, 
 	return values, nil
 }
 
-func (d *Document) value(ctx context.Context, node *html.Node, c *compiled, path string, b *budget) (any, error) {
+func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compiled, path string, b *budget) (any, error) {
 	if err := d.tick(ctx); err != nil {
 		return nil, err
 	}
@@ -180,6 +187,12 @@ func (d *Document) value(ctx context.Context, node *html.Node, c *compiled, path
 			result[name] = value
 		}
 		return result, nil
+	}
+	if c.kind == "spaced_text" {
+		return d.spacedText(ctx, scope, node, c, b)
+	}
+	if c.kind == "json_assignment" {
+		return d.jsonAssignment(ctx, node, c, b)
 	}
 	if c.kind == "inner_html" {
 		return d.innerHTML(ctx, node, b)

@@ -248,3 +248,37 @@ func TestInnerHTMLAcrossSources(t *testing.T) {
 		})
 	}
 }
+
+func TestReadyValuesAcrossSources(t *testing.T) {
+	const source = `<script>// window.data assigned below</script><script type="text/plain">window.data={"name":"Pear","gallery":[]};</script><section>Earlier</section><div><div class="start"><span class="ad">Ad</span>One<br>Two</div></div><div>Three</div><section>Stop</section>`
+	const selections = `{"bio":{"type":"html_value","schema":{"selector":".start","type":"spaced_text","exclude":".ad","stop_before":"section"}},"name":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"window.data","search_all":true,"pointer":"/name","value_type":"string"}}}`
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, source)
+	}))
+	defer donor.Close()
+	for _, mode := range []string{"offline", "plain", "browser"} {
+		t.Run(mode, func(t *testing.T) {
+			handler := &FetchHandler{Plain: &PlainFetcher{}}
+			var response *httptest.ResponseRecorder
+			if mode == "offline" {
+				encoded, _ := json.Marshal(source)
+				response = extractRequest(t, handler, `{"html":`+string(encoded)+`,"results":`+selections+`}`)
+			} else {
+				if mode == "browser" {
+					browser := NewBrowserFetcher(browserExecutable(t), false)
+					defer browser.Close()
+					handler.Browser = browser
+				}
+				response = postOperation(t, handler, fmt.Sprintf(`{"mode":%q,"request":{"url":%q},"results":%s}`, mode, donor.URL, selections))
+			}
+			var result struct{ Results map[string]string }
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if response.Code != 200 || len(result.Results) != 2 || result.Results["bio"] != "One Two Three" || result.Results["name"] != "Pear" || bytes.Contains(response.Body.Bytes(), []byte(`"body"`)) {
+				t.Fatalf("HTTP=%d %s", response.Code, response.Body)
+			}
+		})
+	}
+}
