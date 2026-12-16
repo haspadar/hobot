@@ -47,6 +47,7 @@ Try asking “Check which method returns the product title and save a verified r
 | I want to… | Start here |
 | --- | --- |
 | Test a new source | [Discover fetch methods](examples/discover/) |
+| Send a saved Operation from Go | [Go HTTP client](examples/fetch-go/) |
 | Read JSON fields | [HTTP and JSON Pointer](examples/http-json/) |
 | Extract rows from HTML I already have | [Offline CSS and XPath](examples/html-extraction/) |
 | Keep cookies between requests | [HTTP chain](examples/http-chain/) |

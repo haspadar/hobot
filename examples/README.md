@@ -9,6 +9,7 @@ Run commands from the repository root. Replace `.invalid` URLs with authorized t
 | I have… | Use |
 | --- | --- |
 | An unknown source | [Discover all working methods](discover/) |
+| A verified Operation | [Send JSON from Go](fetch-go/) |
 | HTML already in memory | [POST /extract](html-extraction/extract-request.json) → [expected JSON](html-extraction/expected.json) |
 | An HTTP endpoint | `plain` by default, with [JSON fields](http-json/request.json) or [HTML selections](html-extraction/results.json) |
 | Content rendered by JavaScript | [Browser walkthrough](../reference/browser-start.md) |
