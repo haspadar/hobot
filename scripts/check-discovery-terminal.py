@@ -282,17 +282,19 @@ def main():
             for verdict in ["403 Forbidden", "200 Matched", "429 Rate limit", "Timeout"]:
                 assert verdict in text, (verdict, text)
             config["diagnose"]["solvers"] = []
-            config["request_defaults"]["timeout_ms"] = 1500
+            # Header capture launches Chromium under the same request deadline.
+            # Keep enough startup time while /hang still exceeds every attempt.
+            config["request_defaults"]["timeout_ms"] = 5000
             config_file.write_text(json.dumps(config))
             timed = subprocess.run([binary, "discover", source + "/hang", "--json"],
-                                   env=env, capture_output=True, timeout=20)
+                                   env=env, capture_output=True, timeout=35)
             timed_report = json.loads(timed.stdout)
             assert timed.returncode == 1 and timed_report["stop_reason"] == "no_match", timed_report
             assert len(timed_report["attempts"]) == 3, timed_report
             assert all(item["outcome"] == "timeout" and "source_status" not in item
                        for item in timed_report["attempts"]), timed_report
             timed_text = subprocess.run([binary, "discover", source + "/hang"],
-                                        env=env, capture_output=True, timeout=20)
+                                        env=env, capture_output=True, timeout=35)
             assert timed_text.returncode == 1 and b"3 attempts timed out" in timed_text.stdout, timed_text
             assert b"matching content" not in timed_text.stdout + timed_text.stderr, timed_text
             config["request_defaults"]["timeout_ms"] = 10000
