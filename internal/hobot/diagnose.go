@@ -94,6 +94,8 @@ func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *
 	defer transport.CloseIdleConnections()
 	shipped := shippedConfiguration().Serve
 	solver := newRetryingSolver(newFlareSolverr(solverURL, shipped.SolverTimeout.Duration), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
+	cancelSource := func() {}
+	defer func() { cancelSource() }()
 	plain := PlainFetcher{Transport: transport, trace: trace}
 	plain.doRequest = func(client *http.Client, req *http.Request, protected bool) (*http.Response, error) {
 		if !protected {
@@ -103,6 +105,9 @@ func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *
 		if err != nil {
 			return nil, err
 		}
+		source, cancel := context.WithTimeout(req.Context(), o.timeout())
+		cancelSource = cancel
+		req = req.WithContext(source)
 		req.Header.Set("Cookie", pass.Cookie)
 		req.Header.Set("User-Agent", pass.UserAgent)
 		return client.Do(req)

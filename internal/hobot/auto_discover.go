@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 func discoveryBody(result Result) string {
@@ -217,7 +218,7 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser", phaseChanged: func(phase string) { r.observe(discoveryPhase{phase: phase}) }}
 	r.observe(discoveryAttemptStarted{item: item, trace: trace})
 	defer func() { r.observe(discoveryAttemptFinished{item: item}) }()
-	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), operation.timeout())
+	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), discoveryAttemptTimeout(transport, operation))
 	defer cancel()
 
 	result, err := r.fetch(attempt, diagnosticCase{Transport: transport, Operation: operation, solverURL: solver.URL}, trace)
@@ -260,6 +261,9 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		return discoveryReport{Method: method}
 	}
 	public := diagnosticPublicOperation(operation)
+	if transport == "cloudflare" {
+		public.TimeoutMS = min(300000, int(discoveryAttemptTimeout(transport, operation)/time.Millisecond))
+	}
 	item.Operation = &public
 	redacted := public.Request.URL != operation.Request.URL
 	if !redacted {
@@ -321,4 +325,14 @@ func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) er
 		return err
 	}
 	return nil
+}
+
+// Solver work precedes the source exchange and has independently bounded retries.
+func discoveryAttemptTimeout(transport string, operation Operation) time.Duration {
+	timeout := operation.timeout()
+	if transport == "cloudflare" {
+		shipped := shippedConfiguration().Serve
+		timeout += time.Duration(shipped.SolverAttempts)*shipped.SolverTimeout.Duration + time.Duration(shipped.SolverAttempts-1)*shipped.SolverBackoff.Duration
+	}
+	return timeout
 }
