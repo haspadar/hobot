@@ -57,6 +57,7 @@ if [[ "$(uname -s)" == Linux ]]; then
 YAML
 fi
 
+"${compose[@]}" pull --policy missing flaresolverr byparr
 "${compose[@]}" up -d --no-build --pull never
 api="http://$("${compose[@]}" port hobot 3030)/fetch"
 url=http://host.docker.internal:3031/
