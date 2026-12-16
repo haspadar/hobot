@@ -86,6 +86,14 @@ func TestResizeRewrapsDetailsAndAllowsTheirEnd(t *testing.T) {
 		v.app.QueueUpdateDraw(func() {})
 		v.app.QueueUpdate(func() {
 			node := v.nodes["1"]
+			if selected := v.tree.GetCurrentNode(); selected != v.nodes["1"] && v.blocks[selected].ID != "1" {
+				t.Error("resize lost attempt selection")
+			}
+			screen.SetClipboard(nil)
+			v.input(tcell.NewEventKey(tcell.KeyRune, 'c', tcell.ModNone))
+			if string(screen.GetClipboardData()) != m.Attempts[0].Command {
+				t.Error("resize lost clipboard command")
+			}
 			hint := strings.Contains(node.GetText(), "c curl")
 			if hint != (width >= 90) {
 				t.Errorf("stale hint at %d: %s", width, node.GetText())
@@ -103,12 +111,9 @@ func TestResizeRewrapsDetailsAndAllowsTheirEnd(t *testing.T) {
 		v.app.QueueUpdateDraw(func() {})
 		v.app.QueueUpdate(func() {
 			children := v.nodes["1"].GetChildren()
-			if selected := v.tree.GetCurrentNode(); selected != v.nodes["1"] && v.blocks[selected].ID != "1" {
-				t.Error("resize lost attempt selection")
-			}
-			v.input(tcell.NewEventKey(tcell.KeyRune, 'c', tcell.ModNone))
-			if string(screen.GetClipboardData()) != m.Attempts[0].Command {
-				t.Error("resize lost clipboard command")
+			if len(children) == 0 {
+				t.Error("empty details")
+				return
 			}
 			if v.tree.GetScrollOffset() < len(children)-10 {
 				t.Error("end of expanded details inaccessible")

@@ -192,9 +192,12 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
             if exercise:
                 assert "▼ Proxies" in terminal.text and "▼ Headers" in terminal.text, terminal.text
                 terminal.click("plain")
-                terminal.wait(lambda text: "direct" in text)
+                terminal.wait(lambda text: "curl -sS" in text and "▼" in text)
                 # Native wheel, arrows, Enter and d work on the completed report.
-                terminal.send(b"\x1b[B\x1b[B\r")
+                # Collapse the selectable detail rows before moving to the next attempt.
+                terminal.send(b"\r")
+                terminal.wait(lambda text: any("▶" in line and "plain" in line for line in text.splitlines()))
+                terminal.send(b"\x1b[B\r")
                 terminal.wait(lambda text: any("▼" in line and "tls_fingerprint" in line for line in text.splitlines()))
                 terminal.resize(50, 8)
                 terminal.wait(lambda text: "Completed" in text)
@@ -210,7 +213,7 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
                 terminal.wait(lambda text: "▼ Headers" in text)
             if narrow:
                 terminal.resize(24, 16)
-                terminal.wait(lambda text: "c curl" in text)
+                terminal.wait(lambda text: "c curl" in text and "Timeout browser" in text)
                 for verdict in ["403 plain", "200 TLS", "429 solver", "Timeout browser"]:
                     assert verdict in terminal.text, (verdict, terminal.text)
                 terminal.resize(100, 24)
