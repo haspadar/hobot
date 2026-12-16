@@ -46,7 +46,7 @@ func fetch(ctx context.Context, endpoint string, in io.Reader, out io.Writer) er
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Hobot HTTP %d", resp.StatusCode)
+		return fmt.Errorf("service HTTP %d", resp.StatusCode)
 	}
 	envelope, err := io.ReadAll(resp.Body)
 	if err != nil {

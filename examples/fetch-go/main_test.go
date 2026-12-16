@@ -18,7 +18,7 @@ func TestFetch(t *testing.T) {
 	}{
 		{"success", 200, `{"status":200,"body":"b2s="}`, ""},
 		{"source refusal", 200, `{"status":403}`, "upstream HTTP 403"},
-		{"api failure", 503, `{"status":200}`, "Hobot HTTP 503"},
+		{"api failure", 503, `{"status":200}`, "service HTTP 503"},
 		{"missing status", 200, `{}`, "invalid Hobot response"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -43,5 +43,13 @@ func TestFetch(t *testing.T) {
 				t.Fatalf("got %v and %q", err, out.String())
 			}
 		})
+	}
+}
+
+func TestFetchRejectsReport(t *testing.T) {
+	input := strings.NewReader(`{"attempts":[{"outcome":"success"}]}`)
+	err := fetch(t.Context(), "", input, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "expected one fetch Operation") {
+		t.Fatalf("unexpected result: %v", err)
 	}
 }
