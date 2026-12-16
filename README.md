@@ -4,7 +4,35 @@ Self-hosted HTTP and Chromium for applications and AI agents
 
 Fetch a page, extract structured data or capture a response after a click. Send one JSON request and get the result back without managing browser sessions.
 
-[Quick start](#quick-start) · [Agent skill](#agent-skill) · [Recipes](examples/) · [API reference](reference/) · [OpenAPI](openapi.yaml)
+[Discover](#discover) · [Quick start](#quick-start) · [Agent skill](#agent-skill) · [Recipes](examples/) · [API reference](reference/) · [OpenAPI](openapi.yaml)
+
+## Discover
+
+Use the [native CLI](reference/cli.md) with Chromium to check an authorized, read-only page. Choose a marker that identifies the content you need.
+
+```sh
+hobot discover https://example.com/ --contains 'Example Domain'
+```
+
+![Hobot terminal showing HTTP, TLS profile, Solver and Chromium attempts with routes, response codes and elapsed times](reference/images/discover.png)
+
+In this local demo, proxy 1 returned 403 over HTTP and 429 with a TLS profile. Proxy 2 and the direct connection both returned matching content. Proxy numbers stay consistent within a run. Solver rows identify the configured service.
+
+Click a row or press Enter for details. On a matching 200 with copy actions, press `j` for the request JSON or `c` for curl. Press `q` to exit.
+
+### Agents and scripts
+
+```sh
+hobot discover "$URL" --contains "$MARKER" --json > report.json
+```
+
+This writes one JSON report without terminal controls or prompts. Check the exit code and `stop_reason`, then inspect `attempts[]`. For example, the first Solver row above has these fields:
+
+```json
+{"method":"cloudflare","route":"solver:flaresolverr","source_status":200,"outcome":"success"}
+```
+
+Choose a verified success with a nonempty `command` and an `operation` object. Send just that object as JSON to `POST /fetch` on a service with compatible settings. Skip redacted requests. See [the report format](examples/discover/) and [the Go client](examples/fetch-go/).
 
 ## Quick start
 
