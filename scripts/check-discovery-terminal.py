@@ -63,6 +63,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
 
 
 class Terminal:
+    read_size = 65536
+
     def __init__(self, binary, args, env, stdin=None, stdout=None, background=False):
         import pyte
         gate_read, gate_write = os.pipe()
@@ -106,15 +108,23 @@ class Terminal:
     def read(self, timeout=0.1):
         if not select.select([self.fd], [], [], timeout)[0]:
             return True
-        try:
-            data = os.read(self.fd, 65536)
-        except OSError as exc:
-            if exc.errno != errno.EIO:
-                raise
-            return False
-        self.raw.extend(data)
-        self.stream.feed(data)
-        return bool(data)
+        received = False
+        # A PTY read can stop halfway through an already queued redraw. Drain
+        # available bytes before callers inspect text or select mouse rows.
+        while True:
+            try:
+                data = os.read(self.fd, self.read_size)
+            except OSError as exc:
+                if exc.errno != errno.EIO:
+                    raise
+                return received
+            if not data:
+                return received
+            received = True
+            self.raw.extend(data)
+            self.stream.feed(data)
+            if not select.select([self.fd], [], [], 0)[0]:
+                return True
 
     def wait(self, predicate, timeout=35):
         deadline = time.monotonic() + timeout
@@ -157,6 +167,37 @@ class Terminal:
                 pass
         if self.fd >= 0:
             os.close(self.fd)
+
+
+
+def check_fragmented_redraw():
+    """A visible fold marker is not a complete redraw or a stable mouse row."""
+    import pyte
+    read_fd, write_fd = os.pipe()
+    terminal = Terminal.__new__(Terminal)
+    terminal.fd = read_fd
+    terminal.read_size = 1024
+    terminal.raw = bytearray()
+    terminal.screen = pyte.Screen(100, 24)
+    terminal.stream = pyte.ByteStream(terminal.screen)
+    clicks = []
+    terminal.send = clicks.append
+    terminal.stream.feed(("\x1b[1;1H▶ Proxies\x1b[2;1H▶ Headers"
+                          "\x1b[3;1H▼ Attempts").encode())
+    # Model the actual macOS PTY split: the expanded marker arrives before
+    # the inserted detail row and the moved Headers row, all already queued.
+    first = "\x1b[1;1H▼ Proxies".encode().ljust(1024, b"\x00")
+    rest = ("\x1b[2;1H\x1b[2K  Direct only\x1b[3;1H\x1b[2K▶ Headers"
+            "\x1b[4;1H\x1b[2K▼ Attempts").encode()
+    try:
+        os.write(write_fd, first + rest)
+        terminal.wait(lambda text: "▼ Proxies" in text)
+        terminal.click("Headers")
+        expected = b"\x1b[<0;3;3M\x1b[<0;3;3m"
+        assert clicks == [expected], f"fragmented redraw used a stale mouse row: {clicks!r}"
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
 
 
 def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=True,
@@ -236,6 +277,7 @@ def main():
     parser.add_argument("--binary", required=True)
     args = parser.parse_args()
     binary = os.path.abspath(args.binary)
+    check_fragmented_redraw()
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
