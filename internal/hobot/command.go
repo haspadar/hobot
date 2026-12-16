@@ -98,13 +98,6 @@ func serveCommand(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if _, managed := managedDependency(c.Serve.FlareSolverr); managed {
-		for _, alias := range []string{managedFlareSolverr, managedByparr} {
-			if _, err := resolveSolverEndpoint(ctx, alias); err != nil {
-				_, _ = fmt.Fprintln(os.Stderr, err)
-			}
-		}
-	}
 	s := c.Serve
 	solver := solverConfig{baseURL: s.FlareSolverr, timeout: s.SolverTimeout.Duration, attempts: s.SolverAttempts, backoff: s.SolverBackoff.Duration}
 	return serve(ctx, s.Addr, solver, s.Headed, s.AllowWildcard, s.HostConcurrency, s.PlainBase64Limit, s.hostCircuit(), c.proxyConfig())

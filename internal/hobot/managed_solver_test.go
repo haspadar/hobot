@@ -3,10 +3,13 @@ package hobot
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestManagedDependencyIdentity(t *testing.T) {
@@ -82,5 +85,40 @@ func TestManagedSolverRejectsRemoteDocker(t *testing.T) {
 	_, err := resolveSolverEndpoint(context.Background(), managedByparr)
 	if err == nil || !strings.Contains(err.Error(), "local Docker daemon") {
 		t.Fatalf("remote daemon must fail before commands: %v", err)
+	}
+}
+
+func recordUnavailableDocker(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("native managed solvers require Linux or macOS")
+	}
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "docker-called")
+	script := "#!/bin/sh\n: > \"$HOBOT_TEST_DOCKER_MARKER\"\nexit 42\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("DOCKER_HOST", "")
+	t.Setenv("DOCKER_CONTEXT", "")
+	t.Setenv("HOBOT_TEST_DOCKER_MARKER", marker)
+	return marker
+}
+
+func TestServePlainRequestsDoNotPrepareManagedDocker(t *testing.T) {
+	marker := recordUnavailableDocker(t)
+	checkServeHostConcurrency(t, " --host-concurrency 1", 1)
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("ordinary serve invoked Docker before a managed solver request: %v", err)
+	}
+}
+
+func TestManagedSolverFirstUsePreparesDocker(t *testing.T) {
+	marker := recordUnavailableDocker(t)
+	_, err := newFlareSolverr(managedFlareSolverr, time.Second).Solve(t.Context(), "http://127.0.0.1:1/")
+	_, statErr := os.Stat(marker)
+	if err == nil || statErr != nil {
+		t.Fatalf("managed first use did not reach unavailable Docker: solve=%v marker=%v", err, statErr)
 	}
 }
