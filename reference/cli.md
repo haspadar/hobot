@@ -20,11 +20,27 @@ Use `-v` for the previous attempt progress format or `-vv` for full safe details
 
 Discovery and header capture use headless Chromium by default without a display or visible window. Use `hobot discover <url> --headed` explicitly when you need headed behavior. Headed Linux sessions use a display or private Xvfb; headless sessions do not require X or Xvfb. Both stages use the same selected mode and capture the browser's real portable headers. Headless may expose `HeadlessChrome` in both network User-Agent and page JavaScript and can receive different source content or refusals. Hobot does not hide this identity or bypass protections. This option is independent of `hobot serve --headed` and `serve.headed`
 
+## Managed solver dependencies
+
+Linux and macOS binary installations use Docker CLI and a running local Docker daemon over a Unix socket; other platforms and remote TCP/SSH contexts require explicit solver endpoints for managed solvers. Hobot automatically creates and starts both dependencies before ordinary discovery and before serve with a managed solver; no separate user launch is needed. The first use may download the pinned images and can take up to three minutes within the caller deadline. Install and start Docker before using managed solvers; daemon and image failures are reported without substituting another service; plain and browser methods remain available within the remaining budget
+
+The default discovery endpoints `http://flaresolverr.hobot.invalid` and `http://byparr.hobot.invalid` are reserved configuration aliases, not DNS services. Each resolves to its own pinned image and dynamically allocated `127.0.0.1` port. Existing ports 8191 and 8192 are never assumed. Set `HOBOT_SOLVER_NAMESPACE` consistently for CLI and service commands to isolate separate deployments under the same OS user. Containers are named per OS user, namespace and solver and carry an ownership label; a name or image collision fails closed. Hobot never stops or replaces unrelated containers. Managed containers persist between CLI runs and service restarts; Docker does not automatically restart them after a daemon restart, but the next solver use starts them
+
+Use `hobot solvers ensure` to prepare both dependencies, `hobot solvers status` to inspect ownership and running state, and `hobot solvers stop` to stop only verified owned containers. Reuse verifies the configured image and ownership before discovering its port. Images are FlareSolverr `v3.5.0` and Byparr `3.1.1`, not interchangeable implementations. Byparr also performs its own startup GeoIP database and egress-IP lookups; a local fixture target does not make the supplier image fully offline
+
+A successful Byparr report exports `cloudflare: true`, which does not select the receiving service solver. Replay requires a service explicitly configured for Byparr; default FlareSolverr cannot guarantee the same result
+
+Set `diagnose.solvers` to `[]` in the user configuration to disable solver discovery, or use `--flare-solverr ""` for a single run. Explicit HTTP endpoints bypass Docker management entirely. Serve prepares both dependencies and defaults to managed FlareSolverr; select managed Byparr with `--flare-solverr http://byparr.hobot.invalid`, or disable with `--flare-solverr ""`. This selects the existing solver transport and does not change the solving algorithm
+
+The supplied Compose deployment starts both independent sidecars on its private network without publishing their ports. A successful Byparr discovery report exports `cloudflare: true`, which does not select a solver on the receiving service. Replay requires a service explicitly configured for Byparr; the default FlareSolverr service cannot guarantee the same result
+
+The service uses the FlareSolverr sidecar by default; select `http://byparr:8191` explicitly to use Byparr. Stop the Compose deployment with Docker Compose; binary lifecycle commands manage only binary-owned containers
+
 ## Use a successful variant
 
 Submit the exported Operation to `POST /fetch` on a running service with compatible configuration. Curl and JSON come from the same safe exported Operation. Redacted URLs cannot be copied. Ordinary `hobot fetch <url>` remains a direct fetch
 
-Only the trusted `hobot/diagnose.json` user file overrides shipped diagnostic settings. The configuration key remains `diagnose`. Default budget is five minutes; default solvers are flaresolverr at `http://127.0.0.1:8191` and byparr at `http://127.0.0.1:8192`. No proxy limit means direct only; a positive limit (1–256) selects responsive configured proxies and direct requires `direct_last: true`
+Only the trusted `hobot/diagnose.json` user file overrides shipped diagnostic settings. The configuration key remains `diagnose`. Default budget is five minutes; default solvers are the managed FlareSolverr and Byparr aliases described above. No proxy limit means direct only; a positive limit (1–256) selects responsive configured proxies and direct requires `direct_last: true`
 
 ## Content conditions
 

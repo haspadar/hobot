@@ -207,6 +207,10 @@ func diagnosticConfigPath(t *testing.T) string {
 }
 func setDiagnosticConfig(t *testing.T, data string) {
 	t.Helper()
+	// Contract fixtures do not launch dependency containers. Real managed
+	// dependencies are exercised by the explicit Docker integration test.
+	t.Setenv("DOCKER_HOST", "tcp://managed-fixture.invalid:2376")
+	t.Setenv("DOCKER_CONTEXT", "")
 	if err := os.WriteFile(diagnosticConfigPath(t), []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -42,6 +42,10 @@ func (s *flareSolverr) Solve(ctx context.Context, rawURL string) (Pass, error) {
 	if s.maxTimeout < time.Millisecond {
 		return Pass{}, &solverError{cause: fmt.Errorf("solver timeout must be at least 1ms")}
 	}
+	endpoint, err := resolveSolverEndpoint(ctx, s.baseURL)
+	if err != nil {
+		return Pass{}, &solverError{cause: err}
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.maxTimeout)
 	defer cancel()
 	payload, err := json.Marshal(solverRequest{
@@ -52,7 +56,7 @@ func (s *flareSolverr) Solve(ctx context.Context, rawURL string) (Pass, error) {
 	if err != nil {
 		return Pass{}, &solverError{cause: safeFetchError(err)}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.baseURL+"/v1", bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/v1", bytes.NewReader(payload))
 	if err != nil {
 		return Pass{}, &solverError{cause: safeFetchError(err)}
 	}

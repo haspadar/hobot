@@ -20,6 +20,8 @@ func Run(args []string) int {
 	}
 	var err error
 	switch args[0] {
+	case "solvers":
+		err = solversCommand(args[1:])
 	case "discover":
 		err = diagnoseCommand(args[1:], os.Stdout, os.Stderr)
 	case "serve":
@@ -40,7 +42,7 @@ func Run(args []string) int {
 }
 
 func usage() int {
-	fmt.Fprintln(os.Stderr, "Usage: hobot fetch <url>, hobot serve or hobot discover --help")
+	fmt.Fprintln(os.Stderr, "Usage: hobot fetch <url>, hobot serve, hobot solvers ensure|status|stop or hobot discover --help")
 	return 1
 }
 
@@ -96,6 +98,13 @@ func serveCommand(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if _, managed := managedDependency(c.Serve.FlareSolverr); managed {
+		for _, alias := range []string{managedFlareSolverr, managedByparr} {
+			if _, err := resolveSolverEndpoint(ctx, alias); err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, err)
+			}
+		}
+	}
 	s := c.Serve
 	solver := solverConfig{baseURL: s.FlareSolverr, timeout: s.SolverTimeout.Duration, attempts: s.SolverAttempts, backoff: s.SolverBackoff.Duration}
 	return serve(ctx, s.Addr, solver, s.Headed, s.AllowWildcard, s.HostConcurrency, s.PlainBase64Limit, s.hostCircuit(), c.proxyConfig())

@@ -2,7 +2,12 @@ services:
   hobot:
     build: .
     init: true
-    command: ["serve", "--addr", "0.0.0.0:3030", "--allow-wildcard"]
+    command: ["serve", "--addr", "0.0.0.0:3030", "--allow-wildcard", "--flare-solverr", "http://flaresolverr:8191"]
+    depends_on:
+      flaresolverr:
+        condition: service_healthy
+      byparr:
+        condition: service_healthy
     environment:
       HOBOT_HOST_CONCURRENCY: ${HOBOT_HOST_CONCURRENCY:-}
       HOBOT_PLAIN_BASE64_LIMIT: ${HOBOT_PLAIN_BASE64_LIMIT:-}
@@ -13,3 +18,27 @@ services:
     security_opt:
       - no-new-privileges:true
       - seccomp=./docker/seccomp.json
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.0
+    init: true
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8191/"]
+      interval: 2s
+      timeout: 2s
+      start_period: 30s
+      retries: 90
+    shm_size: 1g
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  byparr:
+    image: ghcr.io/thephaseless/byparr:3.1.1
+    init: true
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8191/"]
+      interval: 2s
+      timeout: 2s
+      start_period: 30s
+      retries: 90
+    shm_size: 1g
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
