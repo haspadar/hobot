@@ -179,26 +179,26 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
             terminal.read(0.2)
             terminal.resize(100, 24)
         if cancel:
-            terminal.wait(lambda text: "1/3" in text and "plain" in text)
+            terminal.wait(lambda text: "1/3" in text and "HTTP" in text)
             if cancel == "key":
                 terminal.send(b"\x03")
             else:
                 os.kill(terminal.pid, signal.SIGTERM)
         elif tree and "--auto-exit" not in args:
             if narrow:
-                terminal.wait(lambda text: "browser" in text and "running" in text)
+                terminal.wait(lambda text: "Chromium" in text and "running" in text)
                 assert "c curl" in terminal.text, terminal.text
             terminal.wait(lambda text: "Completed" in text and "q / Esc" in text)
             if exercise:
                 assert "▼ Proxies" in terminal.text and "▼ Headers" in terminal.text, terminal.text
-                terminal.click("plain")
+                terminal.click("HTTP")
                 terminal.wait(lambda text: "curl -sS" in text and "▼" in text)
                 # Native wheel, arrows, Enter and d work on the completed report.
                 # Collapse the selectable detail rows before moving to the next attempt.
                 terminal.send(b"\r")
-                terminal.wait(lambda text: any("▶" in line and "plain" in line for line in text.splitlines()))
+                terminal.wait(lambda text: any("▶" in line and "HTTP" in line for line in text.splitlines()))
                 terminal.send(b"\x1b[B\r")
-                terminal.wait(lambda text: any("▼" in line and "tls_fingerprint" in line for line in text.splitlines()))
+                terminal.wait(lambda text: any("▼" in line and "TLS profile" in line for line in text.splitlines()))
                 terminal.resize(50, 8)
                 terminal.wait(lambda text: "Completed" in text)
                 previous = terminal.text
@@ -213,8 +213,8 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
                 terminal.wait(lambda text: "▼ Headers" in text)
             if narrow:
                 terminal.resize(24, 16)
-                terminal.wait(lambda text: "c curl" in text and "Timeout browser" in text)
-                for verdict in ["403 plain", "200 TLS", "429 solver", "Timeout browser"]:
+                terminal.wait(lambda text: "c curl" in text and "Timeout Chromium" in text)
+                for verdict in ["403 HTTP", "200 TLS", "429 Solver", "Timeout Chromium"]:
                     assert verdict in terminal.text, (verdict, terminal.text)
                 terminal.resize(100, 24)
                 terminal.wait(lambda text: "c curl · j JSON" in text)
@@ -271,6 +271,8 @@ def main():
             assert not (config_dir / "replays").exists(), "terminal created local records"
             permanent = ANSI.sub("", raw.split(b"?1049l")[-1].decode(errors="replace"))
             assert "Use discover --json" in permanent and "curl -sS" not in permanent, permanent
+            for method in ["HTTP", "TLS profile", "Chromium"]:
+                assert re.search(re.escape(method) + r" +direct +200 Matched", permanent), permanent
             Fixture.sequence = 0
             config["diagnose"]["solvers"] = [{"name": "fixture", "url": source}]
             config_file.write_text(json.dumps(config))
@@ -321,7 +323,7 @@ def main():
                     terminal.close()
             # Loss of the controlling TTY must terminate rather than strand a UI queue.
             terminal=Terminal(binary,["discover",source+"/hang"],env)
-            terminal.wait(lambda text:"plain" in text and "1/3" in text)
+            terminal.wait(lambda text:"HTTP" in text and "1/3" in text)
             os.close(terminal.fd)
             for _ in range(100):
                 pid,status=os.waitpid(terminal.pid,os.WNOHANG)

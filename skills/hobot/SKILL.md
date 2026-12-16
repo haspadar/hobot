@@ -18,6 +18,8 @@ Supply exactly one URL. Options may precede or follow it. Legacy `--url <url>` a
 
 Discovery tries every eligible plain, fingerprint, configured solver and browser attempt. It keeps going after successes and refusals. Read every attempt, unavailable proxy and stopping reason. Matching nonempty 2xx content without a challenge proves success. Budget, cancellation and unsafe method stops are nonzero even if an earlier method succeeded
 
+Read one JSON document from stdout. Inspect `attempts[].method`, `route`, `source_status` (when present) and `outcome`. The interactive labels HTTP, TLS profile, Solver and Chromium correspond to `plain`, `tls_fingerprint`, `cloudflare` and `browser`. Use the reported route string for attribution. Proxy numbers are display labels valid only within one run.
+
 ## Use the result in an application
 
 1. Choose a trusted `attempts[]` entry with `outcome == "success"`, `source_status == 200`, an `operation` object and a nonempty `command`. If redaction suppressed the command, skip that entry. Never reconstruct hidden values

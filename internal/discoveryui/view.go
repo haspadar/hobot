@@ -31,6 +31,7 @@ type Block struct {
 	Tone            Tone
 	ID, Label       string
 	Method, Verdict string
+	Route           string
 	Command, Notice string
 	JSON            string
 	Ordinal         int
@@ -220,7 +221,7 @@ func (v *View) details(n *tview.TreeNode, block Block) {
 	}
 	n.SetTextStyle(tcell.StyleDefault.Foreground(color))
 	v.labels[n] = block.Label
-	if block.Command != "" && v.width >= 90 {
+	if block.Command != "" && tview.TaggedStringWidth(block.Label)+16 <= v.width-6 {
 		hint := "  c curl · j JSON"
 
 		v.labels[n] += hint
@@ -249,7 +250,7 @@ func (v *View) render() {
 	_, _, width, _ := v.tree.GetInnerRect()
 	for _, block := range m.Attempts {
 		if block.Method != "" {
-			block.Label = attemptLabel(block, m.Total, width)
+			block.Label = AttemptLabel(block, m.Total, width)
 		}
 		n := v.nodes[block.ID]
 		if n == nil {
@@ -285,7 +286,7 @@ func (v *View) renderStatus() {
 			b.Elapsed = time.Since(b.Started)
 			if n := v.nodes[b.ID]; n != nil {
 				_, _, width, _ := v.tree.GetInnerRect()
-				v.labels[n] = attemptLabel(b, m.Total, width)
+				v.labels[n] = AttemptLabel(b, m.Total, width)
 				v.mark(n)
 			}
 		}
@@ -306,35 +307,35 @@ func (v *View) renderStatus() {
 	v.hint.SetText(status + "\n" + hint)
 }
 
-func attemptLabel(b Block, total, width int) string {
-	digits := max(3, len(fmt.Sprint(total)))
-	if width >= 75 {
-		return fmt.Sprintf("%*d/%-*d %-15s %-23s %6.1fs", digits, b.Ordinal, digits, total, b.Method, b.Verdict, b.Elapsed.Seconds())
+// AttemptLabel is shared by the live tree and its permanent terminal report.
+func AttemptLabel(b Block, total, width int) string {
+	digits := max(2, len(fmt.Sprint(total)))
+	if width >= 76+2*(digits-2) {
+		return fmt.Sprintf("%*d/%-*d  %-15s  %-12s  %-25s %5.1fs", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict, b.Elapsed.Seconds())
 	}
-	if width >= 45 {
-		return fmt.Sprintf("%*d/%-*d %-15s %-16s %.1fs", digits, b.Ordinal, digits, total, b.Method, b.Verdict, b.Elapsed.Seconds())
+	if width >= 70+2*(digits-2) {
+		return fmt.Sprintf("%*d/%-*d %-11s %-12s %-25s %5.1fs", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict, b.Elapsed.Seconds())
 	}
-	// At narrow widths put the status before the method. Tree indentation and
-	// the branch marker consume six columns. Keep time only after the verdict.
+	if width >= 62+2*(digits-2) {
+		return fmt.Sprintf("%*d/%-*d %-11s %-12s %-25s", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict)
+	}
+	if width >= 56 {
+		return fmt.Sprintf("%-11s %-12s %-25s", b.Method, b.Route, b.Verdict)
+	}
+	if width >= 40 {
+		status, _, _ := strings.Cut(b.Verdict, " ")
+		return fmt.Sprintf("%-7s %-11s %s", status, b.Method, b.Route)
+	}
+	// Status comes first when the tree indentation consumes most of the width.
+	status, verdict, _ := strings.Cut(b.Verdict, " ")
 	method := b.Method
-	switch method {
-	case "tls_fingerprint":
+	if method == "TLS profile" {
 		method = "TLS"
-	case "flaresolverr", "cloudflare":
-		method = "solver"
-	}
-	status, verdict, hasStatus := strings.Cut(b.Verdict, " ")
-	if !hasStatus {
-		status, verdict = b.Verdict, ""
 	}
 	label := status + " " + method
 	available := max(0, width-6)
 	if verdict != "" && tview.TaggedStringWidth(label)+1+tview.TaggedStringWidth(verdict) <= available {
 		label += " " + verdict
-	}
-	withTime := fmt.Sprintf("%s %.1fs", label, b.Elapsed.Seconds())
-	if tview.TaggedStringWidth(withTime) <= available {
-		return withTime
 	}
 	return label
 }

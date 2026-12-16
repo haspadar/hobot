@@ -14,8 +14,8 @@ func TestClipboardUsesNativeSelection(t *testing.T) {
 	m := v.snapshot()
 	m.Total = 2
 	m.Attempts = []Block{
-		{ID: "1", Ordinal: 1, Method: "plain", Verdict: "200 Matched", Command: "curl first", JSON: `{"mode":"plain"}`},
-		{ID: "2", Ordinal: 2, Method: "browser", Verdict: "200 Matched", Command: "curl second", JSON: `{"mode":"browser"}`},
+		{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", Command: "curl first", JSON: `{"mode":"plain"}`},
+		{ID: "2", Ordinal: 2, Method: "Chromium", Verdict: "200 Matched", Command: "curl second", JSON: `{"mode":"browser"}`},
 	}
 	v.Update(m)
 	v.app.QueueUpdateDraw(v.render)
@@ -32,7 +32,7 @@ func TestClipboardUsesNativeSelection(t *testing.T) {
 					line.WriteRune(r[0])
 				}
 			}
-			if strings.Contains(line.String(), "browser") {
+			if strings.Contains(line.String(), "Chromium") {
 				row = y
 				break
 			}
@@ -62,8 +62,11 @@ func TestAttemptColumnsStayStable(t *testing.T) {
 		for _, total := range []int{100, 1000} {
 			position := -1
 			for _, ordinal := range []int{9, 10, 99, 100} {
-				label := attemptLabel(Block{Ordinal: ordinal, Method: "plain", Verdict: "200 Matched", Elapsed: time.Second}, total, width)
-				current := strings.Index(label, "plain")
+				label := AttemptLabel(Block{Ordinal: ordinal, Method: "HTTP", Verdict: "200 Matched", Elapsed: time.Second}, total, width)
+				current := strings.Index(label, "HTTP")
+				if current < 0 {
+					t.Fatalf("method absent: %q", label)
+				}
 				if position >= 0 && current != position {
 					t.Fatalf("method column moved: %q", label)
 				}
@@ -77,7 +80,7 @@ func TestResizeRewrapsDetailsAndAllowsTheirEnd(t *testing.T) {
 	v, screen := startTestView(t)
 	m := v.snapshot()
 	m.Total = 1
-	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "plain", Verdict: "200 Matched", Command: "curl " + strings.Repeat("long ", 100) + "tail-marker", JSON: `{"mode":"plain"}`}}
+	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", Command: "curl " + strings.Repeat("long ", 100) + "tail-marker", JSON: `{"mode":"plain"}`}}
 	v.Update(m)
 	v.app.QueueUpdateDraw(v.render)
 	for _, width := range []int{100, 80, 100, 24} {
@@ -127,7 +130,7 @@ func TestClipboardHintUsesNeutralDim(t *testing.T) {
 	v, screen := startTestView(t)
 	m := v.snapshot()
 	m.Total = 1
-	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "plain", Verdict: "200 Matched", Command: "curl safe", JSON: `{}`}}
+	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", Command: "curl safe", JSON: `{}`}}
 	screen.SetSize(120, 24)
 	v.app.QueueUpdateDraw(func() { v.color = true; v.width = 120 })
 	v.Update(m)
@@ -146,7 +149,7 @@ func TestClipboardHintUsesNeutralDim(t *testing.T) {
 					row.WriteByte(' ')
 				}
 			}
-			if !strings.Contains(row.String(), "plain") {
+			if !strings.Contains(row.String(), "HTTP") {
 				continue
 			}
 			index := strings.Index(row.String(), "c curl")
