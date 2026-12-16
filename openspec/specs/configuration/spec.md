@@ -72,7 +72,7 @@ Run SHALL return success for -h and --help on serve, fetch and discover without 
 - **THEN** usage is printed and the process exits with status zero
 
 ### Requirement: Owned solver dependencies
-Hobot SHALL provide distinct managed FlareSolverr and Byparr endpoints using pinned Docker images and dynamically allocated loopback ports. It SHALL verify ownership and image before reuse, report failures without substitution, and preserve external endpoints and disabling. Managed dependencies SHALL be prepared before ordinary discovery and managed serve startup, with preparation, status and stop commands.
+Hobot SHALL provide distinct managed FlareSolverr and Byparr endpoints using pinned Docker images and dynamically allocated loopback ports. It SHALL verify ownership and image before reuse, report failures without substitution, and preserve external endpoints and disabling. Managed dependencies SHALL support explicit preparation, status and stopping.
 
 #### Scenario: Independent installation
 - **WHEN** unrelated applications occupy ports 8191 and 8192
@@ -93,3 +93,14 @@ Hobot SHALL provide distinct managed FlareSolverr and Byparr endpoints using pin
 #### Scenario: Discovery inside Compose
 - **WHEN** discovery runs inside the supplied Compose service
 - **THEN** it uses the two owned sidecar endpoints through its read-only user configuration without requiring a Docker CLI or daemon socket inside the container
+
+### Requirement: Dependency startup preserves ordinary service availability
+Discovery SHALL prepare configured managed dependencies within its total budget before fetching. Native serve SHALL listen without waiting for Docker and prepare a selected managed dependency only when a request uses that solver, within the caller deadline.
+
+#### Scenario: Ordinary service without ready Docker
+- **WHEN** native serve starts and Docker is missing, slow or has no solver images
+- **THEN** ordinary requests are served without starting Docker preparation
+
+#### Scenario: First managed solver use
+- **WHEN** an operation needs its configured managed solver
+- **THEN** Hobot prepares that dependency automatically within the operation deadline

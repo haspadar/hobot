@@ -12,4 +12,7 @@
 
 - [x] Preserve terminal deadlines under continuous output and wait for complete proxy rows
 
+- [x] Prepare missing pinned sidecar images before the container smoke
+- [x] Keep native service startup independent of Docker and verify managed first use
+
 The required pre-push gate runs the complete `make check docs-check` before publication
