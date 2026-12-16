@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +22,7 @@ type discoveryTree struct {
 	model          discoveryui.Model
 	started        time.Time
 	attemptStarted time.Time
+	routes         discoveryRoutes
 }
 
 func startDiscoveryTree(out io.Writer, cancel func()) (*discoveryTree, error) {
@@ -49,13 +51,21 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		if len(t.model.Attempts) > 0 {
 			i := len(t.model.Attempts) - 1
 			b := t.model.Attempts[i]
-			b.Details = []string{b.Details[0], "Phase: " + safeLabel(e.phase)}
+			if len(b.Details) > 0 && strings.HasPrefix(b.Details[len(b.Details)-1], "Phase: ") {
+				b.Details = b.Details[:len(b.Details)-1]
+			}
+			b.Details = append(append([]string(nil), b.Details...), "Phase: "+safeLabel(e.phase))
 			t.model.Attempts[i] = b
 		}
 	case discoveryProbesStarted:
 		t.model.Activity = "Checking proxies"
 		t.model.Proxies.Label = fmt.Sprintf("Proxies  checking %d", e.total)
 	case discoveryProbesFinished:
+		for _, route := range e.routes {
+			if route != "" {
+				t.routes.proxy("proxy:" + route)
+			}
+		}
 		t.model.Proxies.Label = fmt.Sprintf("Proxies  %d/%d reachable", e.total-len(e.down), e.total)
 		if e.total == 0 {
 			t.model.Proxies.Label = "Proxies  0 · direct only"
@@ -66,7 +76,7 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		var details []string
 		for _, route := range e.routes {
 			if route != "" {
-				details = append(details, "Selected: "+safeLabel(route))
+				details = append(details, t.routes.proxy("proxy:"+route)+": "+safeLabel(route))
 			}
 		}
 		for _, route := range e.down {
@@ -111,8 +121,8 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		t.model.Total = e.total
 	case discoveryAttemptStarted:
 		t.attemptStarted = time.Now()
-		t.model.Activity = fmt.Sprintf("%d/%d %s", len(t.model.Attempts)+1, t.model.Total, e.item.Method)
-		t.model.Attempts = append(t.model.Attempts, discoveryui.Block{ID: fmt.Sprint(len(t.model.Attempts) + 1), Method: e.item.Method, Verdict: "running", Started: t.attemptStarted, Ordinal: len(t.model.Attempts) + 1, Label: t.model.Activity + "  running", Details: []string{safeLabel(e.item.Route), "Waiting for response"}})
+		t.model.Activity = fmt.Sprintf("%d/%d %s", len(t.model.Attempts)+1, t.model.Total, discoveryMethod(e.item.Method))
+		t.model.Attempts = append(t.model.Attempts, discoveryui.Block{ID: fmt.Sprint(len(t.model.Attempts) + 1), Method: discoveryMethod(e.item.Method), Route: t.routes.label(e.item), Verdict: "running", Started: t.attemptStarted, Ordinal: len(t.model.Attempts) + 1, Label: t.model.Activity + "  running", Details: t.routes.details(e.item)})
 	case discoveryAttemptFinished:
 		i := len(t.model.Attempts) - 1
 		tone := discoveryui.Bad
@@ -123,7 +133,7 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 			tone = discoveryui.Warning
 		}
 		command, operation := discoveryCopyData(e.item)
-		t.model.Attempts[i] = discoveryui.Block{Command: command, JSON: operation, Tone: tone, Method: e.item.Method, Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: []string{safeLabel(e.item.Route), safeLabel(discoveryAttemptText(e.item))}}
+		t.model.Attempts[i] = discoveryui.Block{Command: command, JSON: operation, Tone: tone, Method: discoveryMethod(e.item.Method), Route: t.routes.label(e.item), Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: append(t.routes.details(e.item), safeLabel(discoveryAttemptText(e.item)))}
 	}
 	t.publish()
 }
@@ -146,7 +156,7 @@ func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit b
 		return err
 	}
 	for _, block := range t.model.Attempts {
-		if _, err = fmt.Fprintf(out, "%3d/%-3d %-15s %-23s %6.1fs\n", block.Ordinal, t.model.Total, block.Method, block.Verdict, block.Elapsed.Seconds()); err != nil {
+		if _, err = fmt.Fprintln(out, discoveryui.AttemptLabel(block, t.model.Total, 100)); err != nil {
 			return err
 		}
 	}

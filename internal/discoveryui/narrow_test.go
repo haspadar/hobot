@@ -9,9 +9,9 @@ import (
 )
 
 func TestNarrowAttemptKeepsStatus(t *testing.T) {
-	for _, method := range []string{"plain", "tls_fingerprint", "cloudflare", "browser"} {
+	for _, method := range []string{"HTTP", "TLS profile", "Solver", "Chromium"} {
 		for _, verdict := range []string{"200 Matched", "403 Forbidden", "429 Rate limit", "Timeout"} {
-			label := attemptLabel(Block{Method: method, Verdict: verdict, Ordinal: 1, Elapsed: time.Second}, 4, 24)
+			label := AttemptLabel(Block{Method: method, Verdict: verdict, Ordinal: 1, Elapsed: time.Second}, 4, 24)
 			// Two tree levels and the expansion marker use six display columns.
 			visible := []rune(label)
 			if len(visible) > 18 {
@@ -34,10 +34,10 @@ func TestNarrowScreenAfterResize(t *testing.T) {
 	m.Completed = true
 	m.Total = 4
 	m.Attempts = []Block{
-		{ID: "1", Method: "plain", Verdict: "403 Forbidden", Ordinal: 1},
-		{ID: "2", Method: "tls_fingerprint", Verdict: "200 Matched", Ordinal: 2, Command: "curl safe"},
-		{ID: "3", Method: "cloudflare", Verdict: "429 Rate limit", Ordinal: 3},
-		{ID: "4", Method: "browser", Verdict: "Timeout", Ordinal: 4},
+		{ID: "1", Method: "HTTP", Verdict: "403 Forbidden", Ordinal: 1},
+		{ID: "2", Method: "TLS profile", Verdict: "200 Matched", Ordinal: 2, Command: "curl safe"},
+		{ID: "3", Method: "Solver", Verdict: "429 Rate limit", Ordinal: 3},
+		{ID: "4", Method: "Chromium", Verdict: "Timeout", Ordinal: 4},
 	}
 	v.Update(m)
 	v.app.QueueUpdateDraw(v.render)
@@ -62,10 +62,27 @@ func TestNarrowScreenAfterResize(t *testing.T) {
 			}
 			text.WriteByte('\n')
 		}
-		for _, want := range []string{"403 plain", "200 TLS", "429 solver", "Timeout browser", "c curl · j JSON"} {
+		for _, want := range []string{"403 HTTP", "200 TLS", "429 Solver", "Timeout Chromium", "c curl · j JSON"} {
 			if !strings.Contains(text.String(), want) {
 				t.Errorf("missing %q after resize:\n%s", want, text.String())
 			}
 		}
 	})
+}
+
+func TestRouteColumnsAlignAcrossMethods(t *testing.T) {
+	for _, width := range []int{60, 75, 76, 77, 78, 79, 80, 90, 120} {
+		column := -1
+		for _, method := range []string{"HTTP", "TLS profile", "Solver", "Chromium"} {
+			label := AttemptLabel(Block{Method: method, Route: "proxy 2", Verdict: "Unsafe method blocked", Ordinal: 1}, 20, width)
+			current := strings.Index(label, "proxy 2")
+			if column >= 0 && current != column {
+				t.Fatalf("width %d: route moved: %q", width, label)
+			}
+			column = current
+			if len(label) > width-6 {
+				t.Fatalf("width %d exceeded: %q", width, label)
+			}
+		}
+	}
 }

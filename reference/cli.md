@@ -35,6 +35,8 @@ See the [local discovery recipe, reports and persistent routes](../examples/disc
 Example interactive rows:
 
 ```text
-▶   2/4   tls_fingerprint  200 Matched  0.1s  c curl · j JSON
-▶   3/4   cloudflare       running     0.2s
+▶  2/4   TLS profile      direct        200 Matched                0.1s  c curl · j JSON
+▶  3/4   Solver           FlareSolverr  running                    0.2s
 ```
+
+Interactive attempt rows separate the method (HTTP, TLS profile, Solver or Chromium) from the route (direct, proxy number, or safe solver name). Proxy numbers stay stable throughout the run, including skipped routes. Expand an attempt or Proxies to see its proxy alias; endpoints never appear in rows. Solver rows use FlareSolverr or Byparr, with numbered fallbacks for other names. Expanded details explain the method and Cloudflare solver role. Narrow terminals prioritize status and method; routes, elapsed time and c/j hints appear as space permits. The same columns remain after closing the interactive report. JSON and redirected output retain their existing contract
