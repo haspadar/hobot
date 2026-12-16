@@ -8,4 +8,6 @@
 - [x] Verify Compose discovery against both real sidecars on a local cookie fixture
 - [x] Select only the Hobot image for container smoke and image scanning
 
+- [x] Reproduce and stabilize queued PTY redraw snapshots without weakening terminal assertions
+
 The required pre-push gate runs the complete `make check docs-check` before publication
