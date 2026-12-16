@@ -103,9 +103,19 @@ func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnos
 	defer fingerprints.close()
 	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	ctx, cancel := context.WithCancel(signalContext)
+	ctx, cancel := context.WithTimeout(signalContext, c.Diagnose.Budget.Duration)
 	defer cancel()
 
+	// Dependency startup consumes the same overall budget as discovery.
+	dependencyErrors := make(map[string]error)
+	for _, solver := range solvers {
+		if _, err := resolveSolverEndpoint(ctx, solver.URL); err != nil {
+			dependencyErrors[solver.URL] = err
+			if dependency, managed := managedDependency(solver.URL); managed {
+				_, _ = fmt.Fprintf(os.Stderr, "Managed %s unavailable: %v\n", dependency.kind, err)
+			}
+		}
+	}
 	routes, err := c.proxyConfig().routes()
 	if err != nil {
 		return errors.New("invalid proxy-config")
@@ -119,7 +129,7 @@ func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnos
 	} else {
 		passSolvers = solvers
 	}
-	run := diagnosticRun{headed: headed, routes: routes, discoveryPolicy: c.Diagnose, solver: solverRef, solvers: passSolvers, solverPass: len(passSolvers) > 0, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
+	run := diagnosticRun{dependencyErrors: dependencyErrors, headed: headed, routes: routes, discoveryPolicy: c.Diagnose, solver: solverRef, solvers: passSolvers, solverPass: len(passSolvers) > 0, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
 	presentation, err := output.start(rawURL, cancel)
 	if err != nil {
 		return err

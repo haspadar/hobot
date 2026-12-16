@@ -8,19 +8,20 @@ import (
 )
 
 type diagnosticRun struct {
-	observer        discoveryObserver
-	headed          bool
-	display         []string
-	closeDisplay    func()
-	capture         func(context.Context, string) (map[string]string, error)
-	routes          proxyRoutes
-	discoveryPolicy diagnoseConfiguration
-	browser         *BrowserFetcher
-	solver          string
-	solvers         []diagnosticSolver
-	solverPass      bool
-	budget          time.Duration
-	fingerprints    *fingerprintPool
+	dependencyErrors map[string]error
+	observer         discoveryObserver
+	headed           bool
+	display          []string
+	closeDisplay     func()
+	capture          func(context.Context, string) (map[string]string, error)
+	routes           proxyRoutes
+	discoveryPolicy  diagnoseConfiguration
+	browser          *BrowserFetcher
+	solver           string
+	solvers          []diagnosticSolver
+	solverPass       bool
+	budget           time.Duration
+	fingerprints     *fingerprintPool
 }
 
 func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagnosticTrace) (Result, error) {
@@ -49,9 +50,15 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 		return r.browser.fetch(ctx, o, "direct://")
 	}
 	if c.Transport == "flaresolverr" {
+		if err := r.dependencyErrors[r.solver]; err != nil {
+			return Result{}, err
+		}
 		return diagnosticSolverFetch(ctx, r.solver, o, trace)
 	}
 	if c.Transport == "cloudflare" {
+		if err := r.dependencyErrors[c.solverURL]; err != nil {
+			return Result{}, err
+		}
 		return r.cloudflareFetch(ctx, o, trace, c.solverURL)
 	}
 	defaultTransport, ok := http.DefaultTransport.(*http.Transport)

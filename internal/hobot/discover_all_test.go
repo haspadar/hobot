@@ -121,7 +121,7 @@ func TestDiscoverRejectsRemovedPlanFlags(t *testing.T) {
 
 func TestDiscoveryShippedSolvers(t *testing.T) {
 	got := shippedConfiguration().Diagnose
-	want := []diagnosticSolver{{Name: "flaresolverr", URL: "http://127.0.0.1:8191"}, {Name: "byparr", URL: "http://127.0.0.1:8192"}}
+	want := []diagnosticSolver{{Name: "flaresolverr", URL: "http://flaresolverr.hobot.invalid"}, {Name: "byparr", URL: "http://byparr.hobot.invalid"}}
 	if got.Budget.Duration != 5*time.Minute || !reflect.DeepEqual(got.Solvers, want) {
 		t.Fatalf("defaults=%+v", got)
 	}

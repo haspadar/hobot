@@ -48,14 +48,14 @@ The configuration key and filename remain `diagnose` for compatibility. `discove
   "diagnose": {
     "budget": "5m",
     "solvers": [
-      {"name": "flaresolverr", "url": "http://127.0.0.1:8191"},
-      {"name": "byparr", "url": "http://127.0.0.1:8192"}
+      {"name": "flaresolverr", "url": "http://flaresolverr.hobot.invalid"},
+      {"name": "byparr", "url": "http://byparr.hobot.invalid"}
     ]
   }
 }
 ```
 
-Both solvers ship as defaults and are attempted without flags. An unavailable solver is reported and discovery continues. `--flare-solverr URL` replaces the list with one endpoint; `--flare-solverr=` disables it. Solve timeout, retry count and backoff use shipped serve defaults. The real target requires no control confirmation. `--control-fixture --flare-solverr URL` instead runs the solver-owned reference, requires loopback source and solver endpoints, and has no replayable Operation
+Both managed solvers ship as defaults and are prepared automatically before discovery within its total budget. A Docker or startup failure marks the affected solver unavailable; plain and browser methods remain available within the remaining budget. Use external endpoints to bypass management or an empty list to disable it. `--flare-solverr URL` replaces the list with one endpoint; `--flare-solverr=` disables it. Solve timeout, retry count and backoff use shipped serve defaults. The real target requires no control confirmation. `--control-fixture --flare-solverr URL` instead runs the solver-owned reference, requires loopback source and solver endpoints, and has no replayable Operation
 
 Without `diagnose.proxy_limit`, discovery uses direct access only. Set a limit from 1 through 256 to probe distinct configured endpoints concurrently and select responsive routes in alias order. Unavailable aliases are reported in full text and JSON and do not consume the limit. `direct_last: true` requires a positive limit and permits direct after proxies. With no responsive proxy, this permission still runs the entire direct ladder. Pools are not selected
 

@@ -1,0 +1,8 @@
+{
+  "diagnose": {
+    "solvers": [
+      {"name": "flaresolverr", "url": "http://flaresolverr:8191"},
+      {"name": "byparr", "url": "http://byparr:8191"}
+    ]
+  }
+}

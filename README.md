@@ -8,7 +8,7 @@ Fetch a page, extract structured data or capture a response after a click. Send 
 
 ## Discover
 
-Use the [native CLI](reference/cli.md) with Chromium to check an authorized, read-only page. Choose a marker that identifies the content you need.
+Use the [native CLI](reference/cli.md) with Chromium to check an authorized, read-only page. Choose a marker that identifies the content you need. A local Docker daemon lets Hobot automatically prepare its separate FlareSolverr and Byparr dependencies; see [managed solvers and disabling](reference/cli.md#managed-solver-dependencies). Plain and browser methods remain available when Docker is unavailable.
 
 ```sh
 hobot discover https://example.com/ --contains 'Example Domain'
@@ -43,6 +43,8 @@ git clone https://github.com/haspadar/hobot.git
 cd hobot
 docker compose up --build -d
 ```
+
+Compose includes separate FlareSolverr and Byparr sidecars with readiness checks and no published solver ports
 
 Fetch a page with ordinary HTTP:
 

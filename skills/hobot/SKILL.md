@@ -28,7 +28,7 @@ Read one JSON document from stdout. Inspect `attempts[].method`, `route`, `sourc
 
 For manual use, select a matching row and press `j` to copy the Operation or `c` for curl. Use `--json` for automation and `-vv` for readable commands.
 
-The retained user configuration key/file is `diagnose` / `hobot/diagnose.json`. Defaults try flaresolverr on port 8191 and byparr on port 8192. Explicit `--flare-solverr` overrides the list; an empty value disables solvers. The receiving service must have compatible routes and solvers
+The retained user configuration key/file is `diagnose` / `hobot/diagnose.json`. Defaults automatically prepare separate managed FlareSolverr and Byparr containers through a local Docker daemon. Explicit `--flare-solverr` overrides the list; an empty value disables solvers. The receiving service must have compatible routes and solvers
 
 Page-initiated POST is allowed in browser discovery. Other unsafe methods stop discovery; child targets remain guarded. Keep source-specific parsing, scheduling and storage in the caller
 

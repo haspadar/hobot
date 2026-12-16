@@ -10,7 +10,7 @@
     "host_failure_cooldown": "30s",
     "plain_base64_limit": 104857600,
     "browser_base64_limit": 104857600,
-    "flare_solverr": "",
+    "flare_solverr": "http://flaresolverr.hobot.invalid",
     "flare_solverr_timeout": "60s",
     "flare_solverr_attempts": 3,
     "flare_solverr_backoff": "500ms"
@@ -21,7 +21,7 @@
   },
   "diagnose": {
     "budget": "5m",
-    "solvers": [{"name":"flaresolverr","url":"http://127.0.0.1:8191"},{"name":"byparr","url":"http://127.0.0.1:8192"}]
+    "solvers": [{"name":"flaresolverr","url":"http://flaresolverr.hobot.invalid"},{"name":"byparr","url":"http://byparr.hobot.invalid"}]
   },
   "fetch": {
     "timeout_ms": 10000

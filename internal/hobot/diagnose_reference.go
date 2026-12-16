@@ -14,6 +14,10 @@ import (
 
 func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, trace *diagnosticTrace) (Result, error) {
 	diagnosticPhase(ctx, "solver")
+	endpoint, err := resolveSolverEndpoint(ctx, endpoint)
+	if err != nil {
+		return Result{}, err
+	}
 	timeout := o.timeout()
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < timeout {
 		timeout = time.Until(deadline)

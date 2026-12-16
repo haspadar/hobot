@@ -20,10 +20,22 @@ trap cleanup EXIT
 
 mkdir "$fixture/site"
 printf '<!doctype html><h1>Container check</h1>\n' > "$fixture/site/index.html"
-python3 -m http.server 3031 --directory "$fixture/site" &
+python3 - "$fixture/site" <<'PYFIXTURE' &
+import functools
+import http.server
+import sys
+
+class Fixture(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Set-Cookie", "cf_clearance=fixture; Path=/")
+        super().end_headers()
+
+handler = functools.partial(Fixture, directory=sys.argv[1])
+http.server.ThreadingHTTPServer(("0.0.0.0", 3031), handler).serve_forever()
+PYFIXTURE
 fixture_pid=$!
 
-image=$(docker compose config --images)
+image=$(docker compose config --format json | jq -er '.services.hobot.image // (.name + "-hobot")')
 cat > "$fixture/compose.yaml" <<YAML
 services:
   hobot:
@@ -36,9 +48,16 @@ if [[ "$(uname -s)" == Linux ]]; then
     cat >> "$fixture/compose.yaml" <<'YAML'
     extra_hosts:
       - "host.docker.internal:host-gateway"
+  flaresolverr:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  byparr:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 YAML
 fi
 
+"${compose[@]}" pull --policy missing flaresolverr byparr
 "${compose[@]}" up -d --no-build --pull never
 api="http://$("${compose[@]}" port hobot 3030)/fetch"
 url=http://host.docker.internal:3031/
@@ -56,8 +75,12 @@ curl --fail-with-body --max-time 45 -sS "$api" -H 'Content-Type: application/jso
 "${compose[@]}" exec -T hobot sh -c 'mkdir -p /tmp/no-xvfb; printf "#!/bin/sh\nexit 99\n" > /tmp/no-xvfb/xvfb-run; chmod +x /tmp/no-xvfb/xvfb-run'
 "${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= -e PATH=/tmp/no-xvfb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin hobot hobot discover "$url" --contains 'Container check' --json |
     jq -e '.method == "plain" and (.attempts | any(.method == "browser" and .outcome == "success")) and
+        (.attempts | any(.route == "solver:flaresolverr" and .outcome == "success")) and
+        (.attempts | any(.route == "solver:byparr" and .outcome == "success")) and
         (.operation.request.headers["User-Agent"] | contains("HeadlessChrome/"))'
 # Explicit headed mode preserves the isolated Linux Xvfb path.
 "${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= hobot hobot discover "$url" --headed --contains 'Container check' --json |
     jq -e '.method == "plain" and (.attempts | any(.method == "browser" and .outcome == "success")) and
+        (.attempts | any(.route == "solver:flaresolverr" and .outcome == "success")) and
+        (.attempts | any(.route == "solver:byparr" and .outcome == "success")) and
         (.operation.request.headers["User-Agent"] | contains("Chrome/") and (contains("HeadlessChrome") | not))'
