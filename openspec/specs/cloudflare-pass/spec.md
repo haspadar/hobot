@@ -3,9 +3,7 @@
 ## Purpose
 
 Provide reusable Cloudflare clearance for protected plain HTTP requests through a bounded external solver, a per-host cache and request-specific pass application and eviction.
-
 ## Requirements
-
 ### Requirement: The solver obtains a clearance
 The solver SHALL pass the Cloudflare challenge for the supplied URL and return cookies joined into one string and a User-Agent. Failures SHALL expose stable reasons without target URLs or arbitrary solver refusal text, preserving wrapped error identity internally.
 
@@ -67,3 +65,15 @@ The service SHALL apply and evict a pass at the individual outgoing request boun
 
 - **WHEN** a later unprotected request fails or JSON extraction fails after HTTP 200
 - **THEN** the successfully used pass remains cached
+
+### Requirement: Requests select configured solvers explicitly
+The service SHALL resolve request.solver through configured aliases, reject endpoint URLs and conflicting cloudflare fields before source I/O, and use no solver on omission. Deprecated cloudflare:true SHALL retain its configured legacy endpoint. Discovery JSON and curl SHALL preserve the selected alias. Native and Compose SHALL resolve the same aliases. Caches, coalescing and eviction SHALL be isolated by host and solver.
+
+#### Scenario: Invalid selection
+- **WHEN** a request supplies an unknown alias or both solver and cloudflare
+- **THEN** the service rejects it before source I/O without falling back
+
+
+#### Scenario: Two solvers on one host
+- **WHEN** requests select different solvers for the same host
+- **THEN** each uses its selected endpoint and independent clearance state

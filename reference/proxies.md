@@ -19,7 +19,7 @@ its endpoint for the full request chain, redirects and automatic retry.
 Chromium applies the endpoint to the isolated browser context, including
 subresources.
 An omitted `proxy` field uses the usual transport behavior. Unknown routes
-and proxy routing with `cloudflare: true` return HTTP 400. Chromium also
+and proxy routing with `solver: "flaresolverr"` return HTTP 400. Chromium also
 rejects endpoints with URL credentials and pools containing them.
 
 Endpoint schemes are `http`, `https`, `socks5` and `socks5h`. Credentials may
@@ -48,7 +48,7 @@ Omission or an empty string keeps Go's default transport. The profile changes
 only the wire layer — the TLS ClientHello (JA3/JA4) and the HTTP/2 SETTINGS,
 WINDOW_UPDATE and pseudo-header order — while cookie handling, redirects,
 retries, size limits and JSON extraction stay unchanged. It can be combined
-with `cloudflare: true` to earn a FlareSolverr pass and fetch behind Cloudflare
+with `solver: "flaresolverr"` to earn a FlareSolverr pass and fetch behind Cloudflare
 with the browser fingerprint; it cannot be combined with
 `retry_policy.read_only_post`, and is rejected in browser mode. Unknown names
 return HTTP 400.
@@ -57,14 +57,14 @@ The fingerprint does not inject a browser User-Agent or other headers: the
 caller supplies the headers that match the profile, as with the default plain
 transport. A browser TLS fingerprint sent together with Go's default User-Agent
 is a contradiction some protections detect, so always pair the profile with a
-matching User-Agent. With `cloudflare: true` the User-Agent comes from the
+matching User-Agent. With `solver: "flaresolverr"` the User-Agent comes from the
 FlareSolverr pass instead of the caller, so the profile should match the
 solver's browser (Chrome). Discovery tries a fingerprinted plain request before
 Cloudflare solvers and browser, recording every method's outcome.
 
 ## Cloudflare bypass
 
-A plain request can solve Cloudflare before fetching: set `"cloudflare": true` on the request. Hobot earns the pass through an external FlareSolverr-compatible service, caches it (the `cf_clearance` cookie and User-Agent) per host, and applies it as `Cookie` and `User-Agent` headers. Each protected outgoing request drops its host pass on a network failure or a 403/`Cf-Mitigated` response, including intermediate requests in a chain. Caller cancellation and result processing errors (such as invalid JSON or a body limit) preserve the pass. Browser mode rejects the flag.
+A plain request can solve Cloudflare before fetching: set `"solver": "flaresolverr"` on the request. Hobot earns the pass through an external FlareSolverr-compatible service, caches it (the `cf_clearance` cookie and User-Agent) per host, and applies it as `Cookie` and `User-Agent` headers. Each protected outgoing request drops its host pass on a network failure or a 403/`Cf-Mitigated` response, including intermediate requests in a chain. Caller cancellation and result processing errors (such as invalid JSON or a body limit) preserve the pass. Browser mode rejects the flag.
 
 The solver is off unless the service is started with its address:
 
@@ -81,3 +81,7 @@ Three flags tune the solving:
 | `--flare-solverr-backoff` | `500ms` | Pause between attempts |
 
 A solve can take its full per-attempt timeout and retries need room, so a Cloudflare request should set a generous `timeout_ms` (up to 300000). Concurrent callers for one host share a solve bounded to five minutes; each caller waits with its own deadline, and its cancellation does not cancel the shared work. Only temporary solver failures (network errors, attempt timeouts, HTTP 429/5xx and challenge failures) are retried. Malformed replies, incomplete passes and other HTTP errors fail immediately.
+
+Solver aliases come from `diagnose.solvers`, shared by discovery and serve. Native defaults provide `flaresolverr` and `byparr`; Compose uses the same aliases with private sidecar endpoints. Custom names are preserved. An empty list disables named solvers. Explicit `serve.flare_solverr` overrides the built-in FlareSolverr endpoint (empty disables that built-in alias), but never overrides an explicitly configured named endpoint. Deprecated `cloudflare: true` still uses only `serve.flare_solverr`. Do not combine the two fields, including `cloudflare: false`. Without either field no solver runs. Browser and proxy requests reject solver selection. Each request in a chain selects independently. Cache entries, concurrent solve coalescing and eviction are isolated by host and solver alias.
+
+An explicit discovery `--flare-solverr` uses the matching configured alias, or `flag` when no alias matches. Before replaying `flag`, register that alias with the same endpoint in the receiving service configuration. The request never supplies an endpoint URL and never falls back to another solver.

@@ -405,7 +405,15 @@
           "cloudflare": {
             "type": "boolean",
             "default": false,
-            "description": "Plain only. Use the configured Cloudflare solver; cannot be combined with an explicit proxy or pool. Solver availability is deployment dependent; a requested unavailable solver returns HTTP 400 before any request in the operation, including fingerprint routes."
+            "description": "Deprecated input alias for the configured legacy solver; cannot accompany solver",
+            "deprecated": true
+          },
+          "solver": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Configured solver alias from diagnose.solvers; omission uses no solver. Unknown or disabled aliases and simultaneous cloudflare are rejected. URLs are forbidden"
           }
         },
         "additionalProperties": false,
@@ -971,7 +979,7 @@
           "attempts",
           "backoff_ms"
         ],
-        "description": "Replaces the legacy retry rule. Eligible: one plain bodyless GET/HEAD, one opted-in read-only plain POST, or browser GET; cloudflare forbidden. redirect_hosts and retry_after_5xx require plain bodyless GET/HEAD. Redirect allowlist entries must be unique after normalization; all redirect hops must be allowed. Without an allowlist, retry requires the same upstream hostname. Any Cf-Mitigated or Retry-After header presence, including empty values, suppresses ordinary retries. For opted-in 429 and retry_after_5xx, a single valid Retry-After of at most 30 seconds is honored without shortening it to max_backoff_ms; invalid, duplicate or longer values stop replay. Missing Retry-After on 429 waits at least 1 second. Backoff, pacing and attempt execution share the overall deadline; attempts are not guaranteed."
+        "description": "Replaces the legacy retry rule. Eligible: one plain bodyless GET/HEAD, one opted-in read-only plain POST, or browser GET; solver and legacy cloudflare forbidden. redirect_hosts and retry_after_5xx require plain bodyless GET/HEAD. Redirect allowlist entries must be unique after normalization; all redirect hops must be allowed. Without an allowlist, retry requires the same upstream hostname. Any Cf-Mitigated or Retry-After header presence, including empty values, suppresses ordinary retries. For opted-in 429 and retry_after_5xx, a single valid Retry-After of at most 30 seconds is honored without shortening it to max_backoff_ms; invalid, duplicate or longer values stop replay. Missing Retry-After on 429 waits at least 1 second. Backoff, pacing and attempt execution share the overall deadline; attempts are not guaranteed."
       },
       "Operation": {
         "type": "object",
@@ -1234,7 +1242,16 @@
                       ]
                     },
                     "cloudflare": {
-                      "const": false
+                      "const": false,
+                      "deprecated": true,
+                      "description": "Deprecated input alias for the configured legacy solver; cannot accompany solver"
+                    },
+                    "solver": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "description": "Configured solver alias from diagnose.solvers; omission uses no solver. Unknown or disabled aliases and simultaneous cloudflare are rejected. URLs are forbidden"
                     }
                   },
                   "not": {

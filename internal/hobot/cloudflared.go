@@ -11,8 +11,9 @@ import (
 // cloudflaredFetcher decorates individual HTTP exchanges, retaining the plain
 // fetcher's shared cookie jar and result extraction for the whole operation.
 type cloudflaredFetcher struct {
-	solver *cachedPass
-	next   *PlainFetcher
+	solver  *cachedPass
+	solvers map[string]*cachedPass
+	next    *PlainFetcher
 }
 
 func (f *cloudflaredFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
@@ -25,7 +26,14 @@ func (f *cloudflaredFetcher) doRequest(client *http.Client, req *http.Request, p
 	if !protected {
 		return client.Do(req)
 	}
-	pass, err := f.solver.Solve(req.Context(), req.URL.String())
+	selected := f.solver
+	if name, _ := req.Context().Value(solverSelectionKey{}).(string); name != "" {
+		selected = f.solvers[name]
+	}
+	if selected == nil {
+		return nil, errors.New("solver is unavailable")
+	}
+	pass, err := selected.Solve(req.Context(), req.URL.String())
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +44,7 @@ func (f *cloudflaredFetcher) doRequest(client *http.Client, req *http.Request, p
 		transport = http.DefaultTransport
 	}
 	cleared := *client
-	cleared.Transport = &passTransport{next: transport, origin: req.URL, failed: func() { f.solver.forget(req.URL.String()) }}
+	cleared.Transport = &passTransport{next: transport, origin: req.URL, failed: func() { selected.forget(req.URL.String()) }}
 	return cleared.Do(req)
 }
 

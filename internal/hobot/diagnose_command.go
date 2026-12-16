@@ -66,17 +66,24 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		// endpoint and ignores the configured list.
 		var solvers []diagnosticSolver
 		if !*control {
-			solvers = c.Diagnose.Solvers
+			solvers = serviceSolvers(c)
 		}
+		var overrideErr error
 		flags.Visit(func(f *flag.Flag) {
 			if f.Name == "flare-solverr" {
 				if *solver == "" {
 					solvers = nil
 				} else {
-					solvers = []diagnosticSolver{{URL: *solver}}
+					var entry diagnosticSolver
+					entry, overrideErr = discoverySolverOverride(c, *solver)
+					solvers = []diagnosticSolver{entry}
 				}
 			}
 		})
+		if overrideErr != nil {
+			return overrideErr
+		}
+
 		for _, s := range solvers {
 			if !*control {
 				if !validURL(s.URL) || sensitiveDiagnosticURL(s.URL) {

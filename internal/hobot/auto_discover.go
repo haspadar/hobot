@@ -213,6 +213,8 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	}
 	if transport == "cloudflare" {
 		item.Route = "solver:" + solverName(solver)
+		operation.Request.Cloudflare = false
+		operation.Request.Solver = solverName(solver)
 	}
 	defer func() { report.Attempts = []discoveryAttempt{item} }()
 	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser", phaseChanged: func(phase string) { r.observe(discoveryPhase{phase: phase}) }}

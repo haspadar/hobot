@@ -1,0 +1,4 @@
+- [x] Implement selection and configuration semantics
+- [x] Cover selection, chains, cache isolation and exported replay with local fixtures
+- [x] Update reference, OpenAPI and skill
+- [x] Complete two independent reviews and archive

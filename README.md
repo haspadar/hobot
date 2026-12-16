@@ -16,9 +16,23 @@ hobot discover https://example.com/ --contains 'Example Domain'
 
 ![Hobot terminal showing HTTP, TLS profile, Solver and Chromium attempts with routes, response codes and elapsed times](reference/images/discover.png)
 
-In this local demo, proxy 1 returned 403 over HTTP and 429 with a TLS profile. Proxy 2 and the direct connection both returned matching content. Proxy numbers stay consistent within a run. Solver rows identify the configured service.
+In this local demo, proxy 1 returned 403 over HTTP and 429 with a TLS profile. Proxy 2 and the direct connection both returned matching content. Proxy numbers stay consistent within a run. Solver rows identify the configured service. Their JSON and curl preserve that choice as `request.solver`, including custom names.
 
 Click a row or press Enter for details. On a matching 200 with copy actions, press `j` for the request JSON or `c` for curl. Press `q` to exit.
+
+For example, the Byparr row exports an operation like this (the URL is illustrative):
+
+```json
+{"mode":"plain","request":{"url":"https://example.com/","solver":"byparr"},"timeout_ms":191000}
+```
+
+```sh
+curl -sS http://127.0.0.1:3030/fetch \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"plain","request":{"url":"https://example.com/","solver":"byparr"},"timeout_ms":191000}'
+```
+
+One native or Compose service accepts both `byparr` and `flaresolverr` using its configured aliases. Without `solver`, a request uses no solver unless it explicitly opts into the deprecated `cloudflare: true` input alias. New discovery exports always use `solver`. Unknown or disabled aliases are rejected; an operation cannot supply a solver endpoint URL. See [solver configuration](reference/proxies.md#cloudflare-bypass).
 
 ### Agents and scripts
 

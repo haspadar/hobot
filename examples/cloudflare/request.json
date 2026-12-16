@@ -1,4 +1,4 @@
 {
-  "request": {"url": "https://example.invalid/catalog", "cloudflare": true},
+  "request": {"url": "https://example.invalid/catalog", "solver": "flaresolverr"},
   "timeout_ms": 120000
 }

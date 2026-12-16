@@ -124,6 +124,14 @@ func (c configuration) proxyConfig() proxyConfig {
 	return proxyConfig{BrowserConcurrency: &c.Serve.BrowserConcurrency, MaxConcurrency: c.Serve.MaxConcurrency, Proxies: c.Proxies, Pools: c.Pools, requestDefaults: &c.RequestDefaults, browserBase64Limit: c.Serve.BrowserBase64Limit}
 }
 func (c configuration) validate() error {
+	seenSolvers := make(map[string]bool)
+	for _, entry := range c.Diagnose.Solvers {
+		if !validSolverName(entry.Name) || seenSolvers[entry.Name] || !validURL(entry.URL) || sensitiveDiagnosticURL(entry.URL) {
+			return errors.New("solvers require unique aliases and safe http(s) endpoints")
+		}
+		seenSolvers[entry.Name] = true
+	}
+
 	s := c.Serve
 	if s.HostConcurrency < 1 {
 		return errors.New("host-concurrency must be a positive integer")
