@@ -9,4 +9,5 @@
 
 ## Acceptance
 
-- [ ] Independent review and archive after master acceptance
+- [x] Independent review and archive after master acceptance
+- [x] Check cancellation periodically while scanning inert strings, comments and regex literals
