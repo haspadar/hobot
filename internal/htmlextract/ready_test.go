@@ -2,6 +2,8 @@ package htmlextract
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -124,5 +126,34 @@ func TestReadyBudgetAndCancellation(t *testing.T) {
 	cancel()
 	if _, err = doc.Read(ctx, Schema{Selector: "div", Type: "spaced_text"}); err == nil {
 		t.Fatal("cancellation ignored")
+	}
+}
+
+// Cancel deterministically during scanning, after DOM selection has completed.
+type scanCancelContext struct {
+	context.Context
+	checks int
+}
+
+func (c *scanCancelContext) Err() error {
+	c.checks++
+	if c.checks > 40 {
+		return context.Canceled
+	}
+	return nil
+}
+func TestReadyAssignmentScanCancellation(t *testing.T) {
+	for _, carrier := range []string{"/*%s*/", "//%s\n", "const x='%s';", "run(/%s/);"} {
+		t.Run(carrier, func(t *testing.T) {
+			source := "<script>window.data={};" + fmt.Sprintf(carrier, strings.Repeat("a", 128<<10)) + "</script>"
+			doc, err := Parse(context.Background(), source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = doc.Read(&scanCancelContext{Context: context.Background()}, Schema{Selector: "script", Type: "json_assignment", Assignment: "window.data"})
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("got %v, want cancellation during scan", err)
+			}
+		})
 	}
 }

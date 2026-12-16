@@ -99,7 +99,18 @@ func (d *Document) jsonAssignment(ctx context.Context, node *html.Node, c *compi
 		}
 	}
 	text := source.String()
-	offsets := assignmentOffsets(text, c.assignment)
+	checked := 0
+	check := func(position int) error {
+		if position-checked < 256 {
+			return nil
+		}
+		checked = position
+		return d.tick(ctx)
+	}
+	offsets, err := assignmentOffsets(text, c.assignment, check)
+	if err != nil {
+		return nil, err
+	}
 	if len(offsets) == 0 {
 		return nil, errAssignmentMissing
 	}
@@ -152,12 +163,15 @@ func (d *Document) jsonAssignment(ctx context.Context, node *html.Node, c *compi
 
 // Only standalone statements are candidates. Strings, templates and comments are
 // skipped, not interpreted; arbitrary JavaScript grammar is intentionally unsupported.
-func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
+func assignmentOffsets(source string, assignment *regexp.Regexp, check func(int) error) ([]int, error) {
 	var offsets []int
 	statement := true
 	regexArgument := false
 	var nesting []byte
 	for i := 0; i < len(source); {
+		if err := check(i); err != nil {
+			return nil, err
+		}
 		ch := source[i]
 		if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
 			i++
@@ -165,27 +179,39 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 		}
 		if ch == '/' && i+1 < len(source) && source[i+1] == '/' {
 			for i < len(source) && source[i] != '\n' {
+				if err := check(i); err != nil {
+					return nil, err
+				}
 				i++
 			}
 			continue
 		}
 		if ch == '/' && i+1 < len(source) && source[i+1] == '*' {
-			end := strings.Index(source[i+2:], "*/")
-			if end < 0 {
-				return []int{-1}
+			i += 2
+			for i+1 < len(source) && source[i:i+2] != "*/" {
+				if err := check(i); err != nil {
+					return nil, err
+				}
+				i++
 			}
-			i += end + 4
+			if i+1 >= len(source) {
+				return []int{-1}, nil
+			}
+			i += 2
 			continue
 		}
 		// Immediately after '(' an expression must start: slash is a regex, never
 		// division. Other slash positions remain unsupported rather than guessed.
 		if ch == '/' {
 			if !regexArgument {
-				return []int{-1}
+				return []int{-1}, nil
 			}
-			end, ok := regexLiteralEnd(source, i)
+			end, ok, err := regexLiteralEnd(source, i, check)
+			if err != nil {
+				return nil, err
+			}
 			if !ok {
-				return []int{-1}
+				return []int{-1}, nil
 			}
 			i, statement, regexArgument = end, false, false
 			continue
@@ -195,7 +221,7 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 			match := assignment.FindStringIndex(source[i:])
 			if match != nil {
 				if !statement || len(nesting) != 0 {
-					return []int{-1}
+					return []int{-1}, nil
 				}
 				offsets = append(offsets, i+match[1])
 			}
@@ -205,8 +231,11 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 			closed := false
 			i++
 			for i < len(source) {
+				if err := check(i); err != nil {
+					return nil, err
+				}
 				if quote == '`' && source[i] == '$' && i+1 < len(source) && source[i+1] == '{' {
-					return []int{-1}
+					return []int{-1}, nil
 				}
 				if source[i] == '\\' {
 					i += 2
@@ -220,7 +249,7 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 				i++
 			}
 			if !closed {
-				return []int{-1}
+				return []int{-1}, nil
 			}
 			statement = false
 			regexArgument = false
@@ -231,7 +260,7 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 			nesting = append(nesting, ch)
 		case ')', ']', '}':
 			if len(nesting) == 0 || !matchingDelimiter(nesting[len(nesting)-1], ch) {
-				return []int{-1}
+				return []int{-1}, nil
 			}
 			nesting = nesting[:len(nesting)-1]
 		}
@@ -240,9 +269,9 @@ func assignmentOffsets(source string, assignment *regexp.Regexp) []int {
 		i++
 	}
 	if len(nesting) != 0 {
-		return []int{-1}
+		return []int{-1}, nil
 	}
-	return offsets
+	return offsets, nil
 }
 
 func matchingDelimiter(open, close byte) bool {
@@ -251,16 +280,19 @@ func matchingDelimiter(open, close byte) bool {
 
 // Lex only the inert literal, including character classes and escapes. Semicolons
 // and assignment-looking text inside it cannot become JavaScript statements.
-func regexLiteralEnd(source string, start int) (int, bool) {
+func regexLiteralEnd(source string, start int, check func(int) error) (int, bool, error) {
 	inClass := false
 	for i := start + 1; i < len(source); i++ {
+		if err := check(i); err != nil {
+			return 0, false, err
+		}
 		switch source[i] {
 		case '\n', '\r':
-			return 0, false
+			return 0, false, nil
 		case '\\':
 			i++
 			if i >= len(source) || source[i] == '\n' || source[i] == '\r' {
-				return 0, false
+				return 0, false, nil
 			}
 		case '[':
 			inClass = true
@@ -268,11 +300,11 @@ func regexLiteralEnd(source string, start int) (int, bool) {
 			inClass = false
 		case '/':
 			if !inClass {
-				return i + 1, true
+				return i + 1, true, nil
 			}
 		}
 	}
-	return 0, false
+	return 0, false, nil
 }
 
 func identifierByte(b byte) bool {
