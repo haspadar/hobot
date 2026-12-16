@@ -37,7 +37,7 @@ For offline extraction, replace the operation envelope with `{"html":"<article c
 | `selector` | CSS descendants relative to the current element; cannot combine a nonempty value with `xpath` |
 | `xpath` | Alternative element path at any schema level; see [XPath selection](#xpath-element-selection). If both selection strings are omitted or empty, use the current element (document at the root) |
 | `all` | Default false: first match or null; true: every match in document order as an array |
-| `type` | `text` (default), `inner_html`, `attr`, `int`, `object`, `spaced_text` or `json_assignment` |
+| `type` | `text` (default), `inner_html`, `attr`, `int`, `object`, `spaced_text` `json_assignment` or `json_script` |
 | `fields` | Required nonempty named schemas for `object`, evaluated relative to each matched element |
 | `attribute` | Required for `attr`; optional for `int` to convert an attribute instead of text |
 | `required` | Default false; true makes a missing element, empty match set or missing attribute an error |
@@ -107,6 +107,8 @@ Run the [executable synthetic recipe](../examples/html-extraction/) for offline 
 
 These types reject attributes and fields. `assignment` is forbidden on other types; `exclude` and `stop_before` are limited to `spaced_text`. Existing selection/all/required rules, context cancellation, work and output bounds apply. No script or resource URL is executed or fetched. The [ready-values recipe](../examples/ready-values/) runs against synthetic supplied HTML only
 
-For `json_assignment`, optional `pointer` reuses RFC 6901 JSON Pointer (up to 1024 bytes); an empty pointer selects the whole value. A missing path is an error. Optional `value_type` checks the selected JSON type (`array`, `object`, `string`, `number`, `boolean`, `null`). Optional `items_type` requires `value_type:"array"` and checks each item against a JSON type. These constraints do not coerce values or confuse empty objects with arrays. All three options are forbidden on other conversion types. Use pointers to avoid returning unused page state
+F`json_assignment` or `json_script`, optional `pointer` reuses RFC 6901 JSON Pointer (up to 1024 bytes); an empty pointer selects the whole value. A missing path is an error. Optional `value_type` checks the selected JSON type (`array`, `object`, `string`, `number`, `boolean`, `null`). Optional `items_type` requires `value_type:"array"` and checks each item against a JSON type. These constraints do not coerce values or confuse empty objects with arrays. These options also apply to `json_script`; they are forbidden on other conversion types. Use pointers to avoid returning unused page state
 
 Set `search_all:true` on `json_assignment` to search all matched script candidates and return exactly one value. This cannot combine with `all:true`. Scripts containing only comments or unrelated code are skipped only when the configured assignment is absent. Malformed/unsupported assignments fail; two assignments in one script or across scripts fail as ambiguous. Without this option, existing first-match/all selection rules apply. `search_all` is forbidden on other types
+
+`json_script` reads the complete strict JSON text of a selected script element, without JavaScript execution or entity decoding. Trailing non-JSON, malformed input, missing pointers and type mismatches fail. Pointer/type constraints and existing source, work and output budgets apply; numeric tokens and object/array shapes are retained. `assignment` and `search_all` are forbidden.

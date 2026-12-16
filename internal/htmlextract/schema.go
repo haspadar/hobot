@@ -101,14 +101,14 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 			}
 			c.fields[name] = field
 		}
-	case "text", "int", "attr", "inner_html", "spaced_text", "json_assignment":
+	case "text", "int", "attr", "inner_html", "spaced_text", "json_assignment", "json_script":
 		if len(s.Fields) != 0 {
 			return nil, fmt.Errorf("fields require object")
 		}
 		if kind == "attr" && s.Attribute == "" {
 			return nil, fmt.Errorf("attr requires attribute")
 		}
-		if (kind == "text" || kind == "inner_html" || kind == "spaced_text" || kind == "json_assignment") && s.Attribute != "" {
+		if (kind == "text" || kind == "inner_html" || kind == "spaced_text" || kind == "json_assignment" || kind == "json_script") && s.Attribute != "" {
 			return nil, fmt.Errorf("%s does not accept attribute", kind)
 		}
 		if len(s.Attribute) > 128 {
@@ -227,13 +227,16 @@ func compileSelector(selector string) ([]chain, error) {
 var assignmentName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`)
 
 func (c *compiled) compileReadyOptions(s Schema) error {
-	if (s.SearchAll || s.Assignment != "" || s.Pointer != "" || s.ValueType != "" || s.ItemsType != "") && c.kind != "json_assignment" {
+	if (s.SearchAll || s.Assignment != "") && c.kind != "json_assignment" {
+		return fmt.Errorf("assignment and search_all require json_assignment")
+	}
+	if (s.Pointer != "" || s.ValueType != "" || s.ItemsType != "") && c.kind != "json_assignment" && c.kind != "json_script" {
 		return fmt.Errorf("assignment requires json_assignment")
 	}
 	if (s.Exclude != "" || s.StopBefore != "") && c.kind != "spaced_text" {
 		return fmt.Errorf("exclude and stop_before require spaced_text")
 	}
-	if c.kind == "json_assignment" {
+	if c.kind == "json_assignment" || c.kind == "json_script" {
 		if s.SearchAll && s.All {
 			return fmt.Errorf("search_all cannot combine with all")
 		}
@@ -248,6 +251,9 @@ func (c *compiled) compileReadyOptions(s Schema) error {
 			return fmt.Errorf("items_type requires value_type array")
 		}
 		c.pointer, c.valueType, c.itemsType = s.Pointer, s.ValueType, s.ItemsType
+		if c.kind == "json_script" {
+			return nil
+		}
 		if len(s.Assignment) > 128 || !assignmentName.MatchString(s.Assignment) {
 			return fmt.Errorf("json_assignment requires a dotted identifier of 1..128 bytes")
 		}

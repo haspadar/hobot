@@ -191,6 +191,9 @@ func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compile
 	if c.kind == "spaced_text" {
 		return d.spacedText(ctx, scope, node, c, b)
 	}
+	if c.kind == "json_script" {
+		return d.jsonScript(ctx, node, c, b)
+	}
 	if c.kind == "json_assignment" {
 		return d.jsonAssignment(ctx, node, c, b)
 	}

@@ -527,13 +527,14 @@
               "inner_html",
               "object",
               "spaced_text",
-              "json_assignment"
+              "json_assignment",
+              "json_script"
             ],
             "default": "text"
           },
           "attribute": {
             "type": "string",
-            "description": "Required for attr; optional for int; forbidden for text, inner_html, spaced_text, json_assignment and object",
+            "description": "Required for attr; optional for int; forbidden for text, inner_html, spaced_text, json_assignment, json_script and object",
             "maxLength": 128
           },
           "fields": {
@@ -570,7 +571,7 @@
           "pointer": {
             "type": "string",
             "maxLength": 1024,
-            "description": "RFC 6901 pointer into json_assignment value; empty selects the entire value; forbidden on other types"
+            "description": "RFC 6901 pointer into json_assignment or json_script value; empty selects the entire value; forbidden on other types"
           },
           "value_type": {
             "type": "string",
@@ -582,7 +583,7 @@
               "boolean",
               "null"
             ],
-            "description": "Optional JSON type constraint for json_assignment"
+            "description": "Optional JSON type constraint for json_assignment or json_script"
           },
           "items_type": {
             "type": "string",

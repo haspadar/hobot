@@ -133,6 +133,10 @@ func (d *Document) jsonAssignment(ctx context.Context, node *html.Node, c *compi
 	if err := d.spend(ctx, 1+len(value)/64); err != nil {
 		return nil, err
 	}
+	return d.selectJSON(ctx, value, c, b)
+}
+
+func (d *Document) selectJSON(ctx context.Context, value json.RawMessage, c *compiled, b *budget) (any, error) {
 	document, err := jsonpointer.Parse(ctx, string(value))
 	if err != nil {
 		return nil, err
@@ -346,4 +350,21 @@ func (d *Document) searchAssignment(ctx context.Context, nodes []*html.Node, c *
 		return nil, errAssignmentMissing
 	}
 	return selected, nil
+}
+
+// jsonScript reads inert script text without executing JavaScript or decoding entities.
+func (d *Document) jsonScript(ctx context.Context, node *html.Node, c *compiled, b *budget) (any, error) {
+	if node.Type != html.ElementNode || node.Data != "script" {
+		return nil, fmt.Errorf("json_script requires a script element")
+	}
+	var source strings.Builder
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		if err := d.spend(ctx, 1+len(child.Data)/64); err != nil {
+			return nil, err
+		}
+		if child.Type == html.TextNode {
+			source.WriteString(child.Data)
+		}
+	}
+	return d.selectJSON(ctx, json.RawMessage(source.String()), c, b)
 }
