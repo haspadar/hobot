@@ -35,7 +35,7 @@ func TestNarrowScreenAfterResize(t *testing.T) {
 	m.Total = 4
 	m.Attempts = []Block{
 		{ID: "1", Method: "plain", Verdict: "403 Forbidden", Ordinal: 1},
-		{ID: "2", Method: "tls_fingerprint", Verdict: "200 Matched", Ordinal: 2, Command: "hobot fetch --replay 0123456789abcdef01234567"},
+		{ID: "2", Method: "tls_fingerprint", Verdict: "200 Matched", Ordinal: 2, Command: "curl safe"},
 		{ID: "3", Method: "cloudflare", Verdict: "429 Rate limit", Ordinal: 3},
 		{ID: "4", Method: "browser", Verdict: "Timeout", Ordinal: 4},
 	}
@@ -62,7 +62,7 @@ func TestNarrowScreenAfterResize(t *testing.T) {
 			}
 			text.WriteByte('\n')
 		}
-		for _, want := range []string{"403 plain", "200 TLS", "429 solver", "Timeout browser", "Full commands on exit"} {
+		for _, want := range []string{"403 plain", "200 TLS", "429 solver", "Timeout browser", "c curl · j JSON"} {
 			if !strings.Contains(text.String(), want) {
 				t.Errorf("missing %q after resize:\n%s", want, text.String())
 			}

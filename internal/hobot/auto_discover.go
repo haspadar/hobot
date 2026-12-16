@@ -203,7 +203,7 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 }
 
 func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, checks discoveryContentChecks, solver diagnosticSolver) (report discoveryReport) {
-	item := discoveryAttempt{replayHeaded: r.headed, Method: method, Route: "direct", Outcome: "error"}
+	item := discoveryAttempt{Method: method, Route: "direct", Outcome: "error"}
 	if operation.Proxy != "" {
 		item.Route = "proxy:" + operation.Proxy
 	}
@@ -261,7 +261,6 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	}
 	public := diagnosticPublicOperation(operation)
 	item.Operation = &public
-	item.replaySolver = solver
 	redacted := public.Request.URL != operation.Request.URL
 	if !redacted {
 		payload, err := json.Marshal(public)

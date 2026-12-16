@@ -2,6 +2,7 @@ package hobot
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -16,7 +17,6 @@ import (
 // A mutex serializes diagnostic and phase events; publication copies owned slices.
 type discoveryTree struct {
 	mu             sync.Mutex
-	replays        discoveryReplays
 	view           *discoveryui.View
 	model          discoveryui.Model
 	started        time.Time
@@ -122,13 +122,12 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		case discoveryWarning:
 			tone = discoveryui.Warning
 		}
-		replay := t.replays.add(i+1, e.item)
-		t.model.Attempts[i] = discoveryui.Block{Command: replay.command, Notice: replay.warning, Tone: tone, Method: e.item.Method, Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: []string{safeLabel(e.item.Route), safeLabel(discoveryAttemptText(e.item))}}
+		command, operation := discoveryCopyData(e.item)
+		t.model.Attempts[i] = discoveryui.Block{Command: command, JSON: operation, Tone: tone, Method: e.item.Method, Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: []string{safeLabel(e.item.Route), safeLabel(discoveryAttemptText(e.item))}}
 	}
 	t.publish()
 }
 func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit bool, ctx context.Context) error {
-	defer t.replays.close()
 	t.model.Completed = true
 	t.model.Exit = autoExit || ctx.Err() != nil
 	t.model.Summary = fmt.Sprintf("%d attempts in %.1fs", len(report.Attempts), time.Since(t.started).Seconds())
@@ -157,5 +156,22 @@ func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit b
 	if err = writeDiscoverySummary(out, report); err != nil {
 		return err
 	}
-	return t.replays.write(out, os.Getenv("NO_COLOR") == "")
+	_, err = fmt.Fprintln(out, "Use discover --json for Operations or -vv for service curl commands")
+	return err
+}
+
+// Only the already exported, safe request reaches presentation and clipboard.
+func discoveryCopyData(item discoveryAttempt) (string, string) {
+	if item.Outcome != "success" || item.SourceStatus != 200 || item.Operation == nil || item.Command == "" {
+		return "", ""
+	}
+	o := *item.Operation
+	if !safeDiscoveryCopyOperation(o) {
+		return "", ""
+	}
+	data, err := json.Marshal(o)
+	if err != nil {
+		return "", ""
+	}
+	return item.Command, string(data)
 }

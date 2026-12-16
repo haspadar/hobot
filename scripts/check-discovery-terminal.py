@@ -129,6 +129,7 @@ class Terminal:
         os.write(self.fd, data)
 
     def click(self, label):
+        self.wait(lambda text: label in text)
         row = next(i for i, line in enumerate(self.screen.display) if label in line)
         self.send(f"\x1b[<0;3;{row + 1}M\x1b[<0;3;{row + 1}m".encode())
 
@@ -149,14 +150,17 @@ class Terminal:
         if self.status is None:
             try:
                 os.kill(self.pid, signal.SIGKILL)
+                os.close(self.fd)
+                self.fd = -1
                 os.waitpid(self.pid, 0)
             except ProcessLookupError:
                 pass
-        os.close(self.fd)
+        if self.fd >= 0:
+            os.close(self.fd)
 
 
 def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=True,
-            background=False, close_key=b"q", completed_signal=False, narrow=False, storage_failure=False):
+            background=False, close_key=b"q", completed_signal=False, narrow=False):
     terminal = Terminal(binary, args, env, stdin=stdin, background=background)
     try:
         if exercise:
@@ -181,16 +185,9 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
             else:
                 os.kill(terminal.pid, signal.SIGTERM)
         elif tree and "--auto-exit" not in args:
-            early_id = None
-            if storage_failure:
-                terminal.wait(lambda text: "Replay unavailable:" in text and "running" in text)
-                assert "Completed" not in terminal.text and "hobot fetch --replay" not in terminal.text, terminal.text
             if narrow:
                 terminal.wait(lambda text: "browser" in text and "running" in text)
-                match = re.search(r"#2  hobot fetch --replay ([0-9a-f]{24})", terminal.text)
-                assert match, ("matching replay not visible during later work", terminal.text)
-                early_id = match.group(1)
-                assert "Commands" not in terminal.text and "proxy:" not in terminal.text, terminal.text
+                assert "c curl" in terminal.text, terminal.text
             terminal.wait(lambda text: "Completed" in text and "q / Esc" in text)
             if exercise:
                 assert "▼ Proxies" in terminal.text and "▼ Headers" in terminal.text, terminal.text
@@ -213,25 +210,17 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
                 terminal.wait(lambda text: "▼ Headers" in text)
             if narrow:
                 terminal.resize(24, 16)
-                terminal.wait(lambda text: "Full commands on exit" in text)
+                terminal.wait(lambda text: "c curl" in text)
                 for verdict in ["403 plain", "200 TLS", "429 solver", "Timeout browser"]:
                     assert verdict in terminal.text, (verdict, terminal.text)
-                assert "#2 Copy after exit" in terminal.text and "hobot fetch" not in terminal.text, terminal.text
                 terminal.resize(100, 24)
-                terminal.wait(lambda text: re.search(r"hobot fetch --replay [0-9a-f]{24}", text))
-            if storage_failure:
-                assert terminal.text.count("Replay unavailable:") == 1, terminal.text
+                terminal.wait(lambda text: "c curl · j JSON" in text)
             if completed_signal:
                 os.kill(terminal.pid, signal.SIGTERM)
             else:
                 terminal.send(close_key)
         code = terminal.finish(tree=tree)
         text = ANSI.sub("", terminal.raw.decode(errors="replace")).replace("\r", "")
-        if tree and not cancel and "--auto-exit" not in args and early_id:
-            permanent = terminal.raw.split(b"?1049l")[-1].decode(errors="replace")
-            assert f"hobot fetch --replay {early_id}" in permanent, permanent
-            assert "#   2  tls_fingerprint" in permanent, permanent
-            assert permanent.count("hobot fetch --replay") == 1, permanent
         if cancel:
             assert code == 1 and "Stopped: cancelled" in text, text
         return text, bytes(terminal.raw), code
@@ -275,29 +264,10 @@ def main():
             text, raw, code = tty_run(binary, ["discover", source + "/stable"], env, exercise=True)
             assert code == 0 and "200 Matched" in text, text
             assert not re.search(rb"\x1b\[(?:[0-9]+;)*(?:3[0-8]|4[0-8]|9[0-7]|10[0-7])(?:;[0-9]+)*m", raw), "NO_COLOR ignored: " + repr(re.findall(rb"\x1b\[[0-9;]*m",raw)[:30])
-            ids = re.findall(r"hobot fetch --replay ([0-9a-f]{24})", text)
-            ids = sorted(set(ids))
-            assert len(ids) == 3, text
-            permanent = ANSI.sub("", raw.split(b"?1049l")[-1].decode(errors="replace")).replace("\r", "")
-            commands = [line for line in permanent.splitlines() if "hobot fetch --replay" in line]
-            assert len(commands) == 3 and all(re.fullmatch(r"hobot fetch --replay [0-9a-f]{24}  # +[123]  (plain|tls_fingerprint|browser)", line) for line in commands), permanent
-            assert len(list((config_dir / "replays").glob("*.json"))) == 3, "replay saved twice"
-            for replay_id in ids:
-                replay = subprocess.run([binary, "fetch", "--replay", replay_id], env=env,
-                                        capture_output=True, timeout=15)
-                assert replay.returncode == 0 and b"<main>pear</main>" in replay.stdout, replay
-            # A failed private store must warn during later work, before exit.
-            replay_dir = config_dir / "replays"
-            saved_dir = config_dir / "saved-replays"
-            replay_dir.rename(saved_dir)
-            replay_dir.write_text("blocked")
-            Fixture.sequence = 0
-            try:
-                _, _, code = tty_run(binary, ["discover", source + "/early"], env, storage_failure=True)
-                assert code == 0
-            finally:
-                replay_dir.unlink()
-                saved_dir.rename(replay_dir)
+            assert "hobot fetch --replay" not in text, text
+            assert not (config_dir / "replays").exists(), "terminal created local records"
+            permanent = ANSI.sub("", raw.split(b"?1049l")[-1].decode(errors="replace"))
+            assert "Use discover --json" in permanent and "curl -sS" not in permanent, permanent
             Fixture.sequence = 0
             config["diagnose"]["solvers"] = [{"name": "fixture", "url": source}]
             config_file.write_text(json.dumps(config))
@@ -369,7 +339,7 @@ def main():
                 _, raw, code = tty_run(binary, ["discover", source + "/stable", *extra_args],
                                        dict(env, **extra_env), tree=False, background=background)
                 assert code == 0 and b"?1049h" not in raw
-            print("Terminal fixtures passed: mouse, fast clicks, wheel, arrows, Enter, d, resize, immediate numbered commands, 24-column statuses and command hint, timeout summaries, completed q/Esc/Ctrl+C, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, replay, JSON, verbosity, background and redirected stdin")
+            print("Terminal fixtures passed: mouse, fast clicks, wheel, arrows, Enter, d, resize, single attempt rows, 24-column statuses and command hint, timeout summaries, completed q/Esc/Ctrl+C, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, clipboard hints, JSON, verbosity, background and redirected stdin")
     finally:
         server.shutdown()
         server.server_close()
