@@ -24,10 +24,11 @@ import (
 var defaultPlainBase64Limit = shippedConfiguration().Serve.PlainBase64Limit
 
 type PlainFetcher struct {
-	Transport   http.RoundTripper
-	Base64Limit int
-	trace       *diagnosticTrace
-	doRequest   func(*http.Client, *http.Request, bool) (*http.Response, error)
+	Transport       http.RoundTripper
+	Base64Limit     int
+	trace           *diagnosticTrace
+	directClearance bool
+	doRequest       func(*http.Client, *http.Request, bool) (*http.Response, error)
 }
 
 func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
@@ -59,6 +60,18 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 			}
 			defer single.CloseIdleConnections()
 			transport = single
+		}
+	}
+	if f.directClearance {
+		base := transport
+		if base == nil {
+			base = http.DefaultTransport
+		}
+		if standard, ok := base.(*http.Transport); ok {
+			direct := standard.Clone()
+			direct.Proxy = nil
+			defer direct.CloseIdleConnections()
+			transport = clearanceRoute{ordinary: base, direct: direct}
 		}
 	}
 	if o.IdleTimeoutMS > 0 {

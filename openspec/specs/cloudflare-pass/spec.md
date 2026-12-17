@@ -3,7 +3,9 @@
 ## Purpose
 
 Provide reusable Cloudflare clearance for protected plain HTTP requests through a bounded external solver, a per-host cache and request-specific pass application and eviction.
+
 ## Requirements
+
 ### Requirement: The solver obtains a clearance
 The solver SHALL pass the Cloudflare challenge for the supplied URL and return cookies joined into one string and a User-Agent. Failures SHALL expose stable reasons without target URLs or arbitrary solver refusal text, preserving wrapped error identity internally.
 
@@ -73,7 +75,17 @@ The service SHALL resolve request.solver through configured aliases, reject endp
 - **WHEN** a request supplies an unknown alias or both solver and cloudflare
 - **THEN** the service rejects it before source I/O without falling back
 
-
 #### Scenario: Two solvers on one host
 - **WHEN** requests select different solvers for the same host
 - **THEN** each uses its selected endpoint and independent clearance state
+
+### Requirement: Clearance requests use direct egress
+Serve SHALL ignore environment proxies for solver-protected source requests and their redirects, matching discovery and managed solver direct egress. Ordinary requests SHALL retain their existing proxy behavior. External solver operators SHALL ensure that solver and service direct egress share a public IP. Explicit proxy routes SHALL remain incompatible with solver selection.
+
+#### Scenario: Environment proxy and named solver
+- **WHEN** an environment proxy is configured and a request selects a named solver
+- **THEN** the pass-applied source request and redirects connect directly
+
+#### Scenario: Legacy solver in a mixed chain
+- **WHEN** a chain contains cloudflare:true and ordinary requests
+- **THEN** only the protected request and its redirects bypass the environment proxy

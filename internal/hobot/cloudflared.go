@@ -18,6 +18,7 @@ type cloudflaredFetcher struct {
 
 func (f *cloudflaredFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 	plain := *f.next
+	plain.directClearance = true
 	plain.doRequest = f.doRequest
 	return plain.Fetch(ctx, o)
 }
@@ -45,7 +46,7 @@ func (f *cloudflaredFetcher) doRequest(client *http.Client, req *http.Request, p
 	}
 	cleared := *client
 	cleared.Transport = &passTransport{next: transport, origin: req.URL, failed: func() { selected.forget(req.URL.String()) }}
-	return cleared.Do(req)
+	return cleared.Do(req.WithContext(context.WithValue(req.Context(), clearanceRouteKey{}, true)))
 }
 
 type passTransport struct {
@@ -85,4 +86,19 @@ func (b *passBody) Read(p []byte) (int, error) {
 		b.failed()
 	}
 	return n, err
+}
+
+// Route below the plain wrappers so idle guards, retry and tracing remain active.
+// Redirect requests inherit the context of the protected exchange.
+type clearanceRouteKey struct{}
+
+type clearanceRoute struct {
+	ordinary, direct http.RoundTripper
+}
+
+func (t clearanceRoute) RoundTrip(req *http.Request) (*http.Response, error) {
+	if protected, _ := req.Context().Value(clearanceRouteKey{}).(bool); protected {
+		return t.direct.RoundTrip(req)
+	}
+	return t.ordinary.RoundTrip(req)
 }
