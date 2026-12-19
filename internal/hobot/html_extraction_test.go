@@ -282,3 +282,20 @@ func TestReadyValuesAcrossSources(t *testing.T) {
 		})
 	}
 }
+
+func TestHTMLFieldPatternsOfflineAndFetch(t *testing.T) {
+	const source = `<p>A<b>B</b><br>C<i>bad</i></p><a href="/item/17">link</a>`
+	const selections = `{"lines":{"type":"html_value","schema":{"selector":"p","br_newline":true,"exclude":"i","pattern":"(?m)^C$"}},"id":{"type":"html_value","schema":{"selector":"a","type":"attr","attribute":"href","pattern":"^/item/([0-9]+)$","group":1}}}`
+	encoded, _ := json.Marshal(source)
+	offline := extractRequest(t, &FetchHandler{}, `{"html":`+string(encoded)+`,"results":`+selections+`}`)
+	if offline.Code != 200 || strings.TrimSpace(offline.Body.String()) != `{"results":{"id":"17","lines":"C"}}` {
+		t.Fatalf("%d %s", offline.Code, offline.Body)
+	}
+	donor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, source) }))
+	defer donor.Close()
+	response := postOperation(t, &FetchHandler{Plain: &PlainFetcher{}}, fmt.Sprintf(`{"request":{"url":%q},"results":%s}`, donor.URL, selections))
+	result := decodeResult(t, response)
+	if string(result.Results["id"]) != `"17"` || string(result.Results["lines"]) != `"C"` {
+		t.Fatalf("%s", response.Body)
+	}
+}

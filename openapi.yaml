@@ -553,7 +553,7 @@
           },
           "xpath": {
             "type": "string",
-            "description": "Bounded element-path XPath subset, at most 256 UTF-8 bytes; no namespaces, variables, unions or extensions. The runtime validates allowed axes/functions. Mutually exclusive with a nonempty selector.",
+            "description": "Bounded element-path XPath subset, at most 1024 UTF-8 bytes; no namespaces, variables, unions or extensions. The runtime validates allowed axes/functions. Mutually exclusive with a nonempty selector.",
             "maxLength": 1024
           },
           "all": {
@@ -610,7 +610,7 @@
           "stop_before": {
             "type": "string",
             "maxLength": 256,
-            "description": "CSS boundary for spaced_text; permits traversal after selected subtree within current record"
+            "description": "For spaced_text, range starts at selected node; for text, range starts after selected subtree. End before first later matching CSS element within current record"
           },
           "pointer": {
             "type": "string",
@@ -645,6 +645,42 @@
             "type": "boolean",
             "default": false,
             "description": "For json_assignment only: search all matched scripts for exactly one assignment, skipping only absent assignments; rejects all:true, malformed or repeated state"
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "Optional nonempty RE2 pattern for text, attr or spaced_text; anchors allowed. Returns the first match after normalization and exclusion. No match or nonparticipating capture returns null; all skips these values. At most 4096 compiled instructions and 16777216 shared work units; text preserves internal source whitespace before matching; explicitly selected script text is readable only with pattern"
+          },
+          "group": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Capture index for pattern: 0 is the whole match, 1 starts captures. Must not exceed the capture count; nonzero requires pattern"
+          },
+          "br_newline": {
+            "type": "boolean",
+            "default": false,
+            "description": "Text only: LF on br; also paragraph boundaries with stop_before. Other inline text concatenates. Compatible with preserve_whitespace"
+          },
+          "split": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Nonempty literal delimiter for single text, applied after pattern and remove_pattern. Returns string array including empty parts; missing optional selection or pattern mismatch returns []"
+          },
+          "remove_pattern": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "Single text or spaced_text: RE2 replacement of every match with one literal space after pattern and before optional split; shares pattern limits"
+          },
+          "match_all": {
+            "type": "boolean",
+            "default": false,
+            "description": "Single text with pattern only: return all matches/captures, omitting nonparticipating groups. May read inert selected script text. Missing selection returns []; at most 10000 matches. Incompatible with all, split and remove_pattern"
+          },
+          "preserve_whitespace": {
+            "type": "boolean",
+            "default": false,
+            "description": "Text only: preserve source whitespace exactly after DOM entity decoding and exclude. Combines with br_newline, pattern and text ranges; does not trim edges"
           }
         },
         "additionalProperties": false,
