@@ -115,7 +115,7 @@ Set `search_all:true` on `json_assignment` to search all matched script candidat
 
 ### Plain response charset
 
-Plain `html_value` decodes response bytes using the standard `golang.org/x/net/html/charset` detector (BOM, HTTP charset, early meta declaration, then HTML fallback). Parsing receives UTF-8 and the decoded source must fit the existing 4 MiB HTML bound. Ordinary raw-body and base64 modes retain their existing byte behavior. Browser and offline HTML are already Unicode and do not use response charset detection
+Plain `html_value` decodes response bytes using the standard `golang.org/x/net/html/charset` detector (BOM, HTTP charset, early meta declaration, then HTML fallback). Parsing receives UTF-8 and the decoded source must fit the existing 4 MiB HTML bound. Successfully read empty HTML is parsed as an empty HTML5 document, just as empty supplied HTML in `/extract`: missing optional sets return `[]`, optional singles return `null`, and required missing values still fail. Ordinary raw-body and base64 modes retain their existing byte behavior. Browser and offline HTML are already Unicode and do not use response charset detection
 
 ### Plain XML text selection
 

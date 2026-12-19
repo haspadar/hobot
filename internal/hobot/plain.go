@@ -188,8 +188,11 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 			var htmlDocument *htmlextract.Document
 			var htmlErr error
 			if hasHTMLSelections(o.Results) {
-				var decoded io.Reader
-				decoded, htmlErr = charset.NewReader(bytes.NewReader(body), response.Header.Get("Content-Type"))
+				var decoded io.Reader = bytes.NewReader(body)
+				// Charset sniffing returns EOF for empty input; HTML still has an empty document.
+				if len(body) > 0 {
+					decoded, htmlErr = charset.NewReader(decoded, response.Header.Get("Content-Type"))
+				}
 				if htmlErr == nil {
 					var text []byte
 					text, htmlErr = io.ReadAll(io.LimitReader(decoded, htmlextract.MaxSource+1))
