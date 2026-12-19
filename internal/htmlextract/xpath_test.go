@@ -274,3 +274,13 @@ func TestXPathOmitsDoctypeFromDataModel(t *testing.T) {
 		t.Fatalf("got=%s err=%v", got, err)
 	}
 }
+
+func TestLongXPathBound(t *testing.T) {
+	expression := "//div[@class='" + strings.Repeat("a", 300) + "']"
+	if err := Validate(Schema{XPath: expression}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(Schema{XPath: strings.Repeat("a", 1025)}); err == nil {
+		t.Fatal("oversized XPath accepted")
+	}
+}

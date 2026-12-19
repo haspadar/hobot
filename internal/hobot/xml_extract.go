@@ -13,6 +13,7 @@ import (
 )
 
 type xmlSchema struct {
+	TrimSpace  bool     `json:"trim_space,omitempty"`
 	TextPrefix string   `json:"text_prefix,omitempty"`
 	Path       []string `json:"path"`
 	Namespace  string   `json:"namespace,omitempty"`
@@ -60,6 +61,10 @@ func xmlSource(body []byte) ([]byte, error) {
 func readXML(ctx context.Context, body []byte, schema xmlSchema) (json.RawMessage, error) {
 	body, err := xmlSource(body)
 	if err != nil {
+		return nil, err
+	}
+	body = bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf})
+	if err := validateXMLNamespaces(ctx, body); err != nil {
 		return nil, err
 	}
 	d := xml.NewDecoder(bytes.NewReader(body))
@@ -118,6 +123,9 @@ func readXML(ctx context.Context, body []byte, schema xmlSchema) (json.RawMessag
 		case xml.EndElement:
 			if selected && len(stack) == len(schema.Path) {
 				value := text.String()
+				if schema.TrimSpace {
+					value = strings.TrimSpace(value)
+				}
 				encoded, err := json.Marshal(value)
 				if err != nil {
 					return nil, err

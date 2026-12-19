@@ -14,8 +14,8 @@ func compileXPath(source string) (expr *xpath.Expr, err error) {
 	if source == "" {
 		return nil, nil
 	}
-	if len(source) > 256 {
-		return nil, fmt.Errorf("xpath exceeds 256 bytes")
+	if len(source) > 1024 {
+		return nil, fmt.Errorf("xpath exceeds 1024 bytes")
 	}
 	if err := checkXPathSyntax(source); err != nil {
 		return nil, err

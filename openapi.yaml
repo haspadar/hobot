@@ -101,6 +101,20 @@
                       }
                     }
                   }
+                },
+                "sourceMatches": {
+                  "value": {
+                    "mode": "plain",
+                    "request": {
+                      "url": "http://127.0.0.1:8081/page"
+                    },
+                    "results": {
+                      "images": {
+                        "type": "regex_matches",
+                        "pattern": "[A-Za-z0-9._/-]+_orig\\.jpg"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -540,7 +554,7 @@
           "xpath": {
             "type": "string",
             "description": "Bounded element-path XPath subset, at most 256 UTF-8 bytes; no namespaces, variables, unions or extensions. The runtime validates allowed axes/functions. Mutually exclusive with a nonempty selector.",
-            "maxLength": 256
+            "maxLength": 1024
           },
           "all": {
             "type": "boolean",
@@ -752,6 +766,9 @@
           },
           {
             "$ref": "#/components/schemas/XMLSelection"
+          },
+          {
+            "$ref": "#/components/schemas/TextMatchesSelection"
           }
         ]
       },
@@ -1553,8 +1570,30 @@
               "text_prefix": {
                 "type": "string",
                 "maxLength": 1024
+              },
+              "trim_space": {
+                "type": "boolean",
+                "default": false
               }
             }
+          }
+        }
+      },
+      "TextMatchesSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "pattern"
+        ],
+        "properties": {
+          "type": {
+            "const": "regex_matches"
+          },
+          "pattern": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
           }
         }
       }

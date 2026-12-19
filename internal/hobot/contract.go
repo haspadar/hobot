@@ -99,6 +99,7 @@ type ResponseMatch struct {
 	SaveAs string `json:"save_as"`
 }
 type ResultSelection struct {
+	Pattern   string              `json:"pattern,omitempty"`
 	XMLSchema *xmlSchema          `json:"xml_schema,omitempty"`
 	Schema    *htmlextract.Schema `json:"schema,omitempty"`
 	Type      string              `json:"type,omitempty"`
@@ -322,8 +323,8 @@ func (o Operation) singleResult() ResultSelection {
 }
 
 func (s ResultSelection) validate(sources map[string]bool, named bool, mode string) error {
-	if mode == "plain" && s.Type != "json_value" && s.Type != "html_value" && s.Type != "xml_value" {
-		return fmt.Errorf("plain results only accept json_value, html_value or xml_value")
+	if mode == "plain" && s.Type != "json_value" && s.Type != "html_value" && s.Type != "xml_value" && s.Type != "regex_matches" {
+		return fmt.Errorf("plain results only accept json_value, html_value, xml_value or regex_matches")
 	}
 	if s.Type == "" && named {
 		return fmt.Errorf("result type is required")
@@ -337,7 +338,16 @@ func (s ResultSelection) validate(sources map[string]bool, named bool, mode stri
 	if s.XMLSchema != nil && s.Type != "xml_value" {
 		return fmt.Errorf("xml_schema requires xml_value")
 	}
+	if s.Pattern != "" && s.Type != "regex_matches" {
+		return fmt.Errorf("pattern requires regex_matches")
+	}
 	switch s.Type {
+	case "regex_matches":
+		if mode != "plain" || !named || s.Selector != "" || s.From != "" {
+			return fmt.Errorf("regex_matches requires plain named results")
+		}
+		_, _, err := compileTextPattern(s.Pattern)
+		return err
 	case "xml_value":
 		if mode != "plain" || !named || s.XMLSchema == nil || s.Selector != "" || s.From != "" {
 			return fmt.Errorf("xml_value requires plain named results and xml_schema")

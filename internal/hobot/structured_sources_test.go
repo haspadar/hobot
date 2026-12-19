@@ -124,3 +124,88 @@ func TestStructuredXMLGzipFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestStructuredTextMatches(t *testing.T) {
+	source := `<img src="a_orig.jpg"><script>"b_orig.jpg"</script><!-- c_orig.jpg -->`
+	got, err := readTextMatches(context.Background(), []byte(source), "text/html", `[A-Za-z0-9._/-]+_orig\.jpg`)
+	if err != nil || string(got) != `["a_orig.jpg","b_orig.jpg","c_orig.jpg"]` {
+		t.Fatalf("%s %v", got, err)
+	}
+}
+
+func TestStructuredTextMatchBounds(t *testing.T) {
+	for _, tc := range []struct{ source, pattern string }{{"a", "["}, {"a", strings.Repeat("a", 1025)}, {strings.Repeat("a", 10001), "a"}, {strings.Repeat("a", maxOutput+1), "a+"}} {
+		if _, err := readTextMatches(context.Background(), []byte(tc.source), "text/plain; charset=utf-8", tc.pattern); err == nil {
+			t.Fatal("invalid or excessive matches accepted")
+		}
+	}
+}
+
+func TestStructuredXMLTrim(t *testing.T) {
+	for _, trim := range []bool{false, true} {
+		got, err := readXML(context.Background(), []byte("<r><v>\n  https://example.invalid/catalog/a \t\n</v></r>"), xmlSchema{Path: []string{"r", "v"}, TextPrefix: "https://example.invalid/", TrimSpace: trim})
+		want := `[]`
+		if trim {
+			want = `["https://example.invalid/catalog/a"]`
+		}
+		if err != nil || string(got) != want {
+			t.Fatalf("%s %v", got, err)
+		}
+	}
+}
+
+func TestStructuredMatchesLoopback(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<script>"a_orig.jpg"</script><!-- b_orig.jpg -->`))
+	}))
+	defer server.Close()
+	response := postOperation(t, &FetchHandler{Plain: &PlainFetcher{}}, `{"mode":"plain","request":{"url":"`+server.URL+`"},"results":{"images":{"type":"regex_matches","pattern":"[A-Za-z0-9._/-]+_orig\\.jpg"}}}`)
+	if response.Code != 200 || !strings.Contains(response.Body.String(), `["a_orig.jpg","b_orig.jpg"]`) {
+		t.Fatal(response.Code, response.Body.String())
+	}
+}
+
+func TestStructuredXMLGzipLayersAndBOM(t *testing.T) {
+	for _, layers := range []int{0, 1, 2} {
+		t.Run(string(rune('0'+layers)), func(t *testing.T) {
+			body := append([]byte{0xef, 0xbb, 0xbf}, []byte(`<r><v>a</v></r>`)...)
+			for i := 0; i < layers; i++ {
+				var b bytes.Buffer
+				w := gzip.NewWriter(&b)
+				if _, err := w.Write(body); err != nil {
+					t.Fatal(err)
+				}
+				if err := w.Close(); err != nil {
+					t.Fatal(err)
+				}
+				body = b.Bytes()
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if layers > 0 {
+					w.Header().Set("Content-Encoding", "gzip")
+				}
+				_, _ = w.Write(body)
+			}))
+			defer server.Close()
+			response := postOperation(t, &FetchHandler{Plain: &PlainFetcher{}}, `{"mode":"plain","request":{"url":"`+server.URL+`"},"results":{"values":{"type":"xml_value","xml_schema":{"path":["r","v"]}}}}`)
+			if response.Code != 200 || !strings.Contains(response.Body.String(), `["a"]`) {
+				t.Fatal(response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestStructuredXMLAmbiguousNamespaces(t *testing.T) {
+	for _, source := range []string{`<r a="1" a="2"/>`, `<p:r/>`, `<r p:a="1"/>`, `<r xmlns:a="urn:a" xmlns:b="urn:a" a:x="1" b:x="2"/>`, " <r/>\xef\xbb\xbf"} {
+		if _, err := readXML(context.Background(), []byte(source), xmlSchema{Path: []string{"r"}}); err == nil {
+			t.Fatalf("accepted %q", source)
+		}
+	}
+}
+
+func TestStructuredTextWorkLimit(t *testing.T) {
+	if _, err := readTextMatches(context.Background(), []byte(strings.Repeat("a", 65536)), "text/plain; charset=utf-8", `[ab]{1000}c`); err == nil || !strings.Contains(err.Error(), "work") {
+		t.Fatal(err)
+	}
+}

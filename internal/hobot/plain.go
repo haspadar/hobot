@@ -199,6 +199,9 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 				}
 			}
 			return readNamedResults(ctx, result, o.Results, func(selection ResultSelection) (json.RawMessage, error) {
+				if selection.Type == "regex_matches" {
+					return readTextMatches(ctx, body, response.Header.Get("Content-Type"), selection.Pattern)
+				}
 				if selection.Type == "xml_value" {
 					return readXML(ctx, body, *selection.XMLSchema)
 				}

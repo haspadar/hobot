@@ -20,3 +20,35 @@ XML extraction SHALL bound decoded source to 16 MiB, depth to 256, tokens to 100
 #### Scenario: Hostile input
 - **WHEN** XML includes a DTD or gzip expands beyond the source limit
 - **THEN** extraction fails without partial results
+
+### Requirement: Bounded raw text matches
+Plain named regex_matches SHALL return all complete non-overlapping RE2 matches over charset-decoded source text in source order. Patterns SHALL be nonempty and at most 1024 bytes, sources at most 16 MiB after charset decoding, matches at most 10000, and encoded named output at most 4 MiB. Excess SHALL fail atomically. No match SHALL return an empty array. Match results SHALL NOT trigger URL requests.
+
+#### Scenario: Inert carriers
+- **WHEN** a caller matches image-like strings in markup, scripts and comments
+- **THEN** all matches are returned in source order without executing scripts
+
+### Requirement: Explicit XML text trimming
+Optional xml_schema.trim_space SHALL default to false. When true it SHALL trim surrounding Unicode whitespace before text_prefix filtering and returning a text value.
+
+#### Scenario: Formatted location
+- **WHEN** a selected text surrounds its URL with newlines and spaces and trim_space is true
+- **THEN** the trimmed value is filtered by its literal prefix and returned without surrounding whitespace
+
+### Requirement: Unambiguous XML namespaces
+XML extraction SHALL accept an optional UTF-8 BOM only at the start of decoded source. It SHALL reject duplicate lexical or expanded attribute names, undeclared namespace prefixes and invalid reserved namespace declarations.
+
+#### Scenario: Encoded gzip file
+- **WHEN** HTTP gzip content encoding wraps a gzip file containing BOM-prefixed XML
+- **THEN** both independent gzip layers are decoded and selected texts are returned
+
+#### Scenario: Namespace ambiguity
+- **WHEN** two attribute prefixes resolve to the same expanded name or an element prefix is undeclared
+- **THEN** extraction fails without partial results
+
+### Requirement: Bounded RE2 search work
+Before searching, the extractor SHALL reject patterns compiling to more than 4096 RE2 instructions or a cost of (decoded source bytes + 1) multiplied by compiled instruction count exceeding 16777216. It SHALL check cancellation immediately before and after synchronous search and SHALL NOT leave background search goroutines.
+
+#### Scenario: Costly repeat
+- **WHEN** a caller supplies [ab]{1000}c against 65536 ASCII a bytes
+- **THEN** extraction rejects the compiled work cost before running the search
