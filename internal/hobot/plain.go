@@ -18,6 +18,7 @@ import (
 
 	"github.com/haspadar/hobot/internal/htmlextract"
 	"github.com/haspadar/hobot/internal/jsonpointer"
+	"golang.org/x/net/html/charset"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -180,14 +181,27 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 			var parsed jsonpointer.Document
 			var parseErr error
 			if !onlyHTMLSelections(o.Results) {
-				parsed, parseErr = jsonpointer.Parse(ctx, string(body))
+				if hasResultType(o.Results, "json_value") {
+					parsed, parseErr = jsonpointer.Parse(ctx, string(body))
+				}
 			}
 			var htmlDocument *htmlextract.Document
 			var htmlErr error
 			if hasHTMLSelections(o.Results) {
-				htmlDocument, htmlErr = htmlextract.Parse(ctx, string(body))
+				var decoded io.Reader
+				decoded, htmlErr = charset.NewReader(bytes.NewReader(body), response.Header.Get("Content-Type"))
+				if htmlErr == nil {
+					var text []byte
+					text, htmlErr = io.ReadAll(io.LimitReader(decoded, htmlextract.MaxSource+1))
+					if htmlErr == nil {
+						htmlDocument, htmlErr = htmlextract.Parse(ctx, string(text))
+					}
+				}
 			}
 			return readNamedResults(ctx, result, o.Results, func(selection ResultSelection) (json.RawMessage, error) {
+				if selection.Type == "xml_value" {
+					return readXML(ctx, body, *selection.XMLSchema)
+				}
 				if selection.Type == "html_value" {
 					if htmlErr != nil {
 						return nil, htmlErr

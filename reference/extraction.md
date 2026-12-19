@@ -112,3 +112,27 @@ F`json_assignment` or `json_script`, optional `pointer` reuses RFC 6901 JSON Poi
 Set `search_all:true` on `json_assignment` to search all matched script candidates and return exactly one value. This cannot combine with `all:true`. Scripts containing only comments or unrelated code are skipped only when the configured assignment is absent. Malformed/unsupported assignments fail; two assignments in one script or across scripts fail as ambiguous. Without this option, existing first-match/all selection rules apply. `search_all` is forbidden on other types
 
 `json_script` reads the complete strict JSON text of a selected script element, without JavaScript execution or entity decoding. Trailing non-JSON, malformed input, missing pointers and type mismatches fail. Pointer/type constraints and existing source, work and output budgets apply; numeric tokens and object/array shapes are retained. `assignment` and `search_all` are forbidden.
+
+### Plain response charset
+
+Plain `html_value` decodes response bytes using the standard `golang.org/x/net/html/charset` detector (BOM, HTTP charset, early meta declaration, then HTML fallback). Parsing receives UTF-8 and the decoded source must fit the existing 4 MiB HTML bound. Ordinary raw-body and base64 modes retain their existing byte behavior. Browser and offline HTML are already Unicode and do not use response charset detection
+
+### Plain XML text selection
+
+Use named `xml_value` results on plain `/fetch` only:
+
+```json
+{"mode":"plain","request":{"url":"http://127.0.0.1:8081/sitemap.xml.gz"},"results":{"locations":{"type":"xml_value","xml_schema":{"path":["urlset","url","loc"],"namespace":"http://www.sitemaps.org/schemas/sitemap/0.9","text_prefix":"https://example.invalid/catalog/"}}}}
+```
+
+`path` is an exact root-relative sequence of 1–32 local element names, each 1–128 UTF-8 bytes. `namespace` is the namespace URI applied to every component (empty means no namespace); prefixes in names are forbidden. The result is an array of descendant texts in document order, retaining whitespace and decoding XML entities once. Missing matches return `[]`; empty elements produce `""`. Optional `text_prefix` is a literal, case-sensitive prefix applied to complete extracted text before output; empty selects all. Namespace and prefix are at most 1024 UTF-8 bytes
+
+HTTP content decoding runs first; gzip-file magic bytes then enable one gzip layer, independent of file extension or Content-Type. The existing structured source policy bounds both HTTP-decoded and file-decoded bytes to 16 MiB. XML depth is limited to 256 and token count to 1,000,000. DTD/directives, unknown entities, malformed XML and multiple roots fail. Only UTF-8 XML is supported; non-UTF-8 XML declarations fail. No external entities or nested URL resources are loaded. Gzip checksums are checked for accepted input. Cancellation is checked between XML tokens
+
+Encoded JSON values across named results remain limited to 4 MiB. A large sitemap may fit the input bound while its selected texts exceed the output bound: use an explicit `text_prefix` to return the required subset. Oversized results fail atomically with the existing fetched-extraction service error; they are never truncated. XML does not use HTML recovery, CSS or XPath and is unavailable for browser/offline extraction
+
+Reproduce charset, gzip-file, namespace, ordered text, 7–8 MiB / 50,000-element output bounds and failure cases locally with `go test ./internal/hobot -run TestStructured -count=1`. All fixtures use loopback or in-memory synthetic data
+
+### Deferred source pattern design
+
+A future opt-in source-text selector could accept a literal bounded prefix/suffix pair, a maximum capture length and a maximum number of matches. It would scan decoded source once, include comments and inline script text as inert data, preserve source order and reject missing delimiters, ambiguous captures or exhausted bounds. The source and named-output budgets would still apply. It would neither interpret JavaScript nor discover/follow URLs. No pattern fields or regular-expression API are implemented; a confirmed caller requirement and separate proposal are required first
