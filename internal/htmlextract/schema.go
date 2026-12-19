@@ -24,23 +24,37 @@ const (
 // Schema selects elements inside its parent with CSS or XPath; empty paths use the parent.
 // All returns an array. Missing optional singles become null, while required values fail.
 type Schema struct {
-	SearchAll  bool              `json:"search_all,omitempty"`
-	XPath      string            `json:"xpath,omitempty"`
-	Selector   string            `json:"selector,omitempty"`
-	All        bool              `json:"all,omitempty"`
-	Type       string            `json:"type,omitempty"`
-	Attribute  string            `json:"attribute,omitempty"`
-	Fields     map[string]Schema `json:"fields,omitempty"`
-	Pointer    string            `json:"pointer,omitempty"`
-	ValueType  string            `json:"value_type,omitempty"`
-	ItemsType  string            `json:"items_type,omitempty"`
-	Assignment string            `json:"assignment,omitempty"`
-	Exclude    string            `json:"exclude,omitempty"`
-	StopBefore string            `json:"stop_before,omitempty"`
-	Required   bool              `json:"required,omitempty"`
+	PreserveWhitespace bool              `json:"preserve_whitespace,omitempty"`
+	Split              string            `json:"split,omitempty"`
+	RemovePattern      string            `json:"remove_pattern,omitempty"`
+	MatchAll           bool              `json:"match_all,omitempty"`
+	Pattern            string            `json:"pattern,omitempty"`
+	Group              int               `json:"group,omitempty"`
+	BRNewline          bool              `json:"br_newline,omitempty"`
+	SearchAll          bool              `json:"search_all,omitempty"`
+	XPath              string            `json:"xpath,omitempty"`
+	Selector           string            `json:"selector,omitempty"`
+	All                bool              `json:"all,omitempty"`
+	Type               string            `json:"type,omitempty"`
+	Attribute          string            `json:"attribute,omitempty"`
+	Fields             map[string]Schema `json:"fields,omitempty"`
+	Pointer            string            `json:"pointer,omitempty"`
+	ValueType          string            `json:"value_type,omitempty"`
+	ItemsType          string            `json:"items_type,omitempty"`
+	Assignment         string            `json:"assignment,omitempty"`
+	Exclude            string            `json:"exclude,omitempty"`
+	StopBefore         string            `json:"stop_before,omitempty"`
+	Required           bool              `json:"required,omitempty"`
 }
 
 type compiled struct {
+	preserveWhitespace            bool
+	split                         string
+	remove                        *compiled
+	matchAll                      bool
+	pattern                       *regexp.Regexp
+	group, patternCost            int
+	brNewline                     bool
 	searchAll                     bool
 	pointer, valueType, itemsType string
 	xpath                         *xpath.Expr
@@ -81,6 +95,9 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 		kind = "text"
 	}
 	c := &compiled{xpath: expression, selector: selectors, all: s.All, required: s.Required, kind: kind, attribute: s.Attribute}
+	if err := c.compileTextOptions(s); err != nil {
+		return nil, err
+	}
 	if err := c.compileReadyOptions(s); err != nil {
 		return nil, err
 	}
@@ -236,7 +253,7 @@ func (c *compiled) compileReadyOptions(s Schema) error {
 	if s.Exclude != "" && c.kind != "text" && c.kind != "spaced_text" {
 		return fmt.Errorf("exclude requires text or spaced_text")
 	}
-	if s.StopBefore != "" && c.kind != "spaced_text" {
+	if s.StopBefore != "" && c.kind != "spaced_text" && c.kind != "text" {
 		return fmt.Errorf("exclude and stop_before require spaced_text")
 	}
 	if c.kind == "json_assignment" || c.kind == "json_script" {

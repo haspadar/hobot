@@ -14,9 +14,10 @@ import (
 // Document owns one parsed HTML tree; Read may be used for multiple schemas.
 // Documents are scoped to one extraction operation and are not concurrent-safe.
 type Document struct {
-	root  *html.Node
-	work  int
-	order map[*html.Node]int
+	root        *html.Node
+	work        int
+	patternWork int
+	order       map[*html.Node]int
 }
 
 type contextReader struct {
@@ -145,7 +146,7 @@ func (d *Document) evaluate(ctx context.Context, scope *html.Node, c *compiled, 
 		if c.required {
 			return nil, fmt.Errorf("%s: required element missing", path)
 		}
-		if c.all {
+		if c.all || c.matchAll || c.split != "" {
 			return []any{}, b.add(2)
 		}
 		return nil, b.add(4)
@@ -164,6 +165,9 @@ func (d *Document) evaluate(ctx context.Context, scope *html.Node, c *compiled, 
 		value, err := d.value(ctx, scope, node, c, fmt.Sprintf("%s[%d]", path, i), b)
 		if err != nil {
 			return nil, err
+		}
+		if c.pattern != nil && value == nil {
+			continue
 		}
 		values = append(values, value)
 	}
@@ -189,7 +193,14 @@ func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compile
 		return result, nil
 	}
 	if c.kind == "spaced_text" {
-		return d.spacedText(ctx, scope, node, c, b)
+		text, err := d.spacedText(ctx, scope, node, c, b)
+		if err != nil {
+			return nil, err
+		}
+		if c.pattern == nil && c.remove == nil {
+			return text, nil
+		}
+		return d.patternValue(ctx, text, c, b)
 	}
 	if c.kind == "json_script" {
 		return d.jsonScript(ctx, node, c, b)
@@ -222,7 +233,18 @@ func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compile
 		if excludeErr != nil {
 			return nil, excludeErr
 		}
-		text, err = d.textExcluding(ctx, node, excluded)
+		if c.pattern != nil && node.Type == html.ElementNode && node.Data == "script" {
+			for child := node.FirstChild; child != nil; child = child.NextSibling {
+				if err := d.tick(ctx); err != nil {
+					return nil, err
+				}
+				if child.Type == html.TextNode {
+					text += child.Data
+				}
+			}
+		} else {
+			text, err = d.rangeText(ctx, scope, node, excluded, c)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -234,27 +256,40 @@ func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compile
 		}
 		return integer, b.add(20)
 	}
-	return text, b.add(len(text) + 2)
+	return d.patternValue(ctx, text, c, b)
 }
 
-func (d *Document) textExcluding(ctx context.Context, node *html.Node, excluded map[*html.Node]bool) (string, error) {
+func (d *Document) textExcluding(ctx context.Context, node *html.Node, excluded map[*html.Node]bool, brNewline, raw, preserve bool) (string, error) {
 	var text strings.Builder
-	stack := []*html.Node{node}
-	for len(stack) > 0 {
-		n := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
+	var visit func(*html.Node) error
+	visit = func(n *html.Node) error {
 		if err := d.tick(ctx); err != nil {
-			return "", err
+			return err
 		}
 		if excluded[n] || n.Type == html.ElementNode && (n.Data == "script" || n.Data == "style" || n.Data == "template") {
-			continue
+			return nil
+		}
+		if brNewline && n.Type == html.ElementNode && n.Data == "br" {
+			text.WriteByte('\n')
 		}
 		if n.Type == html.TextNode {
 			text.WriteString(n.Data)
 		}
-		for child := n.LastChild; child != nil; child = child.PrevSibling {
-			stack = append(stack, child)
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			if err := visit(child); err != nil {
+				return err
+			}
 		}
+		return nil
 	}
-	return strings.Join(strings.Fields(text.String()), " "), nil
+	if err := visit(node); err != nil {
+		return "", err
+	}
+	if preserve {
+		return text.String(), nil
+	}
+	if raw {
+		return strings.TrimSpace(text.String()), nil
+	}
+	return normalizeText(text.String(), brNewline), nil
 }

@@ -1,0 +1,23 @@
+{
+  "html": "<p>A<b>B</b><br>C<i>noise</i></p><a href=\"/item/17\">link</a>",
+  "results": {
+    "lines": {
+      "type": "html_value",
+      "schema": {
+        "selector": "p",
+        "br_newline": true,
+        "exclude": "i"
+      }
+    },
+    "id": {
+      "type": "html_value",
+      "schema": {
+        "selector": "a",
+        "type": "attr",
+        "attribute": "href",
+        "pattern": "^/item/([0-9]+)$",
+        "group": 1
+      }
+    }
+  }
+}
