@@ -3,4 +3,4 @@
 - [x] Test shared evaluator and HTTP contracts
 - [x] Update OpenAPI, reference and examples
 - [x] Run make check and make docs-check
-- [ ] Master reviews and archives this change in the same PR
+- [x] Review correctness and resource limits independently and archive the change
