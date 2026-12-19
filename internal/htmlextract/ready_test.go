@@ -15,6 +15,7 @@ func TestReadyValues(t *testing.T) {
 		want         string
 	}{
 		{"range", `<section>Earlier</section><div class="start"><span class="ad">Ad</span>One<br>Two<script>bad()</script>&lt;3<div>Three</div></div><div>Four</div><section>Stop</section>`, Schema{Selector: ".start", Type: "spaced_text", Exclude: ".ad", StopBefore: "section"}, `"One Two \u003c3 Three Four"`},
+		{"text exclude", `<p>foo<span class=x>drop</span><b>bar</b></p>`, Schema{Selector: "p", Type: "text", Exclude: ".x"}, `"foobar"`},
 		{"inline", `<div>A<b>B</b>C&lt;b&gt;D&lt;/b&gt;&nbsp;E</div>`, Schema{Selector: "div", Type: "spaced_text"}, `"A B C\u003cb\u003eD\u003c/b\u003e E"`},
 		{"nested scope", `<article><div>One</div>Two</article>Outside<section>Stop</section>`, Schema{Selector: "article", Type: "object", Fields: map[string]Schema{"bio": {Selector: "div", Type: "spaced_text", StopBefore: "section"}}}, `{"bio":"One Two"}`},
 		{"missing", `<div></div>`, Schema{Selector: "p", Type: "spaced_text"}, `null`},
@@ -101,7 +102,7 @@ func TestReadyFailures(t *testing.T) {
 
 func TestReadyValidation(t *testing.T) {
 	cases := []Schema{
-		{Type: "text", Assignment: "data"}, {Type: "text", Exclude: "p"}, {Type: "inner_html", StopBefore: "p"},
+		{Type: "text", Assignment: "data"}, {Type: "int", Exclude: "p"}, {Type: "inner_html", StopBefore: "p"},
 		{Type: "json_assignment"}, {Type: "json_assignment", Assignment: "run()"}, {Type: "json_assignment", Assignment: "data", Attribute: "src"},
 		{Type: "json_assignment", Assignment: "data", Fields: map[string]Schema{"a": {}}},
 		{Type: "spaced_text", Exclude: "p:hover"}, {Type: "spaced_text", StopBefore: "p:hover"},

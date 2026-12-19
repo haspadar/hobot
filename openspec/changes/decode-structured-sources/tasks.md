@@ -7,3 +7,5 @@
 - [x] Run make check and make docs-check; verify final review fixes with targeted race/shuffle tests and lint
 - [x] Address BOM, namespaces, gzip-layer and RE2 work-limit review findings
 - [ ] Master performs independent review before archive/integration
+- [x] Replace suffix-search estimate with cumulative cancellable reader budget; reject boundaries and nullable patterns
+- [x] Allow text exclude while preserving concatenation; verify synthetic parity

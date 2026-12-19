@@ -605,7 +605,7 @@
           "exclude": {
             "type": "string",
             "maxLength": 256,
-            "description": "CSS subtrees to omit for spaced_text"
+            "description": "CSS descendant subtrees to omit for text or spaced_text; text preserves concatenation"
           },
           "stop_before": {
             "type": "string",
@@ -1593,7 +1593,8 @@
           "pattern": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 1024
+            "maxLength": 1024,
+            "description": "Nonempty unanchored RE2 matches only: no boundary assertions or nullable patterns. At most 4096 compiled instructions; shared 16777216 instruction-rune search budget including repeated reads and per-read cancellation. Limits fail atomically"
           }
         }
       }

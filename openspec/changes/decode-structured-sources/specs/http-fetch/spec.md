@@ -47,8 +47,22 @@ XML extraction SHALL accept an optional UTF-8 BOM only at the start of decoded s
 - **THEN** extraction fails without partial results
 
 ### Requirement: Bounded RE2 search work
-Before searching, the extractor SHALL reject patterns compiling to more than 4096 RE2 instructions or a cost of (decoded source bytes + 1) multiplied by compiled instruction count exceeding 16777216. It SHALL check cancellation immediately before and after synchronous search and SHALL NOT leave background search goroutines.
+Before searching, the extractor SHALL reject patterns compiling to more than 4096 RE2 instructions or a cost of (decoded source bytes + 1) multiplied by compiled instruction count exceeding 16777216. It SHALL reject anchors, word boundaries and patterns capable of empty matches.
 
 #### Scenario: Costly repeat
 - **WHEN** a caller supplies [ab]{1000}c against 65536 ASCII a bytes
 - **THEN** extraction rejects the compiled work cost before running the search
+
+### Requirement: Cumulative cancellable RE2 work
+The extractor SHALL charge every rune read, including lookahead, EOF and repeated suffix reads, times the instruction count against a shared 16777216-unit budget. It SHALL check cancellation on every read and after search, without background goroutines. Reader errors SHALL fail atomically even if the engine returns a provisional match.
+
+#### Scenario: Repeated suffix work
+- **WHEN** a caller supplies a*z|a against 8192 ASCII a bytes
+- **THEN** the cumulative search budget fails atomically
+
+### Requirement: Text subtree exclusion
+Optional exclude CSS selectors SHALL apply to text as well as spaced_text, omitting matching descendant subtrees inside the selected node while preserving text concatenation and existing whitespace normalization. Defaults SHALL remain unchanged. stop_before SHALL remain restricted to spaced_text.
+
+#### Scenario: Excluded inline chrome
+- **WHEN** text selects a p containing foo, a span.x containing drop, and b containing bar, with exclude .x
+- **THEN** the result is foobar

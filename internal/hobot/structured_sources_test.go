@@ -5,8 +5,11 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -141,6 +144,12 @@ func TestStructuredTextMatchBounds(t *testing.T) {
 	}
 }
 
+func TestStructuredTextRawSourceLimit(t *testing.T) {
+	if _, err := readTextMatches(context.Background(), make([]byte, maxJSONSource+1), "text/plain; charset=utf-8", "a"); err == nil || !strings.Contains(err.Error(), "text source exceeds") {
+		t.Fatalf("oversized raw text source: %v", err)
+	}
+}
+
 func TestStructuredXMLTrim(t *testing.T) {
 	for _, trim := range []bool{false, true} {
 		got, err := readXML(context.Background(), []byte("<r><v>\n  https://example.invalid/catalog/a \t\n</v></r>"), xmlSchema{Path: []string{"r", "v"}, TextPrefix: "https://example.invalid/", TrimSpace: trim})
@@ -207,5 +216,66 @@ func TestStructuredXMLAmbiguousNamespaces(t *testing.T) {
 func TestStructuredTextWorkLimit(t *testing.T) {
 	if _, err := readTextMatches(context.Background(), []byte(strings.Repeat("a", 65536)), "text/plain; charset=utf-8", `[ab]{1000}c`); err == nil || !strings.Contains(err.Error(), "work") {
 		t.Fatal(err)
+	}
+}
+
+func TestStructuredTextRepeatedWork(t *testing.T) {
+	for _, n := range []int{4096, 8192} {
+		got, err := readTextMatches(context.Background(), []byte(strings.Repeat("a", n)), "text/plain; charset=utf-8", `a*z|a`)
+		if got != nil || err == nil || !strings.Contains(err.Error(), "work") {
+			t.Fatalf("%d: %s %v", n, got, err)
+		}
+	}
+}
+
+func TestStructuredTextPatternSubset(t *testing.T) {
+	for _, pattern := range []string{`a*`, `a?|b`, `(?:)`, `^a`, `a$`, `\ba`, `a\B`, `(?m)^a`, `a*z|`} {
+		if _, _, err := compileTextPattern(pattern); err == nil {
+			t.Fatalf("accepted %q", pattern)
+		}
+	}
+}
+
+func TestStructuredTextReaderParity(t *testing.T) {
+	for _, pattern := range []string{`a+`, `a*z|a`, `(?i)(ab|é)+`, `a(?:b?)`, `https://example\.invalid/[^"\x27\s)]+_orig\.jpg`} {
+		for _, source := range []string{"", "aaab aa", "éABé ab", `<script>https://example.invalid/a_orig.jpg</script><!-- https://example.invalid/b_orig.jpg -->`, "a世ab"} {
+			re := regexp.MustCompile(pattern)
+			want := []string{}
+			for _, index := range re.FindAllIndex([]byte(source), -1) {
+				want = append(want, source[index[0]:index[1]])
+			}
+			encoded, err := json.Marshal(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := readTextMatches(context.Background(), []byte(source), "text/plain; charset=utf-8", pattern)
+			if err != nil || string(got) != string(encoded) {
+				t.Fatalf("%q %q: %s want %s: %v", pattern, source, got, encoded, err)
+			}
+		}
+	}
+}
+
+// Cancel deterministically during regexp reads, independent of scheduler timing.
+type textScanContext struct {
+	context.Context
+	calls   int
+	failure error
+}
+
+func (c *textScanContext) Err() error {
+	c.calls++
+	if c.calls >= 100 {
+		return c.failure
+	}
+	return nil
+}
+func TestStructuredTextSearchCancellation(t *testing.T) {
+	for _, failure := range []error{context.Canceled, context.DeadlineExceeded} {
+		ctx := &textScanContext{Context: context.Background(), failure: failure}
+		got, err := readTextMatches(ctx, []byte(strings.Repeat("a", 8192)), "text/plain; charset=utf-8", `a*z|a`)
+		if got != nil || !errors.Is(err, failure) {
+			t.Fatalf("%s %v", got, err)
+		}
 	}
 }

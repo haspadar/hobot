@@ -14,3 +14,6 @@ Only opt-in structured extraction changes. No URL discovery, resource loading, b
 
 ## Confirmed extension
 A confirmed caller requirement adds opt-in bounded RE2 matching over decoded plain source text, including scripts/comments, without URL loading. Patterns are limited to 1024 bytes, source to 16 MiB, matches to 10000 and aggregate encoded output to 4 MiB; excess fails atomically. XPath expression length increases to 1024 bytes while syntax and work bounds remain unchanged.
+
+## Confirmed review correction
+Use a cumulative rune-read × instruction budget across all suffix searches with per-read cancellation. Reject boundary assertions and nullable patterns. Allow optional CSS exclude on text while preserving concatenation.
