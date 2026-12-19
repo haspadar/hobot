@@ -218,7 +218,11 @@ func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compile
 		}
 	} else {
 		var err error
-		text, err = d.text(ctx, node)
+		excluded, excludeErr := d.matchingSet(ctx, node, c.exclude)
+		if excludeErr != nil {
+			return nil, excludeErr
+		}
+		text, err = d.textExcluding(ctx, node, excluded)
 		if err != nil {
 			return nil, err
 		}
@@ -233,7 +237,7 @@ func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compile
 	return text, b.add(len(text) + 2)
 }
 
-func (d *Document) text(ctx context.Context, node *html.Node) (string, error) {
+func (d *Document) textExcluding(ctx context.Context, node *html.Node, excluded map[*html.Node]bool) (string, error) {
 	var text strings.Builder
 	stack := []*html.Node{node}
 	for len(stack) > 0 {
@@ -242,7 +246,7 @@ func (d *Document) text(ctx context.Context, node *html.Node) (string, error) {
 		if err := d.tick(ctx); err != nil {
 			return "", err
 		}
-		if n.Type == html.ElementNode && (n.Data == "script" || n.Data == "style" || n.Data == "template") {
+		if excluded[n] || n.Type == html.ElementNode && (n.Data == "script" || n.Data == "style" || n.Data == "template") {
 			continue
 		}
 		if n.Type == html.TextNode {

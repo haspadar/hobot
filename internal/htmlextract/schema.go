@@ -233,7 +233,10 @@ func (c *compiled) compileReadyOptions(s Schema) error {
 	if (s.Pointer != "" || s.ValueType != "" || s.ItemsType != "") && c.kind != "json_assignment" && c.kind != "json_script" {
 		return fmt.Errorf("assignment requires json_assignment")
 	}
-	if (s.Exclude != "" || s.StopBefore != "") && c.kind != "spaced_text" {
+	if s.Exclude != "" && c.kind != "text" && c.kind != "spaced_text" {
+		return fmt.Errorf("exclude requires text or spaced_text")
+	}
+	if s.StopBefore != "" && c.kind != "spaced_text" {
 		return fmt.Errorf("exclude and stop_before require spaced_text")
 	}
 	if c.kind == "json_assignment" || c.kind == "json_script" {

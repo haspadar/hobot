@@ -79,6 +79,42 @@
                     },
                     "body_encoding": "base64"
                   }
+                },
+                "xmlTexts": {
+                  "value": {
+                    "mode": "plain",
+                    "request": {
+                      "url": "http://127.0.0.1:8081/sitemap.xml.gz"
+                    },
+                    "results": {
+                      "locations": {
+                        "type": "xml_value",
+                        "xml_schema": {
+                          "path": [
+                            "urlset",
+                            "url",
+                            "loc"
+                          ],
+                          "namespace": "http://www.sitemaps.org/schemas/sitemap/0.9",
+                          "text_prefix": "https://example.invalid/catalog/"
+                        }
+                      }
+                    }
+                  }
+                },
+                "sourceMatches": {
+                  "value": {
+                    "mode": "plain",
+                    "request": {
+                      "url": "http://127.0.0.1:8081/page"
+                    },
+                    "results": {
+                      "images": {
+                        "type": "regex_matches",
+                        "pattern": "[A-Za-z0-9._/-]+_orig\\.jpg"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -518,7 +554,7 @@
           "xpath": {
             "type": "string",
             "description": "Bounded element-path XPath subset, at most 256 UTF-8 bytes; no namespaces, variables, unions or extensions. The runtime validates allowed axes/functions. Mutually exclusive with a nonempty selector.",
-            "maxLength": 256
+            "maxLength": 1024
           },
           "all": {
             "type": "boolean",
@@ -569,7 +605,7 @@
           "exclude": {
             "type": "string",
             "maxLength": 256,
-            "description": "CSS subtrees to omit for spaced_text"
+            "description": "CSS descendant subtrees to omit for text or spaced_text; text preserves concatenation"
           },
           "stop_before": {
             "type": "string",
@@ -727,6 +763,12 @@
               "type",
               "pointer"
             ]
+          },
+          {
+            "$ref": "#/components/schemas/XMLSelection"
+          },
+          {
+            "$ref": "#/components/schemas/TextMatchesSelection"
           }
         ]
       },
@@ -1098,7 +1140,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Send one JSON object, at most 1 MiB. Unknown fields are rejected. Use either request or requests. Plain defaults to the final response body and accepts only named json_value/html_value extraction. Browser requires request with one GET and no body, and accepts only Accept, Accept-Language and User-Agent headers. Nonempty plain steps/result are rejected. Explicit null and empty-value handling follows Go decoding; clients should omit unused options. Runtime checks also enforce cross-field eligibility, saved response references, header syntax and UTF-8 byte limits; schema validation alone is not a guarantee of acceptance.",
+        "description": "Send one JSON object, at most 1 MiB. Unknown fields are rejected. Use either request or requests. Plain defaults to the final response body and accepts only named json_value/html_value/xml_value extraction. Browser requires request with one GET and no body, and accepts only Accept, Accept-Language and User-Agent headers. Nonempty plain steps/result are rejected. Explicit null and empty-value handling follows Go decoding; clients should omit unused options. Runtime checks also enforce cross-field eligibility, saved response references, header syntax and UTF-8 byte limits; schema validation alone is not a guarantee of acceptance.",
         "oneOf": [
           {
             "required": [
@@ -1492,6 +1534,69 @@
         "required": [
           "error"
         ]
+      },
+      "XMLSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "xml_schema"
+        ],
+        "properties": {
+          "type": {
+            "const": "xml_value"
+          },
+          "xml_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "namespace": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "text_prefix": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "trim_space": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        }
+      },
+      "TextMatchesSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "pattern"
+        ],
+        "properties": {
+          "type": {
+            "const": "regex_matches"
+          },
+          "pattern": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Nonempty unanchored RE2 matches only: no boundary assertions or nullable patterns. At most 4096 compiled instructions; shared 16777216 instruction-rune search budget including repeated reads and per-read cancellation. Limits fail atomically"
+          }
+        }
       }
     }
   }
