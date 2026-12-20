@@ -15,8 +15,9 @@ import (
 const maxExtractInput = 8 << 20
 
 type extractionRequest struct {
-	HTML    *string         `json:"html"`
-	Results namedSelections `json:"results"`
+	HTMLMaxNodes int             `json:"html_max_nodes,omitempty"`
+	HTML         *string         `json:"html"`
+	Results      namedSelections `json:"results"`
 }
 
 func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
@@ -53,7 +54,7 @@ func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "HTML source too large")
 		return
 	}
-	operation := Operation{Results: request.Results}
+	operation := Operation{Results: request.Results, HTMLMaxNodes: request.HTMLMaxNodes}
 	if err := operation.validateSelections(nil); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -61,7 +62,7 @@ func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	document, err := htmlextract.Parse(ctx, *request.HTML)
+	document, err := htmlextract.ParseWithNodeLimit(ctx, *request.HTML, request.HTMLMaxNodes)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return

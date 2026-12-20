@@ -197,7 +197,7 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 					var text []byte
 					text, htmlErr = io.ReadAll(io.LimitReader(decoded, htmlextract.MaxSource+1))
 					if htmlErr == nil {
-						htmlDocument, htmlErr = htmlextract.Parse(ctx, string(text))
+						htmlDocument, htmlErr = htmlextract.ParseWithNodeLimit(ctx, string(text), o.HTMLMaxNodes)
 					}
 				}
 			}

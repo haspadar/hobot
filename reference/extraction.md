@@ -30,7 +30,7 @@ Use named `results` with `type: "html_value"` to extract JSON from the final pla
 
 A successful fetch returns `{"status":200,"headers":{...},"results":{"products":[{"name":"Pear","price":17,"url":"/pear","photo":"pear.jpg"}]}}`. There is no `body` or implicit second copy of the HTML. `html_value` requires a named selection; `result`, `pointer`, selection-level `selector`, `from` and `body_encoding` cannot combine with it. Other named result types can be requested explicitly alongside it, sharing the existing aggregate output limit
 
-For offline extraction, replace the operation envelope with `{"html":"<article class=product>...</article>","results":{...}}` and post to `/extract` using `Content-Type: application/json`. Success is `{"results":{...}}`, without an invented upstream status or headers. Only `html` and 1–8 named `html_value` results are accepted. This endpoint uses no fetcher, proxy, solver or browser. It works in the normal server, whose Chromium process still starts only on a browser request
+For offline extraction, replace the operation envelope with `{"html":"<article class=product>...</article>","results":{...}}` and post to `/extract` using `Content-Type: application/json`. Success is `{"results":{...}}`, without an invented upstream status or headers. `html`, 1–8 named `html_value` results and optional `html_max_nodes` are accepted. This endpoint uses no fetcher, proxy, solver or browser. It works in the normal server, whose Chromium process still starts only on a browser request
 
 | Schema option | Meaning |
 | --- | --- |
@@ -156,3 +156,49 @@ For single `text` with pattern, `match_all:true` returns all nonoverlapping matc
 `text` also accepts `stop_before`: traversal starts after the selected subtree and ends before the first later matching CSS element within the current record. With `br_newline:true` and stop_before, paragraph boundaries as well as br emit newlines; other inline content concatenates. Paragraph boundaries can produce leading, trailing or consecutive newlines. Without stop_before only selected descendants are read. Whole-string remove_pattern and match_all reserve twice `(text bytes + 1) × instructions` from the shared pattern budget and check cancellation before and after bounded execution
 
 For `text`, `preserve_whitespace:true` retains source whitespace exactly after DOM entity decoding and exclusion, without trimming edges. It combines with `br_newline`, pattern and ranges. For example `<p>A  B <br>C &nbsp; Town</p>` yields `A  B \nC \u00a0 Town` with both flags enabled
+
+## Explicit inert assignment carriers
+
+The default `json_assignment` accepts strict JSON directly. Set `wrapper:"json_parse_stringify"` to require exactly `JSON.parse(JSON.stringify(<strict JSON>))`. Only ASCII whitespace between fixed tokens is allowed; comments inside the wrapper, alternate calls, extra arguments and trailing expressions are rejected. No JavaScript runs. This option reads the literal JSON, without JavaScript roundtrip coercion or precision loss. Existing pointer/type checks, bounds and duplicate detection apply, including across scripts with `search_all:true`. A direct JSON value fails when this wrapper is requested
+
+For this synthetic page:
+
+```html
+<script>context.locationData = JSON.parse(JSON.stringify({"id":1,"breadcrumbs":[{"name":"A"}]}));</script>
+```
+
+Post to `/extract`:
+
+```json
+{"html":"<script>context.locationData = JSON.parse(JSON.stringify({\"id\":1,\"breadcrumbs\":[{\"name\":\"A\"}]}));</script>","results":{"location":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"context.locationData","wrapper":"json_parse_stringify","search_all":true}}}}
+```
+
+Response: `{"results":{"location":{"id":1,"breadcrumbs":[{"name":"A"}]}}}`
+
+Post to `/fetch` when a local fixture serves the same HTML:
+
+```json
+{"request":{"url":"http://127.0.0.1:8081/location"},"results":{"location":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"context.locationData","wrapper":"json_parse_stringify","search_all":true}}}}
+```
+
+The fetch response includes upstream status and headers plus the same `results`, without source HTML
+
+For a single `let photos = [{"pfile":"a"}];` declaration, explicitly select `declaration:"let"`. This requires a simple ASCII identifier, one declarator and a terminating semicolon. Independent code after the semicolon remains inert. `const`, `var`, comma declarators, missing semicolons and repeated assignments fail. Without the option declarations remain unsupported. The option can combine with the explicit wrapper
+
+Post to `/extract`:
+
+```json
+{"html":"<script>let photos = [{\"pfile\":\"a\"}]; run();</script>","results":{"photos":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"photos","declaration":"let","value_type":"array"}}}}
+```
+
+Post to `/fetch`:
+
+```json
+{"request":{"url":"http://127.0.0.1:8081/photos"},"results":{"photos":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"photos","declaration":"let","value_type":"array"}}}}
+```
+
+Both return `results.photos` equal to `[{"pfile":"a"}]`. Unknown carrier option values and options on other types fail schema validation
+
+## Larger bounded documents
+
+Both `/fetch` and `/extract` accept top-level `html_max_nodes` with named `html_value` results. Omitted or zero uses the existing 50000 token/node limit; explicit integers 1–100000 change only the token and DOM node budget for that request. For example add `"html_max_nodes":75000` alongside `request` or `html` and `results` in the requests above. Both token count and parsed DOM node count must fit. Source bytes, DOM depth, work, output and deadline limits remain unchanged. Values outside 0–100000 and use without named HTML results fail validation before fetching
