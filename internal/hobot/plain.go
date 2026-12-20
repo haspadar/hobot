@@ -217,7 +217,7 @@ func (f *PlainFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 				if parseErr != nil {
 					return nil, parseErr
 				}
-				return parsed.Read(ctx, *selection.Pointer, maxOutput)
+				return readJSONSelection(ctx, parsed, selection)
 			})
 		}
 		if err := ctx.Err(); err != nil {

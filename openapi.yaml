@@ -115,6 +115,41 @@
                       }
                     }
                   }
+                },
+                "optionalJSON": {
+                  "summary": "Alternative JSON fields from one response",
+                  "value": {
+                    "request": {
+                      "url": "https://example.com/api"
+                    },
+                    "results": {
+                      "data": {
+                        "type": "json_value",
+                        "pointer": "/data",
+                        "optional": true
+                      },
+                      "errors": {
+                        "type": "json_value",
+                        "pointer": "/errors",
+                        "optional": true
+                      }
+                    }
+                  }
+                },
+                "browserRegex": {
+                  "summary": "Ordered matches in final DOM",
+                  "value": {
+                    "mode": "browser",
+                    "request": {
+                      "url": "https://example.com/gallery"
+                    },
+                    "results": {
+                      "gallery": {
+                        "type": "regex_matches",
+                        "pattern": "https://example[.]com/images/[a-z]+[.]jpg"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -695,6 +730,16 @@
               "let"
             ],
             "description": "Explicit single let declaration with a simple assignment name, strict JSON and required semicolon"
+          },
+          "html_text_paths": {
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "description": "Relative RFC6901 paths; * selects array elements. Convert selected HTML strings to spaced_text, preserving missing and null fields. Bounded traversal and aggregate HTML budgets apply."
           }
         },
         "additionalProperties": false,
@@ -806,6 +851,21 @@
                 "type": "string",
                 "description": "RFC 6901 JSON Pointer. Empty selects the whole document; URI fragment form is unsupported.",
                 "pattern": "^(?:/(?:[^~/]|~[01])*)*$"
+              },
+              "optional": {
+                "type": "boolean",
+                "default": false,
+                "description": "Return null only for absent members or out-of-range array indices. Invalid JSON and incompatible traversal remain errors."
+              },
+              "html_text_paths": {
+                "type": "array",
+                "maxItems": 16,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "maxLength": 1024
+                },
+                "description": "Relative RFC6901 paths; * selects array elements. Convert selected HTML strings to spaced_text, preserving missing and null fields. Bounded traversal and aggregate HTML budgets apply."
               }
             },
             "additionalProperties": false,
@@ -897,6 +957,21 @@
                 "description": "Saved response name",
                 "minLength": 1,
                 "maxLength": 64
+              },
+              "optional": {
+                "type": "boolean",
+                "default": false,
+                "description": "Return null only for absent members or out-of-range array indices. Invalid JSON and incompatible traversal remain errors."
+              },
+              "html_text_paths": {
+                "type": "array",
+                "maxItems": 16,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "maxLength": 1024
+                },
+                "description": "Relative RFC6901 paths; * selects array elements. Convert selected HTML strings to spaced_text, preserving missing and null fields. Bounded traversal and aggregate HTML budgets apply."
               }
             },
             "additionalProperties": false,
@@ -934,6 +1009,9 @@
                 }
               }
             ]
+          },
+          {
+            "$ref": "#/components/schemas/TextMatchesSelection"
           }
         ]
       },

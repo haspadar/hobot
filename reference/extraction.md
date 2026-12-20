@@ -135,7 +135,7 @@ Reproduce charset, gzip-file, namespace, ordered text, 7–8 MiB / 50,000-elemen
 
 ### Bounded raw text matches
 
-Plain named `regex_matches` accepts `pattern`, a nonempty RE2 expression of at most 1024 UTF-8 bytes. For example, `{"type":"regex_matches","pattern":"[A-Za-z0-9._/-]+_orig\\.jpg"}` returns complete non-overlapping matches in source order, including strings inside comments and inline scripts. Capture groups do not change the returned values. Boundary assertions (anchors and word boundaries) and patterns capable of matching empty text are rejected; no matches return `[]`
+Plain and browser named `regex_matches` accept `pattern`, a nonempty RE2 expression of at most 1024 UTF-8 bytes. For example, `{"type":"regex_matches","pattern":"[A-Za-z0-9._/-]+_orig\\.jpg"}` returns complete non-overlapping matches in source order, including strings inside comments and inline scripts. Capture groups do not change the returned values. Boundary assertions (anchors and word boundaries) and patterns capable of matching empty text are rejected; no matches return `[]`
 
 HTTP-decoded source is charset-decoded using the same standard detector as HTML. Both input and decoded text are bounded to 16 MiB. At most 10,000 matches and 4 MiB encoded JSON across named results are allowed; excess fails atomically without truncation. Patterns compile to at most 4096 RE2 instructions. Before searching, `(decoded source bytes + 1) × compiled instruction count` must not exceed 16,777,216 work units; this conservative limit can reject large sources below the byte limit. During search, every rune-reader call (including lookahead, EOF and repeated suffix reads) charges the compiled instruction count against one shared 16,777,216-unit budget. Cancellation is checked on every call; any reader limit or cancellation fails atomically, without background goroutines. Patterns use Go's bounded RE2 engine with no backreferences or lookaround. Matches never trigger URL requests or script execution. This selection is unavailable in browser/offline extraction. Reproduce with `go test ./internal/hobot -run TestStructuredText -count=1`
 
@@ -202,3 +202,9 @@ Both return `results.photos` equal to `[{"pfile":"a"}]`. Unknown carrier option 
 ## Larger bounded documents
 
 Both `/fetch` and `/extract` accept top-level `html_max_nodes` with named `html_value` results. Omitted or zero uses the existing 50000 token/node limit; explicit integers 1–100000 change only the token and DOM node budget for that request. For example add `"html_max_nodes":75000` alongside `request` or `html` and `results` in the requests above. Both token count and parsed DOM node count must fit. Source bytes, DOM depth, work, output and deadline limits remain unchanged. Values outside 0–100000 and use without named HTML results fail validation before fetching
+
+`json_script` and named `json_value` accept `html_text_paths`, up to 16 unique RFC6901 paths relative to the selected JSON value. `*` selects array elements only; use canonical indices for individual elements. Missing fields or null remain unchanged; non-null leaves must be strings and incompatible intermediate types fail. Selected strings use inert `spaced_text` conversion (scripts, styles, templates and comments contribute no text), preserving other fields and exact JSON numbers. Limits per transformation: 1024 bytes and 32 tokens per path, 100000 traversal visits, 1024 strings, 4 MiB aggregate HTML, 50000 DOM nodes and 2000000 HTML work units. Existing HTML depth, cancellation and JSON output limits apply. Overlapping paths are evaluated in supplied order
+
+```json
+{"type":"json_value","pointer":"/full_profile","html_text_paths":["/profile/tx","/reviews/reviews/*/ed","/reviews/reviews/*/r"]}
+```
