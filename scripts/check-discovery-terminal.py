@@ -284,10 +284,15 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
             if exercise:
                 assert "▼ Proxies" in terminal.text and "▼ Headers" in terminal.text, terminal.text
                 terminal.click("HTTP")
-                terminal.wait(lambda text: "curl -sS" in text and "▼" in text)
+                terminal.wait(lambda text: "[ Copy JSON ]" in text and "▶ curl" in text)
+                assert "[ Copy curl ]" in terminal.text and "curl -sS" not in terminal.text
+                terminal.click("▶ curl")
+                terminal.wait(lambda text: "curl -sS" in text and "▼ curl" in text)
+                terminal.click("▼ curl")
+                terminal.wait(lambda text: "▶ curl" in text and "curl -sS" not in text)
+                terminal.click("HTTP")
                 # Native wheel, arrows, Enter and d work on the completed report.
                 # Collapse the selectable detail rows before moving to the next attempt.
-                terminal.send(b"\r")
                 terminal.wait(lambda text: any("▶" in line and "HTTP" in line for line in text.splitlines()))
                 terminal.send(b"\x1b[B\r")
                 terminal.wait(lambda text: any("▼" in line and "TLS profile" in line for line in text.splitlines()))

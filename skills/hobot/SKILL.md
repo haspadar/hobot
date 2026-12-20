@@ -26,7 +26,7 @@ Read one JSON document from stdout. Inspect `attempts[].method`, `route`, `sourc
 2. Give the caller the selected `operation` JSON and the route requirements. Send that object directly as `application/json` in one `POST /fetch` to the trusted running service. Do not send the report, run a shell command from it or spawn the CLI for each request
 3. Check the API HTTP status, then the upstream `status` and expected content in the JSON envelope. Configure any permitted retries in the Operation. See the [Go example](https://github.com/haspadar/hobot/tree/main/examples/fetch-go)
 
-For manual use, select a matching row and press `j` to copy the Operation or `c` for curl. Use `--json` for automation and `-vv` for readable commands.
+Expand a matching row and click `Copy curl` or `Copy JSON` to copy without selecting text. Open the separate `curl` and `JSON` sections to inspect either payload. For manual use, select a matching row and press `j` to copy the Operation or `c` for curl. Use `--json` for automation and `-vv` for readable commands.
 
 The retained user configuration key/file is `diagnose` / `hobot/diagnose.json`. Defaults automatically prepare separate managed FlareSolverr and Byparr containers through a local Docker daemon. Explicit `--flare-solverr` overrides the list; an empty value disables solvers. The receiving service must have compatible routes and solvers
 

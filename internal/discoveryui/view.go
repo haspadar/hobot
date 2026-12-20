@@ -157,14 +157,7 @@ func (v *View) Update(model Model) { v.mu.Lock(); v.model = model; v.mu.Unlock()
 func (v *View) input(event *tcell.EventKey) *tcell.EventKey {
 	m := v.snapshot()
 	if event.Rune() == 'c' || event.Rune() == 'j' {
-		block := v.blocks[v.tree.GetCurrentNode()]
-		value := block.Command
-		if event.Rune() == 'j' {
-			value = block.JSON
-		}
-		if v.screen != nil && block.Command != "" && value != "" {
-			v.screen.SetClipboard([]byte(value))
-		}
+		v.copyPayload(v.tree.GetCurrentNode(), event.Rune())
 		return nil
 	}
 	if event.Key() != tcell.KeyCtrlC && event.Rune() != 0 {
@@ -201,12 +194,7 @@ func (v *View) details(n *tview.TreeNode, block Block) {
 	if exists && v.renderedWidth == v.width && old.Label == block.Label && old.Tone == block.Tone && old.Command == block.Command && old.JSON == block.JSON && slices.Equal(old.Details, block.Details) {
 		return
 	}
-	for _, child := range n.GetChildren() {
-		if child == v.tree.GetCurrentNode() {
-			v.tree.SetCurrentNode(n)
-		}
-		delete(v.blocks, child)
-	}
+	expanded := v.clearDetails(n)
 	v.blocks[n] = block
 	color := tcell.ColorDefault
 	if v.color {
@@ -227,17 +215,12 @@ func (v *View) details(n *tview.TreeNode, block Block) {
 		v.labels[n] += hint
 	}
 	v.mark(n)
-	children := make([]*tview.TreeNode, 0, len(block.Details))
-	lines := append([]string(nil), block.Details...)
+	var children []*tview.TreeNode
 	if block.Command != "" {
-		lines = append(lines, "curl:\n"+block.Command, "JSON:\n"+prettyJSON(block.JSON))
+		children = v.payloadControls(block, expanded)
 	}
-	for _, detail := range lines {
-		for _, line := range tview.WordWrap(tview.Escape(detail), max(1, v.width-8)) {
-			child := tview.NewTreeNode(line).SetTextStyle(tcell.StyleDefault).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true))
-			v.blocks[child] = block
-			children = append(children, child)
-		}
+	for _, detail := range block.Details {
+		children = append(children, v.detailLines(block, detail, 8)...)
 	}
 	n.SetChildren(children)
 }
