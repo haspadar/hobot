@@ -22,6 +22,7 @@ type diagnosticTrace struct {
 	phaseChanged  func(string)
 	status        int
 	headers       http.Header
+	finalURL      string
 	hops          []diagnosticHop
 	refused       bool
 	unsafe        bool
@@ -47,6 +48,7 @@ func diagnosticPhase(ctx context.Context, phase string) {
 func (t *diagnosticTrace) response(raw string, status int, headers http.Header) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.finalURL = raw
 	t.status = status
 	t.headers = headers.Clone()
 	t.hops = append(t.hops, diagnosticHop{URL: diagnosticURL(raw), Status: status})

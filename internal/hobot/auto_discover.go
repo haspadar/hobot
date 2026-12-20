@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -46,6 +47,7 @@ type discoveryReport struct {
 	Method             string             `json:"method,omitempty"`
 	Operation          *Operation         `json:"operation,omitempty"`
 	StopReason         string             `json:"stop_reason,omitempty"`
+	confirmedTarget    string
 	proxyCount         int
 	proxyUnavailable   bool
 	URLRedacted        bool `json:"url_redacted,omitempty"`
@@ -93,7 +95,12 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 	}
 	stages = append(stages, stage{method: "browser"})
 	report := discoveryReport{Attempts: make([]discoveryAttempt, 0, len(stages))}
+	attemptTargets := []string{}
 	dead := make(map[string]bool)
+	seen := make(map[string]bool)
+	key := func(target, method, route, solver string) string {
+		return target + "\n" + method + "\n" + route + "\n" + solver
+	}
 	total := 0
 	for _, candidate := range stages {
 		for _, route := range routes {
@@ -103,7 +110,8 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 		}
 	}
 	r.observe(discoveryPlan{total: total})
-	for stageIndex, stage := range stages {
+	for stageIndex := 0; stageIndex < len(stages); stageIndex++ {
+		stage := stages[stageIndex]
 		for _, route := range routes {
 			if reason := discoveryStop(ctx); reason != "" {
 				report.StopReason = reason
@@ -112,6 +120,11 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			if dead[route] || !r.routeSupports(route, stage.method) {
 				continue
 			}
+			candidateKey := key(target, stage.method, route, stage.solver.URL)
+			if seen[candidateKey] {
+				continue
+			}
+			seen[candidateKey] = true
 			transport, operation := discoveryOperation(stage.method, route, target)
 			defaults.apply(&operation)
 			if transport != "flaresolverr" {
@@ -123,6 +136,13 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			}
 			result := r.discoverStage(ctx, stage.method, transport, operation, checks, stage.solver)
 			report.Attempts = append(report.Attempts, result.Attempts...)
+			checked := target
+			if result.confirmedTarget != "" {
+				checked = result.confirmedTarget
+			}
+			for range result.Attempts {
+				attemptTargets = append(attemptTargets, checked)
+			}
 			if result.proxyUnavailable {
 				dead[route] = true
 				for _, pending := range stages[stageIndex+1:] {
@@ -142,6 +162,33 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			}
 			if report.StopReason != "" {
 				return report
+			}
+			if next := result.confirmedTarget; next != "" && next != target {
+				seen[key(next, stage.method, route, stage.solver.URL)] = true
+				target = next
+				report.Method, report.Operation = "", nil
+				for i := range report.Attempts {
+					item := &report.Attempts[i]
+					if attemptTargets[i] != target {
+						item.Superseded = true
+						item.Operation = nil
+						item.Command = ""
+					} else if item.Outcome == "success" && report.Method == "" {
+						report.Method, report.Operation = item.Method, item.Operation
+					}
+				}
+				r.observe(discoveryTargetChanged{attempts: report.Attempts})
+				total = len(report.Attempts)
+				for _, pending := range stages {
+					for _, pendingRoute := range routes {
+						if !dead[pendingRoute] && r.routeSupports(pendingRoute, pending.method) && !seen[key(target, pending.method, pendingRoute, pending.solver.URL)] {
+							total++
+						}
+					}
+				}
+				r.observe(discoveryPlan{total: total})
+				stageIndex = -1
+				break
 			}
 		}
 	}
@@ -204,6 +251,8 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 }
 
 func (r diagnosticRun) discoverStage(ctx context.Context, method, transport string, operation Operation, checks discoveryContentChecks, solver diagnosticSolver) (report discoveryReport) {
+	var trace *diagnosticTrace
+	confirmedTarget := ""
 	item := discoveryAttempt{Method: method, Route: "direct", Outcome: "error"}
 	if operation.Proxy != "" {
 		item.Route = "proxy:" + operation.Proxy
@@ -216,8 +265,13 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		operation.Request.Cloudflare = false
 		operation.Request.Solver = solverName(solver)
 	}
-	defer func() { report.Attempts = []discoveryAttempt{item} }()
-	trace := &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser", phaseChanged: func(phase string) { r.observe(discoveryPhase{phase: phase}) }}
+	defer func() {
+		if item.FinalURL != "" {
+			report.confirmedTarget = confirmedTarget
+		}
+		report.Attempts = []discoveryAttempt{item}
+	}()
+	trace = &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser", phaseChanged: func(phase string) { r.observe(discoveryPhase{phase: phase}) }}
 	r.observe(discoveryAttemptStarted{item: item, trace: trace})
 	defer func() { r.observe(discoveryAttemptFinished{item: item}) }()
 	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), discoveryAttemptTimeout(transport, operation))
@@ -227,7 +281,22 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	trace.mu.Lock()
 	refused, unsafe, childTarget := trace.refused, trace.unsafe, trace.childTarget
 	item.SourceStatus = trace.status
+	if len(trace.hops) > 1 {
+		item.Hops = append([]diagnosticHop(nil), trace.hops...)
+		item.InitialURL = diagnosticURL(operation.Request.URL)
+	}
+	finalURL := trace.finalURL
 	trace.mu.Unlock()
+	if err == nil && len(item.Hops) > 1 && validURL(finalURL) && item.SourceStatus >= 200 && item.SourceStatus < 600 && hasHTTPRedirect(item.Hops) {
+		confirmedTarget = finalURL
+		item.FinalURL = diagnosticURL(finalURL)
+		original, _ := url.Parse(operation.Request.URL)
+		final, _ := url.Parse(finalURL)
+		if !sameOrigin(original, final) {
+			operation.Request.Headers = nil
+		}
+		operation.Request.URL = finalURL
+	}
 	if item.SourceStatus == 0 {
 		item.SourceStatus = result.Status
 	}
@@ -302,6 +371,19 @@ func writeDiscoveryReport(out io.Writer, report discoveryReport, asJSON bool) er
 		}
 	}
 	for i, item := range report.Attempts {
+		if _, err := fmt.Fprintf(out, "URL: %s\n", item.InitialURL); err != nil {
+			return err
+		}
+		for _, hop := range item.Hops {
+			if _, err := fmt.Fprintf(out, "  %d %s\n", hop.Status, hop.URL); err != nil {
+				return err
+			}
+		}
+		if item.FinalURL != "" {
+			if _, err := fmt.Fprintf(out, "Final URL: %s\n", item.FinalURL); err != nil {
+				return err
+			}
+		}
 		status := "unknown"
 		if item.SourceStatus != 0 {
 			status = fmt.Sprint(item.SourceStatus)
@@ -337,4 +419,13 @@ func discoveryAttemptTimeout(transport string, operation Operation) time.Duratio
 		timeout += time.Duration(shipped.SolverAttempts)*shipped.SolverTimeout.Duration + time.Duration(shipped.SolverAttempts-1)*shipped.SolverBackoff.Duration
 	}
 	return timeout
+}
+
+func hasHTTPRedirect(hops []diagnosticHop) bool {
+	for _, hop := range hops[:len(hops)-1] {
+		if hop.Status == 301 || hop.Status == 302 || hop.Status == 303 || hop.Status == 307 || hop.Status == 308 {
+			return true
+		}
+	}
+	return false
 }

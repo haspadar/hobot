@@ -60,3 +60,11 @@ Interactive attempt rows separate the method (HTTP, TLS profile, Solver or Chrom
 Cloudflare discovery reserves the shipped solver attempt timeouts and backoffs in addition to `request_defaults.timeout_ms`. The source exchange receives the full request timeout after solving. The shared discovery budget and cancellation still bound both phases. Successful replay Operations include the combined timeout capped at the service limit of 300000ms; this is a total replay budget shared by the solver, retries, backoffs and source exchange. For large request timeouts the cap can leave less source time on replay than during discovery. Ordinary methods and control fixtures keep their existing deadlines.
 
 Deprecated `request.cloudflare: true` remains accepted on input and uses `serve.flare_solverr`, including the Compose FlareSolverr endpoint. Discovery exports only the selected `request.solver` alias. An explicit discovery endpoint conflicting with an existing `flag` alias is rejected; register a matching named endpoint first.
+
+### Confirmed HTTP redirects during discovery
+
+Discovery uses the confirmed final URL of a completed HTTP redirect chain for transport search, including earlier methods tested only on the original URL. Each method, solver and route is tested at most once per URL; a method that completed the chain already counts as tested at its final URL. A refusal alone never changes the URL, and failed or looping chains do not provide a confirmed target. Target validation, redirect limits, deadlines, cancellation and credential isolation remain enforced. Client configuration is never updated automatically.
+
+For attempts with a recorded response chain, JSON and verbose text reports include `initial_url` and `hops` (URL and HTTP status), plus `final_url` when the chain completed. Attempts without a chain omit these fields. Query strings, fragments and user information remain hidden. Successful operations and service commands use the tested final URL; a final URL requiring redaction has no command. Use only authorized GET fixtures when verifying this behavior.
+
+When the target changes after an earlier success, older attempts remain in history with `superseded: true` and no operation or command. The selected method, top-level operation and completion hints describe the current target only.
