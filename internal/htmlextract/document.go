@@ -35,6 +35,25 @@ func (r contextReader) Read(p []byte) (int, error) {
 // Parse bounds tokens before building the HTML5 tree, then checks actual DOM depth.
 // HTML5 error recovery is intentional; malformed HTML is not a schema error.
 func Parse(ctx context.Context, source string) (*Document, error) {
+	return ParseWithNodeLimit(ctx, source, 0)
+}
+
+// ValidateNodeLimit bounds the optional token and DOM node budget.
+func ValidateNodeLimit(limit int) error {
+	if limit < 0 || limit > 100000 {
+		return fmt.Errorf("html_max_nodes must be between 0 and 100000")
+	}
+	return nil
+}
+
+// ParseWithNodeLimit changes only token/node bounds; all other budgets remain fixed.
+func ParseWithNodeLimit(ctx context.Context, source string, limit int) (*Document, error) {
+	if err := ValidateNodeLimit(limit); err != nil {
+		return nil, err
+	}
+	if limit == 0 {
+		limit = maxNodes
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -52,8 +71,8 @@ func Parse(ctx context.Context, source string) (*Document, error) {
 			}
 			break
 		}
-		if count >= maxNodes {
-			return nil, fmt.Errorf("HTML exceeds %d tokens", maxNodes)
+		if count >= limit {
+			return nil, fmt.Errorf("HTML exceeds %d tokens", limit)
 		}
 	}
 	root, err := html.Parse(contextReader{ctx, strings.NewReader(source)})
@@ -75,8 +94,8 @@ func Parse(ctx context.Context, source string) (*Document, error) {
 		stack = stack[:len(stack)-1]
 		count++
 		order[e.node] = count
-		if count > maxNodes || e.depth > maxDepth {
-			return nil, fmt.Errorf("HTML exceeds %d nodes or depth %d", maxNodes, maxDepth)
+		if count > limit || e.depth > maxDepth {
+			return nil, fmt.Errorf("HTML exceeds %d nodes or depth %d", limit, maxDepth)
 		}
 		for child := e.node.LastChild; child != nil; child = child.PrevSibling {
 			stack = append(stack, entry{child, e.depth + 1})

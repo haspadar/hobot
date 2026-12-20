@@ -24,6 +24,7 @@ const (
 )
 
 type Operation struct {
+	HTMLMaxNodes int `json:"html_max_nodes,omitempty"`
 	// singleRequest preserves the accepted wire form on an execution copy.
 	singleRequest bool
 
@@ -295,6 +296,12 @@ func (o Operation) validateBrowser() error {
 }
 
 func (o Operation) validateSelections(sources map[string]bool) error {
+	if err := htmlextract.ValidateNodeLimit(o.HTMLMaxNodes); err != nil {
+		return err
+	}
+	if o.HTMLMaxNodes != 0 && !hasHTMLSelections(o.Results) {
+		return fmt.Errorf("html_max_nodes requires named html_value results")
+	}
 	if o.Results == nil {
 		return o.singleResult().validate(sources, false, o.Mode)
 	}

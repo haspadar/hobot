@@ -30,7 +30,7 @@ Use named `results` with `type: "html_value"` to extract JSON from the final pla
 
 A successful fetch returns `{"status":200,"headers":{...},"results":{"products":[{"name":"Pear","price":17,"url":"/pear","photo":"pear.jpg"}]}}`. There is no `body` or implicit second copy of the HTML. `html_value` requires a named selection; `result`, `pointer`, selection-level `selector`, `from` and `body_encoding` cannot combine with it. Other named result types can be requested explicitly alongside it, sharing the existing aggregate output limit
 
-For offline extraction, replace the operation envelope with `{"html":"<article class=product>...</article>","results":{...}}` and post to `/extract` using `Content-Type: application/json`. Success is `{"results":{...}}`, without an invented upstream status or headers. Only `html` and 1–8 named `html_value` results are accepted. This endpoint uses no fetcher, proxy, solver or browser. It works in the normal server, whose Chromium process still starts only on a browser request
+For offline extraction, replace the operation envelope with `{"html":"<article class=product>...</article>","results":{...}}` and post to `/extract` using `Content-Type: application/json`. Success is `{"results":{...}}`, without an invented upstream status or headers. `html`, 1–8 named `html_value` results and optional `html_max_nodes` are accepted. This endpoint uses no fetcher, proxy, solver or browser. It works in the normal server, whose Chromium process still starts only on a browser request
 
 | Schema option | Meaning |
 | --- | --- |
@@ -198,3 +198,7 @@ Post to `/fetch`:
 ```
 
 Both return `results.photos` equal to `[{"pfile":"a"}]`. Unknown carrier option values and options on other types fail schema validation
+
+## Larger bounded documents
+
+Both `/fetch` and `/extract` accept top-level `html_max_nodes` with named `html_value` results. Omitted or zero uses the existing 50000 token/node limit; explicit integers 1–100000 change only the token and DOM node budget for that request. For example add `"html_max_nodes":75000` alongside `request` or `html` and `results` in the requests above. Both token count and parsed DOM node count must fit. Source bytes, DOM depth, work, output and deadline limits remain unchanged. Values outside 0–100000 and use without named HTML results fail validation before fetching

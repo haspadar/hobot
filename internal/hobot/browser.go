@@ -188,7 +188,7 @@ func browse(ctx context.Context, operation Operation, base64Limit int) (Result, 
 	diagnosticPhase(ctx, "extraction")
 	result = document.latest(result)
 	if operation.Results != nil {
-		return readBrowserNamedResults(ctx, result, operation.Results, sources)
+		return readBrowserNamedResults(ctx, result, operation.Results, sources, operation.HTMLMaxNodes)
 	}
 	return readPage(ctx, result, selection)
 }

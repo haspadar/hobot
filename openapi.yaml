@@ -1187,6 +1187,13 @@
             "minimum": 0,
             "maximum": 30000,
             "description": "Plain only when positive; one pause before admission and retries, charged to the operation budget"
+          },
+          "html_max_nodes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0,
+            "description": "Named html_value extraction only: token and DOM node limit; zero uses 50000; other budgets unchanged"
           }
         },
         "additionalProperties": false,
@@ -1470,6 +1477,13 @@
               "$ref": "#/components/schemas/HTMLSelection"
             },
             "description": "Names are 1..64 UTF-8 bytes. All selections must succeed; values are limited to 4 MiB total before the response envelope."
+          },
+          "html_max_nodes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0,
+            "description": "Named html_value extraction only: token and DOM node limit; zero uses 50000; other budgets unchanged"
           }
         },
         "additionalProperties": false,

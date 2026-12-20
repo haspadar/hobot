@@ -22,7 +22,7 @@ type browserJSONDocuments struct {
 	domBytes int
 }
 
-func readBrowserNamedResults(ctx context.Context, document Result, selections namedSelections, sources map[string]Result) (Result, error) {
+func readBrowserNamedResults(ctx context.Context, document Result, selections namedSelections, sources map[string]Result, nodeLimits ...int) (Result, error) {
 	documents := browserJSONDocuments{captured: sources, parsed: make(map[browserJSONSource]jsonpointer.Document)}
 	var htmlDocument *htmlextract.Document
 	var htmlErr error
@@ -30,7 +30,7 @@ func readBrowserNamedResults(ctx context.Context, document Result, selections na
 		var source string
 		source, htmlErr = readBrowserNode(ctx, "html", "html", htmlextract.MaxSource)
 		if htmlErr == nil {
-			htmlDocument, htmlErr = htmlextract.Parse(ctx, source)
+			htmlDocument, htmlErr = htmlextract.ParseWithNodeLimit(ctx, source, nodeLimit(nodeLimits))
 		}
 	}
 	return readNamedResults(ctx, document, selections, func(selection ResultSelection) (json.RawMessage, error) {
@@ -156,4 +156,11 @@ func browserResultWorld(ctx context.Context, target *chromedp.Target) (runtime.E
 		return 0, err
 	}
 	return world.ExecutionContextID, nil
+}
+
+func nodeLimit(limits []int) int {
+	if len(limits) == 0 {
+		return 0
+	}
+	return limits[0]
 }
