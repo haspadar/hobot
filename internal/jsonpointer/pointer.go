@@ -14,7 +14,8 @@ import (
 var (
 	jsonPointerSyntax = regexp.MustCompile(`^(?:/(?:[^/~]|~[01])*)*$`)
 	pointerUnescape   = strings.NewReplacer("~1", "/", "~0", "~")
-	errMissingPath    = errors.New("JSON pointer does not resolve to a value")
+	// ErrMissingPath identifies an absent object member or array element.
+	ErrMissingPath = errors.New("JSON pointer does not resolve to a value")
 )
 
 func Valid(pointer string) bool {
@@ -70,7 +71,7 @@ func (d Document) Read(ctx context.Context, pointer string, maxValueBytes int) (
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errMissingPath
+		return nil, ErrMissingPath
 	}
 	// Marshal the raw value to apply the same escaping as the response encoder.
 	value, err := json.Marshal(json.RawMessage(raw))
@@ -86,35 +87,40 @@ func (d Document) Read(ctx context.Context, pointer string, maxValueBytes int) (
 func seekJSONMember(decoder *jsontext.Decoder, name string) error {
 	token, err := decoder.ReadToken()
 	if err != nil {
-		return errMissingPath
+		return ErrMissingPath
 	}
 	switch token.Kind() {
 	case '{':
 		for decoder.PeekKind() == '"' {
 			key, err := decoder.ReadToken()
 			if err != nil {
-				return errMissingPath
+				return ErrMissingPath
 			}
 			if key.String() == name {
 				return nil
 			}
 			if err := decoder.SkipValue(); err != nil {
-				return errMissingPath
+				return ErrMissingPath
 			}
 		}
 	case '[':
+		if name == "" || len(name) > 1 && name[0] == '0' || strings.IndexFunc(name, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+			return errors.New("JSON pointer has an invalid array index")
+		}
 		index, err := strconv.Atoi(name)
-		if err != nil || index < 0 || strconv.Itoa(index) != name {
-			return errMissingPath
+		if err != nil {
+			return ErrMissingPath
 		}
 		for offset := 0; decoder.PeekKind() != ']'; offset++ {
 			if offset == index {
 				return nil
 			}
 			if err := decoder.SkipValue(); err != nil {
-				return errMissingPath
+				return ErrMissingPath
 			}
 		}
+	default:
+		return errors.New("JSON pointer cannot traverse a scalar")
 	}
-	return errMissingPath
+	return ErrMissingPath
 }

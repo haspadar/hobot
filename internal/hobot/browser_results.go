@@ -40,6 +40,12 @@ func readBrowserNamedResults(ctx context.Context, document Result, selections na
 				return nil, htmlErr
 			}
 			return htmlDocument.Read(ctx, *selection.Schema)
+		case "regex_matches":
+			source, err := readBrowserNode(ctx, "html", "html", maxJSONSource)
+			if err != nil {
+				return nil, err
+			}
+			return readTextMatches(ctx, []byte(source), "text/html; charset=utf-8", selection.Pattern)
 		case "json_value":
 			return documents.read(ctx, selection)
 		case "response_body":
@@ -68,7 +74,7 @@ func (d *browserJSONDocuments) read(ctx context.Context, selection ResultSelecti
 		}
 		d.parsed[key] = document
 	}
-	return document.Read(ctx, *selection.Pointer, maxOutput)
+	return readJSONSelection(ctx, document, selection)
 }
 
 func (d *browserJSONDocuments) source(ctx context.Context, key browserJSONSource) (string, error) {

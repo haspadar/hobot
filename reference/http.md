@@ -48,7 +48,7 @@ Limits: request JSON 1 MiB; ordinary response body or extracted results 4 MiB; f
 - Send `result` or `results`. A named result object has 1–8 entries. Plain mode supports `json_value` and `html_value` entries
 - Names are limited to 64 bytes; selectors and JSON Pointers to 1024 bytes. One deadline covers the steps and extraction
 - A final HTTP JSON source may be up to 16 MiB. Distinct embedded JSON sources may total up to 16 MiB. Saved Ajax bodies remain limited to 4 MiB in total. Encoded result values are limited to 4 MiB in total
-- An invalid request or pointer syntax returns HTTP 400. Invalid source JSON, duplicate keys, or a missing path returns a service error with the result name, without partial named values. A present JSON `null` is a valid result
+- An invalid request or pointer syntax returns HTTP 400. Invalid source JSON, duplicate keys, or a missing non-optional path returns a service error with the result name, without partial named values. A present JSON `null` is a valid result
 - An upstream error status, block page, or response without content during initial browser navigation skips the scenario steps and retains the single-result response shape. Check the service HTTP code and the upstream `status` before reading `results`
 - An interrupted plain 4xx/5xx may return `body_error.code: "incomplete_body"` with empty `body`; classify the upstream status but do not consume the body. See the [local diagnostic](../examples/incomplete-refusal/)
 
@@ -82,3 +82,13 @@ Base64 uses `4 * ceil(bytes / 3)` characters, about 4/3 of the source size: 100 
 Omitting the option or setting it to an empty string preserves the existing text response and omits the response marker. Unsupported encodings and combinations with named `results` return HTTP 400. Browser base64 has its own restrictions below.
 
 Eligible plain requests may combine `request.solver` with `retry_policy`. The solver supplies cookies and a user agent; retries replay the ordinary plain request with that pass, preserving pass caching and invalidation. Legacy `cloudflare` remains incompatible with `retry_policy`, and browser requests cannot use a solver. All existing method, status, redirect and deadline restrictions still apply.
+
+For `json_value` only, boolean `optional:true` returns JSON `null` for an absent object member or out-of-range canonical array index. Omitted or false stays strict. Invalid JSON (including duplicate keys), malformed pointers, noncanonical array indices and traversal through scalars remain errors. This applies to plain and browser sources; missing browser elements or saved responses still fail. Other result types reject `optional`, even false. All source and output limits remain in force
+
+```json
+{"request":{"url":"https://example.com/api"},"results":{"data":{"type":"json_value","pointer":"/data","optional":true},"errors":{"type":"json_value","pointer":"/errors","optional":true}}}
+```
+
+One upstream response produces both selections, without an implicit body or a second request
+
+Browser named `regex_matches` accepts `pattern` and searches the final UTF-8 serialized `html` element (including scripts, CSS and comments within it), in serialization order. It accepts neither `selector` nor `from`. Plain RE2 validation and source, work, cancellation, match and output limits apply; matched URLs are not fetched

@@ -1,0 +1,21 @@
+{
+  "request": {
+    "url": "https://example.com/api"
+  },
+  "results": {
+    "data": {
+      "type": "json_value",
+      "pointer": "/data",
+      "optional": true,
+      "html_text_paths": [
+        "/profile/tx",
+        "/reviews/*/r"
+      ]
+    },
+    "errors": {
+      "type": "json_value",
+      "pointer": "/errors",
+      "optional": true
+    }
+  }
+}

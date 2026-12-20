@@ -182,6 +182,12 @@ func (d *Document) selectJSON(ctx context.Context, value json.RawMessage, c *com
 			}
 		}
 	}
+	if c.htmlTextPaths != nil {
+		value, err = HTMLTextValues(ctx, value, c.htmlTextPaths)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return value, b.add(len(value))
 }
 

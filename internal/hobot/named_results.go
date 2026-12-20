@@ -3,7 +3,10 @@ package hobot
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/haspadar/hobot/internal/htmlextract"
+	"github.com/haspadar/hobot/internal/jsonpointer"
 	"maps"
 	"slices"
 )
@@ -53,4 +56,15 @@ func onlyHTMLSelections(selections namedSelections) bool {
 		}
 	}
 	return true
+}
+
+func readJSONSelection(ctx context.Context, document jsonpointer.Document, selection ResultSelection) (json.RawMessage, error) {
+	value, err := document.Read(ctx, *selection.Pointer, maxOutput)
+	if string(selection.Optional) == "true" && errors.Is(err, jsonpointer.ErrMissingPath) {
+		return json.RawMessage("null"), nil
+	}
+	if err == nil && selection.HTMLTextPaths != nil {
+		return htmlextract.HTMLTextValues(ctx, value, *selection.HTMLTextPaths)
+	}
+	return value, err
 }

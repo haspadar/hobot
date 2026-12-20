@@ -24,6 +24,7 @@ const (
 // Schema selects elements inside its parent with CSS or XPath; empty paths use the parent.
 // All returns an array. Missing optional singles become null, while required values fail.
 type Schema struct {
+	HTMLTextPaths      []string          `json:"html_text_paths,omitempty"`
 	Declaration        string            `json:"declaration,omitempty"`
 	Wrapper            string            `json:"wrapper,omitempty"`
 	PreserveWhitespace bool              `json:"preserve_whitespace,omitempty"`
@@ -50,6 +51,7 @@ type Schema struct {
 }
 
 type compiled struct {
+	htmlTextPaths                 []string
 	declaration                   bool
 	wrapper                       string
 	preserveWhitespace            bool
@@ -248,6 +250,15 @@ func compileSelector(selector string) ([]chain, error) {
 var assignmentName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`)
 
 func (c *compiled) compileReadyOptions(s Schema) error {
+	if s.HTMLTextPaths != nil {
+		if c.kind != "json_script" {
+			return fmt.Errorf("html_text_paths requires json_script")
+		}
+		if err := ValidateHTMLTextPaths(s.HTMLTextPaths); err != nil {
+			return err
+		}
+		c.htmlTextPaths = s.HTMLTextPaths
+	}
 	if s.Wrapper != "" && (c.kind != "json_assignment" || s.Wrapper != "json_parse_stringify") {
 		return fmt.Errorf("wrapper requires json_assignment and value json_parse_stringify")
 	}
