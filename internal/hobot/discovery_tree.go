@@ -117,6 +117,13 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 			}
 		}
 		t.model.Headers.Details = details
+	case discoveryTargetChanged:
+		for i, item := range e.attempts {
+			if i < len(t.model.Attempts) && item.Superseded {
+				t.model.Attempts[i].Command = ""
+				t.model.Attempts[i].JSON = ""
+			}
+		}
 	case discoveryPlan:
 		t.model.Total = e.total
 	case discoveryAttemptStarted:

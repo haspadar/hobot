@@ -14,10 +14,21 @@ func writeDiscoverySummary(out io.Writer, report discoveryReport) error {
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "%d %s\n", report.proxyCount, noun)
+	for _, item := range report.Attempts {
+		if len(item.Hops) > 1 {
+			fmt.Fprintf(&text, "URL: %s\n", item.InitialURL)
+			for _, hop := range item.Hops {
+				fmt.Fprintf(&text, "  %d %s\n", hop.Status, hop.URL)
+			}
+			if item.FinalURL != "" {
+				fmt.Fprintf(&text, "Final URL: %s\n", item.FinalURL)
+			}
+		}
+	}
 	var methods []string
 	seen := make(map[string]bool)
 	for _, item := range report.Attempts {
-		if describeDiscoveryAttempt(item).category == discoverySuccess && !seen[item.Method] {
+		if !item.Superseded && describeDiscoveryAttempt(item).category == discoverySuccess && !seen[item.Method] {
 			methods = append(methods, item.Method)
 			seen[item.Method] = true
 		}
@@ -81,7 +92,7 @@ func discoveryCompletionError(report discoveryReport) error {
 	}
 	successes := 0
 	for _, item := range report.Attempts {
-		if describeDiscoveryAttempt(item).category == discoverySuccess {
+		if !item.Superseded && describeDiscoveryAttempt(item).category == discoverySuccess {
 			successes++
 		}
 	}

@@ -35,3 +35,11 @@ Page-initiated POST is allowed in browser discovery. Other unsafe methods stop d
 See [the reference guide](references/guide.md) and the [discovery recipe](https://github.com/haspadar/hobot/tree/main/examples/discover)
 
 Solver rows export `request.solver` with the selected configured alias (`byparr`, `flaresolverr`, or a custom name). Replay JSON and curl against one service configured with those aliases in `diagnose.solvers`. Omission means no solver; never add a solver URL to the operation or combine `solver` with deprecated `cloudflare`. A discovery endpoint override without a matching configured alias exports `flag`; configure that alias explicitly before replay. See [solver configuration](../../reference/proxies.md#cloudflare-bypass).
+
+### Confirmed HTTP redirects during discovery
+
+Discovery uses the confirmed final URL of a completed HTTP redirect chain for transport search, including earlier methods tested only on the original URL. Each method, solver and route is tested at most once per URL; a method that completed the chain already counts as tested at its final URL. A refusal alone never changes the URL, and failed or looping chains do not provide a confirmed target. Target validation, redirect limits, deadlines, cancellation and credential isolation remain enforced. Client configuration is never updated automatically.
+
+For attempts with a recorded response chain, JSON and verbose text reports include `initial_url` and `hops` (URL and HTTP status), plus `final_url` when the chain completed. Attempts without a chain omit these fields. Query strings, fragments and user information remain hidden. Successful operations and service commands use the tested final URL; a final URL requiring redaction has no command. Use only authorized GET fixtures when verifying this behavior.
+
+When the target changes after an earlier success, older attempts remain in history with `superseded: true` and no operation or command. The selected method, top-level operation and completion hints describe the current target only.

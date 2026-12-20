@@ -28,6 +28,11 @@ type discoveryPhase struct {
 	phase string
 }
 
+type discoveryTargetChanged struct {
+	discoveryEventTag
+	attempts []discoveryAttempt
+}
+
 type discoveryPlan struct {
 	discoveryEventTag
 	total int

@@ -251,7 +251,7 @@ func (t *discoveryTerminal) finish(report discoveryReport) error {
 	code, title, detail := red, "Stopped", discoveryStopDescription(report)
 	successes := 0
 	for _, item := range report.Attempts {
-		if describeDiscoveryAttempt(item).category == discoverySuccess {
+		if !item.Superseded && describeDiscoveryAttempt(item).category == discoverySuccess {
 			successes++
 		}
 	}
@@ -266,6 +266,15 @@ func (t *discoveryTerminal) finish(report discoveryReport) error {
 	}
 	t.write("\n  %s  %s  %s\n", t.paint("1;"+code, title), detail, t.paint(muted, fmt.Sprintf("· %d %s in %.1fs", t.count, noun, time.Since(t.started).Seconds())))
 	for _, item := range report.Attempts {
+		if len(item.Hops) > 1 {
+			t.write("\n  URL: %s\n", item.InitialURL)
+			for _, hop := range item.Hops {
+				t.write("    %d %s\n", hop.Status, hop.URL)
+			}
+			if item.FinalURL != "" {
+				t.write("  Final URL: %s\n", item.FinalURL)
+			}
+		}
 		if item.Command != "" {
 			t.write("\n  %s | %s\n%s\n", item.Method, safeLabel(item.Route), item.Command)
 		}
