@@ -167,3 +167,61 @@ func TestClipboardHintUsesNeutralDim(t *testing.T) {
 		}
 	})
 }
+
+func TestCopyControls(t *testing.T) {
+	v, screen := startTestView(t)
+	m := v.snapshot()
+	m.Completed = true
+	m.Total = 2
+	safe := Block{ID: "page", Label: "Page", Command: "curl " + strings.Repeat("wide", 20), JSON: `{"mode":"plain"}`}
+	m.Attempts = []Block{safe, {ID: "hidden", Label: "Hidden", JSON: "private"}}
+	screen.SetSize(24, 20)
+	v.Update(m)
+	v.app.QueueUpdateDraw(func() {
+		v.width = 24
+		v.render()
+		v.nodes["page"].SetExpanded(true)
+		v.nodes["hidden"].SetExpanded(true)
+	})
+	click := func(label string) {
+		t.Helper()
+		found := false
+		v.app.QueueUpdateDraw(func() {
+			cells, width, height := screen.GetContents()
+			for y := range height {
+				var row strings.Builder
+				for _, cell := range cells[y*width : (y+1)*width] {
+					if len(cell.Runes) > 0 {
+						row.WriteRune(cell.Runes[0])
+					}
+				}
+				if strings.Contains(row.String(), label) {
+					found = true
+					v.tree.MouseHandler()(tview.MouseLeftClick, tcell.NewEventMouse(9, y, tcell.Button1, tcell.ModNone), func(tview.Primitive) {})
+					return
+				}
+			}
+		})
+		if !found {
+			t.Fatalf("missing control %q", label)
+		}
+	}
+	click("▶ JSON")
+	click("▼ JSON")
+	if got := screen.GetClipboardData(); len(got) != 0 {
+		t.Fatalf("unexpected clipboard write: %q", got)
+	}
+	click("[ Copy curl ]")
+	if got := string(screen.GetClipboardData()); got != safe.Command {
+		t.Fatalf("curl = %q", got)
+	}
+	click("[ Copy JSON ]")
+	if got := string(screen.GetClipboardData()); got != safe.JSON {
+		t.Fatalf("JSON = %q", got)
+	}
+	v.app.QueueUpdate(func() {
+		if len(v.nodes["hidden"].GetChildren()) != 0 {
+			t.Error("redacted attempt has controls")
+		}
+	})
+}
