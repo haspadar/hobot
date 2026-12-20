@@ -156,3 +156,45 @@ For single `text` with pattern, `match_all:true` returns all nonoverlapping matc
 `text` also accepts `stop_before`: traversal starts after the selected subtree and ends before the first later matching CSS element within the current record. With `br_newline:true` and stop_before, paragraph boundaries as well as br emit newlines; other inline content concatenates. Paragraph boundaries can produce leading, trailing or consecutive newlines. Without stop_before only selected descendants are read. Whole-string remove_pattern and match_all reserve twice `(text bytes + 1) × instructions` from the shared pattern budget and check cancellation before and after bounded execution
 
 For `text`, `preserve_whitespace:true` retains source whitespace exactly after DOM entity decoding and exclusion, without trimming edges. It combines with `br_newline`, pattern and ranges. For example `<p>A  B <br>C &nbsp; Town</p>` yields `A  B \nC \u00a0 Town` with both flags enabled
+
+## Explicit inert assignment carriers
+
+The default `json_assignment` accepts strict JSON directly. Set `wrapper:"json_parse_stringify"` to require exactly `JSON.parse(JSON.stringify(<strict JSON>))`. Only ASCII whitespace between fixed tokens is allowed; comments inside the wrapper, alternate calls, extra arguments and trailing expressions are rejected. No JavaScript runs. This option reads the literal JSON, without JavaScript roundtrip coercion or precision loss. Existing pointer/type checks, bounds and duplicate detection apply, including across scripts with `search_all:true`. A direct JSON value fails when this wrapper is requested
+
+For this synthetic page:
+
+```html
+<script>context.locationData = JSON.parse(JSON.stringify({"id":1,"breadcrumbs":[{"name":"A"}]}));</script>
+```
+
+Post to `/extract`:
+
+```json
+{"html":"<script>context.locationData = JSON.parse(JSON.stringify({\"id\":1,\"breadcrumbs\":[{\"name\":\"A\"}]}));</script>","results":{"location":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"context.locationData","wrapper":"json_parse_stringify","search_all":true}}}}
+```
+
+Response: `{"results":{"location":{"id":1,"breadcrumbs":[{"name":"A"}]}}}`
+
+Post to `/fetch` when a local fixture serves the same HTML:
+
+```json
+{"request":{"url":"http://127.0.0.1:8081/location"},"results":{"location":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"context.locationData","wrapper":"json_parse_stringify","search_all":true}}}}
+```
+
+The fetch response includes upstream status and headers plus the same `results`, without source HTML
+
+For a single `let photos = [{"pfile":"a"}];` declaration, explicitly select `declaration:"let"`. This requires a simple ASCII identifier, one declarator and a terminating semicolon. Independent code after the semicolon remains inert. `const`, `var`, comma declarators, missing semicolons and repeated assignments fail. Without the option declarations remain unsupported. The option can combine with the explicit wrapper
+
+Post to `/extract`:
+
+```json
+{"html":"<script>let photos = [{\"pfile\":\"a\"}]; run();</script>","results":{"photos":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"photos","declaration":"let","value_type":"array"}}}}
+```
+
+Post to `/fetch`:
+
+```json
+{"request":{"url":"http://127.0.0.1:8081/photos"},"results":{"photos":{"type":"html_value","schema":{"selector":"script","type":"json_assignment","assignment":"photos","declaration":"let","value_type":"array"}}}}
+```
+
+Both return `results.photos` equal to `[{"pfile":"a"}]`. Unknown carrier option values and options on other types fail schema validation

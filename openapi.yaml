@@ -681,6 +681,20 @@
             "type": "boolean",
             "default": false,
             "description": "Text only: preserve source whitespace exactly after DOM entity decoding and exclude. Combines with br_newline, pattern and text ranges; does not trim edges"
+          },
+          "wrapper": {
+            "type": "string",
+            "enum": [
+              "json_parse_stringify"
+            ],
+            "description": "Explicit json_assignment carrier JSON.parse(JSON.stringify(strict JSON)); no JavaScript execution; absent keeps strict JSON default"
+          },
+          "declaration": {
+            "type": "string",
+            "enum": [
+              "let"
+            ],
+            "description": "Explicit single let declaration with a simple assignment name, strict JSON and required semicolon"
           }
         },
         "additionalProperties": false,

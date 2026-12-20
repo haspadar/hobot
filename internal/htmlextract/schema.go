@@ -24,6 +24,8 @@ const (
 // Schema selects elements inside its parent with CSS or XPath; empty paths use the parent.
 // All returns an array. Missing optional singles become null, while required values fail.
 type Schema struct {
+	Declaration        string            `json:"declaration,omitempty"`
+	Wrapper            string            `json:"wrapper,omitempty"`
 	PreserveWhitespace bool              `json:"preserve_whitespace,omitempty"`
 	Split              string            `json:"split,omitempty"`
 	RemovePattern      string            `json:"remove_pattern,omitempty"`
@@ -48,6 +50,8 @@ type Schema struct {
 }
 
 type compiled struct {
+	declaration                   bool
+	wrapper                       string
 	preserveWhitespace            bool
 	split                         string
 	remove                        *compiled
@@ -244,6 +248,14 @@ func compileSelector(selector string) ([]chain, error) {
 var assignmentName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`)
 
 func (c *compiled) compileReadyOptions(s Schema) error {
+	if s.Wrapper != "" && (c.kind != "json_assignment" || s.Wrapper != "json_parse_stringify") {
+		return fmt.Errorf("wrapper requires json_assignment and value json_parse_stringify")
+	}
+	c.wrapper = s.Wrapper
+	if s.Declaration != "" && (s.Declaration != "let" || c.kind != "json_assignment" || !regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`).MatchString(s.Assignment)) {
+		return fmt.Errorf("declaration let requires json_assignment and a simple identifier")
+	}
+	c.declaration = s.Declaration != ""
 	if (s.SearchAll || s.Assignment != "") && c.kind != "json_assignment" {
 		return fmt.Errorf("assignment and search_all require json_assignment")
 	}

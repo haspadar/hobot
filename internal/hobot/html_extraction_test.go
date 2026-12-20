@@ -299,3 +299,26 @@ func TestHTMLFieldPatternsOfflineAndFetch(t *testing.T) {
 		t.Fatalf("%s", response.Body)
 	}
 }
+
+func TestExplicitJSONCarriersOfflineAndFetch(t *testing.T) {
+	for _, tc := range []struct{ name, html, schema, want string }{
+		{"roundtrip", `<script>context.locationData = JSON.parse(JSON.stringify({"id":1,"breadcrumbs":[{"name":"A"}]}));</script>`, `{"selector":"script","type":"json_assignment","assignment":"context.locationData","wrapper":"json_parse_stringify","pointer":"/breadcrumbs","value_type":"array","items_type":"object"}`, `[{"name":"A"}]`},
+		{"let", `<script>let photos = [{"pfile":"a"}]; run();</script>`, `{"selector":"script","type":"json_assignment","assignment":"photos","declaration":"let","value_type":"array"}`, `[{"pfile":"a"}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			results := `{"state":{"type":"html_value","schema":` + tc.schema + `}}`
+			encoded, _ := json.Marshal(tc.html)
+			response := extractRequest(t, &FetchHandler{}, `{"html":`+string(encoded)+`,"results":`+results+`}`)
+			if response.Code != 200 || strings.TrimSpace(response.Body.String()) != `{"results":{"state":`+tc.want+`}}` {
+				t.Fatalf("offline %d %s", response.Code, response.Body)
+			}
+			fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, tc.html) }))
+			defer fixture.Close()
+			response = postOperation(t, &FetchHandler{Plain: &PlainFetcher{}}, fmt.Sprintf(`{"request":{"url":%q},"results":%s}`, fixture.URL, results))
+			result := decodeResult(t, response)
+			if string(result.Results["state"]) != tc.want {
+				t.Fatalf("fetch %s", response.Body)
+			}
+		})
+	}
+}

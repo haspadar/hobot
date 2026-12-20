@@ -107,7 +107,7 @@ func (d *Document) jsonAssignment(ctx context.Context, node *html.Node, c *compi
 		checked = position
 		return d.tick(ctx)
 	}
-	offsets, err := assignmentOffsets(text, c.assignment, check)
+	offsets, err := assignmentOffsets(text, c.assignment, check, c.declaration)
 	if err != nil {
 		return nil, err
 	}
@@ -121,12 +121,32 @@ func (d *Document) jsonAssignment(ctx context.Context, node *html.Node, c *compi
 	if offset < 0 {
 		return nil, fmt.Errorf("unsupported assignment syntax")
 	}
+	if c.wrapper != "" {
+		match := roundtripPrefix.FindStringIndex(text[offset:])
+		if match == nil {
+			return nil, fmt.Errorf("expected JSON.parse(JSON.stringify(JSON)) wrapper")
+		}
+		offset += match[1]
+	}
 	decoder := json.NewDecoder(strings.NewReader(text[offset:]))
 	var value json.RawMessage
 	if err := decoder.Decode(&value); err != nil {
 		return nil, fmt.Errorf("invalid JSON assignment: %w", err)
 	}
 	tail := strings.TrimSpace(text[offset+int(decoder.InputOffset()):])
+	if c.wrapper != "" {
+		match := roundtripSuffix.FindStringIndex(tail)
+		if match == nil {
+			return nil, fmt.Errorf("invalid JSON roundtrip wrapper suffix")
+		}
+		tail = strings.TrimSpace(tail[match[1]:])
+		if tail != "" && !strings.HasPrefix(tail, ";") {
+			return nil, fmt.Errorf("unsupported JSON roundtrip expression")
+		}
+	}
+	if c.declaration && !strings.HasPrefix(tail, ";") {
+		return nil, fmt.Errorf("let declaration requires a semicolon and one declarator")
+	}
 	if tail != "" && !strings.HasPrefix(tail, ";") && !strings.HasPrefix(tail, "||") {
 		return nil, fmt.Errorf("unsupported JSON assignment suffix")
 	}
@@ -167,7 +187,7 @@ func (d *Document) selectJSON(ctx context.Context, value json.RawMessage, c *com
 
 // Only standalone statements are candidates. Strings, templates and comments are
 // skipped, not interpreted; arbitrary JavaScript grammar is intentionally unsupported.
-func assignmentOffsets(source string, assignment *regexp.Regexp, check func(int) error) ([]int, error) {
+func assignmentOffsets(source string, assignment *regexp.Regexp, check func(int) error, declaration ...bool) ([]int, error) {
 	var offsets []int
 	statement := true
 	regexArgument := false
@@ -177,6 +197,18 @@ func assignmentOffsets(source string, assignment *regexp.Regexp, check func(int)
 			return nil, err
 		}
 		ch := source[i]
+		if statement && len(nesting) == 0 && len(declaration) > 0 && declaration[0] && strings.HasPrefix(source[i:], "let") && i+3 < len(source) && strings.ContainsRune(" \t\r\n", rune(source[i+3])) {
+			j := i + 3
+			for j < len(source) && strings.ContainsRune(" \t\r\n", rune(source[j])) {
+				j++
+			}
+			if match := assignment.FindStringIndex(source[j:]); match != nil {
+				offsets = append(offsets, j+match[1])
+				i = j + match[1]
+				statement = false
+				continue
+			}
+		}
 		if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
 			i++
 			continue
@@ -224,7 +256,7 @@ func assignmentOffsets(source string, assignment *regexp.Regexp, check func(int)
 		if i == 0 || !identifierByte(source[i-1]) {
 			match := assignment.FindStringIndex(source[i:])
 			if match != nil {
-				if !statement || len(nesting) != 0 {
+				if !statement || len(nesting) != 0 || (len(declaration) > 0 && declaration[0]) {
 					return []int{-1}, nil
 				}
 				offsets = append(offsets, i+match[1])
@@ -368,3 +400,7 @@ func (d *Document) jsonScript(ctx context.Context, node *html.Node, c *compiled,
 	}
 	return d.selectJSON(ctx, json.RawMessage(source.String()), c, b)
 }
+
+// Recognize fixed tokens only; never evaluate JavaScript.
+var roundtripPrefix = regexp.MustCompile(`^JSON[ \t\r\n]*\.[ \t\r\n]*parse[ \t\r\n]*\([ \t\r\n]*JSON[ \t\r\n]*\.[ \t\r\n]*stringify[ \t\r\n]*\([ \t\r\n]*`)
+var roundtripSuffix = regexp.MustCompile(`^\)[ \t\r\n]*\)`)
