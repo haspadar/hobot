@@ -512,7 +512,7 @@ Discovery and header capture SHALL default to headless Chromium without a displa
 
 ### Requirement: Explicit safe clipboard actions
 
-Interactive discovery SHALL copy the selected eligible matching HTTP 200 attempt command only on c and its compact JSON Operation only on j using the terminal clipboard API. Both SHALL come from the same safe exported Operation used by JSON and verbose reports. Redacted URLs and unsafe or hidden data SHALL NOT be copyable. Expanded details SHALL wrap escaped curl and pretty JSON without truncation. NO_COLOR and native selection SHALL remain supported.
+For eligible matching HTTP 200 attempts, the terminal clipboard SHALL receive curl only via c or Copy curl and compact Operation JSON only via j or Copy JSON. Both SHALL come from the same safe exported Operation used by JSON and verbose reports. Redacted URLs and unsafe or hidden data SHALL NOT be copyable. Expanded details SHALL wrap escaped curl and pretty JSON without truncation. NO_COLOR and native selection SHALL remain supported.
 
 #### Scenario: Copy a successful attempt
 - **WHEN** an operator selects a safe matching HTTP 200 attempt and presses c or j
@@ -525,6 +525,11 @@ Interactive discovery SHALL copy the selected eligible matching HTTP 200 attempt
 #### Scenario: No implicit clipboard writes
 - **WHEN** discovery updates, resizes, expands or exits
 - **THEN** it does not write the clipboard
+
+#### Scenario: Inspect or copy without shortcuts
+- **WHEN** an operator expands an eligible attempt
+- **THEN** Copy curl and Copy JSON SHALL be available by click or Enter without opening either payload
+- **AND** curl and JSON SHALL start collapsed and expand independently without clipboard writes
 
 ### Requirement: Readable discovery method and route columns
 Interactive discovery and its restored terminal rows SHALL show aligned method and route columns. Methods SHALL distinguish HTTP, TLS profile, Solver and Chromium. Proxy numbers SHALL remain stable across stages and skipped routes. Expanded details SHALL explain transport and solver role.
