@@ -13,7 +13,7 @@ import (
 func TestPreferredDiscoveryAttempt(t *testing.T) {
 	candidate := func(method, proxy string) discoveryAttempt {
 		mode := "plain"
-		if method == "browser" {
+		if method == "browser" || method == "browser_headed" {
 			mode = "browser"
 		}
 		return discoveryAttempt{Command: "safe", Method: method, Outcome: "success", Operation: &Operation{Mode: mode, Proxy: proxy, Request: &Request{URL: "https://example.org/"}}}
@@ -35,6 +35,9 @@ func TestPreferredDiscoveryAttempt(t *testing.T) {
 		{"proxy before direct", []discoveryAttempt{direct, browser}, 1},
 		{"cost within proxy", []discoveryAttempt{browser, candidate("tls_fingerprint", "oak"), candidate("plain", "elm")}, 2},
 		{"first equal route", []discoveryAttempt{direct, candidate("plain", "oak"), candidate("plain", "elm")}, 1},
+		{"headed proxy before direct", []discoveryAttempt{direct, candidate("browser_headed", "oak")}, 1},
+		{"prefer headless", []discoveryAttempt{candidate("browser_headed", ""), candidate("browser", "")}, 1},
+		{"prefer HTTP solver", []discoveryAttempt{candidate("cloudflare_tls", ""), candidate("cloudflare", "")}, 1},
 		{"solver before browser", []discoveryAttempt{candidate("browser", ""), candidate("cloudflare", "")}, 1},
 		{"ignore old and skipped", []discoveryAttempt{old, skipped, direct}, 2},
 		{"no recommendation", []discoveryAttempt{old, skipped, {}}, -1},

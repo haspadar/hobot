@@ -328,6 +328,26 @@ func (v *View) renderStatus() {
 // AttemptLabel is shared by the live tree and its permanent terminal report.
 func AttemptLabel(b Block, total, width int) string {
 	digits := max(2, len(fmt.Sprint(total)))
+	if width < 78+2*(digits-2) {
+		switch b.Method {
+		case "Chromium headless":
+			b.Method = "Headless"
+		case "Chromium headed":
+			b.Method = "Headed"
+		case "HTTP + Solver":
+			b.Method = "HTTP+Solver"
+		case "TLS + Solver":
+			b.Method = "TLS+Solver"
+		}
+	}
+	if width < 40 {
+		switch b.Method {
+		case "HTTP+Solver":
+			b.Method = "HTTP+S"
+		case "TLS+Solver":
+			b.Method = "TLS+S"
+		}
+	}
 	if !b.Started.IsZero() {
 		method := b.Method
 		if method == "TLS profile" {
@@ -357,8 +377,8 @@ func AttemptLabel(b Block, total, width int) string {
 			b.Verdict = fmt.Sprintf("%s  %.1fs", progress, b.Elapsed.Seconds())
 		}
 	}
-	if width >= 76+2*(digits-2) {
-		return fmt.Sprintf("%*d/%-*d  %-15s  %-12s  %-25s %5.1fs", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict, b.Elapsed.Seconds())
+	if width >= 78+2*(digits-2) {
+		return fmt.Sprintf("%*d/%-*d  %-17s  %-12s  %-25s %5.1fs", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict, b.Elapsed.Seconds())
 	}
 	if width >= 70+2*(digits-2) {
 		return fmt.Sprintf("%*d/%-*d %-11s %-12s %-25s %5.1fs", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict, b.Elapsed.Seconds())

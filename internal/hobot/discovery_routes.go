@@ -17,10 +17,16 @@ func discoveryMethod(method string) string {
 		return "HTTP"
 	case "tls_fingerprint":
 		return "TLS profile"
-	case "cloudflare", "flaresolverr":
+	case "flaresolverr":
 		return "Solver"
+	case "cloudflare":
+		return "HTTP + Solver"
+	case "cloudflare_tls":
+		return "TLS + Solver"
 	case "browser":
-		return "Chromium"
+		return "Chromium headless"
+	case "browser_headed":
+		return "Chromium headed"
 	default:
 		return "Unknown"
 	}
@@ -60,7 +66,9 @@ func (r *discoveryRoutes) label(item discoveryAttempt) string {
 var discoveryMethodExplanations = map[string]string{
 	"plain":           "Method: HTTP request with captured Chromium headers",
 	"tls_fingerprint": "Method: HTTP request with a browser TLS profile",
-	"browser":         "Method: Chromium browser navigation",
+	"browser":         "Method: Headless Chromium navigation",
+	"browser_headed":  "Method: Headed Chromium navigation",
+	"cloudflare_tls":  "Method: Solver with a browser TLS profile",
 	"cloudflare":      "Method: Cloudflare solver used for this HTTP request",
 	"flaresolverr":    "Method: Cloudflare solver used for this HTTP request",
 }

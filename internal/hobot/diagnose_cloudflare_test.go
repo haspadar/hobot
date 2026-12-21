@@ -57,7 +57,7 @@ func TestDiscoverCloudflareSolvesPass(t *testing.T) {
 	if report.Operation == nil || report.Operation.Request.Solver == "" {
 		t.Fatalf("expected exported cloudflare Operation, got %+v", report.Operation)
 	}
-	if solverHits != 1 || len(report.Attempts) != 4 || report.Attempts[2].Method != "cloudflare" {
+	if solverHits != 2 || len(report.Attempts) != 5 || report.Attempts[2].Method != "cloudflare" {
 		t.Fatalf("solverHits=%d attempts=%+v", solverHits, report.Attempts)
 	}
 }
@@ -97,10 +97,10 @@ func TestDiscoverCloudflareRefusalKeepsLadder(t *testing.T) {
 	if report.StopReason != "no_match" {
 		t.Fatalf("report=%+v", report)
 	}
-	if len(report.Attempts) != 4 || report.Attempts[3].Method != "browser" {
+	if len(report.Attempts) != 5 || report.Attempts[4].Method != "browser" {
 		t.Fatalf("attempts=%+v", report.Attempts)
 	}
-	for _, attempt := range report.Attempts[:3] {
+	for _, attempt := range report.Attempts[:4] {
 		if attempt.Outcome != "refusal" {
 			t.Fatalf("attempt=%+v, want refusal", attempt)
 		}
@@ -162,7 +162,7 @@ func TestDiscoverCloudflareTriesSolversInOrder(t *testing.T) {
 	if report.Operation == nil || report.Operation.Request.Solver == "" {
 		t.Fatalf("expected exported cloudflare Operation")
 	}
-	if firstHits != 1 || secondHits != 1 || len(report.Attempts) != 5 {
+	if firstHits != 2 || secondHits != 2 || len(report.Attempts) != 7 {
 		t.Fatalf("firstHits=%d secondHits=%d attempts=%+v", firstHits, secondHits, report.Attempts)
 	}
 	if report.Attempts[2].Route != "solver:first" || report.Attempts[3].Route != "solver:second" {
@@ -301,7 +301,7 @@ func TestDiscoverCloudflareCancellationStopsSolverRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	operation = prepared.operation
-	if _, err := run.cloudflareFetch(ctx, operation, &diagnosticTrace{}, solver.URL); err == nil {
+	if _, err := run.sourceFetch(ctx, operation, &diagnosticTrace{}, solver.URL); err == nil {
 		t.Fatal("expected cancellation error")
 	}
 	// A second attempt would fire after the shipped backoff only if the solve

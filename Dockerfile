@@ -17,6 +17,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 hobot
 USER 10001:10001
+ENV HOBOT_DISCOVER_BOTH=1
 EXPOSE 3030
 ENTRYPOINT ["/usr/bin/hobot"]
 CMD ["serve", "--addr", "0.0.0.0:3030", "--allow-wildcard"]

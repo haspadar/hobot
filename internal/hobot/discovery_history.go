@@ -21,7 +21,7 @@ func (t *discoveryTree) debug(command, result string) {
 
 // The configured order breaks ties between solvers and between equivalent routes.
 func preferredDiscoveryAttempt(items []discoveryAttempt) int {
-	best, cost := -1, 16
+	best, cost := -1, 24
 	for i, a := range items {
 		if a.Superseded || a.Outcome != "success" || a.Operation == nil || !safeDiscoveryCopyOperation(*a.Operation) {
 			continue
@@ -34,17 +34,21 @@ func preferredDiscoveryAttempt(items []discoveryAttempt) int {
 			rank = 1
 		case "cloudflare":
 			rank = 2
-		case "browser":
+		case "cloudflare_tls":
 			rank = 3
+		case "browser":
+			rank = 4
+		case "browser_headed":
+			rank = 5
 		default:
 			continue
 		}
 		if a.Operation.Proxy == "" {
-			rank += 4
+			rank += 6
 		}
 		// A redacted URL can describe a template, never a runnable operation.
 		if a.Command == "" {
-			rank += 8
+			rank += 12
 		}
 		if rank < cost {
 			best, cost = i, rank

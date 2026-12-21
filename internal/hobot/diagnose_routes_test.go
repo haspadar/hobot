@@ -84,7 +84,7 @@ func TestDiagnoseOmittedProxyLimitUsesDirectOnly(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Attempts) != 5 || report.Attempts[0].Route != "direct" || report.Attempts[0].Outcome != "success" || proxyHits.Load() != 0 {
+	if len(report.Attempts) != 7 || report.Attempts[0].Route != "direct" || report.Attempts[0].Outcome != "success" || proxyHits.Load() != 0 {
 		t.Fatalf("report=%s proxy hits=%d", &out, proxyHits.Load())
 	}
 }
@@ -309,5 +309,46 @@ func TestDiagnoseDiscoveryContinuesPastFormerDefault(t *testing.T) {
 	}
 	if err != nil || len(report.Attempts) != 130 || hits.Load() != 130 || report.Method != "plain" || report.StopReason != "" || report.Operation == nil || report.Operation.Proxy != "route-64" {
 		t.Fatalf("отчёт=%s ошибка=%v запросов=%d", &out, err, hits.Load())
+	}
+}
+
+type discoveryPlanRecorder struct {
+	total int
+	rows  []string
+}
+
+func (p *discoveryPlanRecorder) observe(event discoveryEvent) {
+	switch e := event.(type) {
+	case discoveryPlan:
+		p.total = e.total
+	case discoveryAttemptStarted:
+		p.rows = append(p.rows, e.item.Method+" "+e.item.Route)
+		e.skip()
+	}
+}
+
+func TestDiscoveryPlansEligibleBrowserAndSolverRows(t *testing.T) {
+	routes, err := (proxyConfig{Proxies: map[string]string{
+		"edge":    "http://127.0.0.1:1",
+		"private": "http://user:pass@127.0.0.1:2",
+	}}).routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &discoveryPlanRecorder{}
+	run := diagnosticRun{
+		observer: plan, routes: routes, bothBrowsers: true, solverPass: true,
+		solvers: []diagnosticSolver{{Name: "one", URL: "http://127.0.0.1:3"}, {Name: "two", URL: "http://127.0.0.1:3"}},
+	}
+	run.discoverRoutes(t.Context(), "https://example.test/", nil, requestDefaults{TimeoutMS: 1000}, []string{"edge", "private", ""}, nil)
+	want := []string{
+		"plain proxy:edge", "plain proxy:private", "plain direct",
+		"tls_fingerprint proxy:edge", "tls_fingerprint proxy:private", "tls_fingerprint direct",
+		"cloudflare solver:one", "cloudflare solver:two",
+		"cloudflare_tls solver:one", "cloudflare_tls solver:two",
+		"browser proxy:edge", "browser direct", "browser_headed proxy:edge", "browser_headed direct",
+	}
+	if plan.total != len(want) || !reflect.DeepEqual(plan.rows, want) {
+		t.Fatalf("plan %d: %v", plan.total, plan.rows)
 	}
 }

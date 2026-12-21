@@ -36,9 +36,10 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             Fixture.solver_calls += 1
             if Fixture.solver_calls == 2:
                 time.sleep(10)
-            self.send_response(503)
-            self.end_headers()
-            return
+            if Fixture.solver_calls <= 2:
+                self.send_response(503)
+                self.end_headers()
+                return
         self.send_response(200)
         self.end_headers()
         self.wfile.write(json.dumps({"status": "ok", "solution": {
@@ -51,7 +52,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         if self.path == "/sequence":
             Fixture.sequence += 1
             status = {1: 403, 2: 200, 3: 429}.get(Fixture.sequence, 200)
-            if Fixture.sequence >= 4:
+            if Fixture.sequence >= 5:
                 time.sleep(15)
         elif self.path == "/early":
             Fixture.sequence += 1
@@ -285,7 +286,7 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
             else:
                 os.kill(terminal.pid, signal.SIGTERM)
         elif narrow:
-            terminal.wait(lambda text: "Chromium" in text and "running" in text)
+            terminal.wait(lambda text: "Chromium headless" in text and "running" in text)
             terminal.click("TLS profile")
             terminal.wait(lambda text: "[ Copy JSON ]" in text and "▶ JSON" in text)
             terminal.click("▶ JSON")
@@ -293,7 +294,7 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
             terminal.click("▼ JSON")
             terminal.click("TLS profile")
             terminal.resize(24, 16)
-            terminal.wait(lambda text: "403 HTTP" in text and "200 TLS" in text and "429 Solver" in text)
+            terminal.wait(lambda text: "403 HTTP" in text and "200 TLS" in text and "429 HTTP+S" in text)
             terminal.resize(100, 24)
             terminal.wait(lambda text: any("Skip (s)" in line and "Total" in line
                                            for line in terminal.screen.display))
@@ -386,9 +387,9 @@ def main():
             finally:
                 terminal.close()
             attempts = json.loads(report_path.read_text())["report"]["attempts"]
-            assert [(a["method"], a["outcome"]) for a in attempts[-2:]] == [
-                ("cloudflare", "skipped"), ("browser", "success")], attempts
-            assert Fixture.solver_calls == 2
+            assert [(a["method"], a["outcome"]) for a in attempts[-3:]] == [
+                ("cloudflare", "skipped"), ("cloudflare_tls", "success"), ("browser", "success")], attempts
+            assert Fixture.solver_calls == 3
             config["diagnose"]["solvers"] = []
             # Header capture launches Chromium under the same request deadline.
             # Keep enough startup time while /hang still exceeds every attempt.

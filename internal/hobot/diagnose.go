@@ -11,6 +11,7 @@ type diagnosticRun struct {
 	dependencyErrors map[string]error
 	observer         discoveryObserver
 	headed           bool
+	bothBrowsers     bool
 	display          []string
 	closeDisplay     func()
 	capture          func(context.Context, string) (map[string]string, error)
@@ -25,6 +26,9 @@ type diagnosticRun struct {
 }
 
 func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagnosticTrace) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	prepared, err := prepareOperation(c.Operation)
 	if err != nil {
 		return Result{}, err
@@ -40,6 +44,15 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 		}
 	}
 	if c.Transport == "browser" {
+		if o.BrowserMode == "headed" && !r.headed {
+			env, closeDisplay, err := virtualDisplay(ctx)
+			if err != nil {
+				return Result{}, err
+			}
+			defer closeDisplay()
+			r.browser = diagnosticChromium("", true, env...)
+			defer r.browser.Close()
+		}
 		if endpoint := r.routes.endpoints[o.Proxy]; endpoint != nil {
 			proxy := endpoint.Scheme + "://" + endpoint.Host
 			if endpoint.Scheme == "socks5h" {
@@ -59,8 +72,15 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 		if err := r.dependencyErrors[c.solverURL]; err != nil {
 			return Result{}, err
 		}
-		return r.cloudflareFetch(ctx, o, trace, c.solverURL)
+		if c.solverURL == "" || o.Proxy != "" {
+			return Result{}, errors.New("solver requires a configured direct route")
+		}
+		return r.sourceFetch(ctx, o, trace, c.solverURL)
 	}
+	return r.sourceFetch(ctx, o, trace, "")
+}
+
+func (r diagnosticRun) sourceFetch(ctx context.Context, o Operation, trace *diagnosticTrace, solverURL string) (Result, error) {
 	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return Result{}, errors.New("default HTTP transport unavailable")
@@ -80,25 +100,14 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 		}
 		next = fingerprint
 	}
+	if solverURL != "" {
+		return r.fetchWithSolver(ctx, o, trace, solverURL, next)
+	}
 	return (&PlainFetcher{Transport: next, trace: trace}).Fetch(ctx, o)
 }
 
-// cloudflareFetch reproduces serve's `cloudflare: true` path: solve a pass through
-// FlareSolverr and apply its cookie and User-Agent to a direct plain GET. It runs
-// only on a direct route, mirroring the solver defaults shipped with serve.
-//
-// Unlike serve, the pass is not cached: this is a single diagnostic attempt, so the
-// solve stays bound to the attempt context. That way a timeout, the shared budget or
-// cancellation also stops the solver POST and its retries instead of leaving them
-// running in the background.
-func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *diagnosticTrace, solverURL string) (Result, error) {
-	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		return Result{}, errors.New("default HTTP transport unavailable")
-	}
-	transport := defaultTransport.Clone()
-	transport.Proxy = nil
-	defer transport.CloseIdleConnections()
+// Keep the solve and the selected source transport inside one cancellable row.
+func (r diagnosticRun) fetchWithSolver(ctx context.Context, o Operation, trace *diagnosticTrace, solverURL string, transport http.RoundTripper) (Result, error) {
 	shipped := shippedConfiguration().Serve
 	solver := newRetryingSolver(newFlareSolverr(solverURL, shipped.SolverTimeout.Duration), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
 	solver.onAttempt = func(attempt, total int) { r.observe(discoverySolverAttempt{attempt: attempt, total: total}) }

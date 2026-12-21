@@ -3,13 +3,17 @@
 ### Requirement: Explicit diagnostic browser mode
 Default container discovery SHALL capture headers headlessly and independently try headless Chromium and headed Chromium on private Xvfb for each eligible route. Browser operations SHALL carry browser_mode set to headless or headed. The API SHALL use that mode for that operation only, reject it outside browser mode, and preserve the service default if omitted. Existing budget, cancellation and unsafe method stops SHALL apply
 
-#### Scenario: Both modes
+#### Scenario: Default discovery without a display
 - **WHEN** a default container run reaches both browser stages
 - **THEN** report separate browser and browser_headed attempts and prefer headless on otherwise equal routes
 
 #### Scenario: Headed display unavailable
 - **WHEN** a private Linux display cannot be started
 - **THEN** the headed attempt fails without falling back to headless
+
+#### Scenario: Replay mode compatibility
+- **WHEN** a caller omits browser_mode
+- **THEN** the service keeps its configured browser behavior
 
 #### Scenario: Explicit headed compatibility
 - **WHEN** the operator supplies --headed
