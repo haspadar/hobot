@@ -36,7 +36,7 @@ Set `diagnose.solvers` to `[]` in the user configuration to disable solver disco
 
 Start the stack with `docker compose up --build -d --wait`. Run `./scripts/hobot-docker discover "$URL"` or `./scripts/hobot-docker fetch "$URL"` from the checkout. The launcher runs the CLI inside the live API container. It passes through arguments, terminal controls and redirected streams. Headed discovery uses Xvfb inside the container. Host Chromium and a host display are unnecessary. Set `HOBOT_COMPOSE_DIR` to the project directory if installing the script elsewhere. The launcher maps `solvers ensure`, `solvers status` and `solvers stop` to the project's Compose services. Use Compose to start and stop the API itself
 
-Set `HOBOT_CONFIG` to a read-only JSON profile with inline proxies and solver service URLs and `HOBOT_PORT` to change the loopback port. Both serve and discover load this profile. Use addresses reachable from the container. Loopback refers to the container itself. Recreate the service after replacing a mounted profile
+Set `HOBOT_CONFIG` to a read-only JSON profile with inline proxies and solver service URLs and `HOBOT_PORT` to change the loopback port. The service, discovery and launcher fetch command use this profile by default. An explicit fetch `--config` path refers to the container filesystem. Use addresses reachable from the container. Loopback refers to the container itself. Recreate the service after replacing a mounted profile
 
 To open reports directly from the host, create a private directory writable by the container user and mount it at the same absolute path. For example, add this to `compose.override.yaml` after preparing the directory. Only the report directory needs write access
 

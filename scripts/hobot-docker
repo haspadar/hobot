@@ -12,6 +12,12 @@ if [ "${1:-}" = solvers ] && [ "$#" -eq 2 ]; then
     esac
 fi
 
+# The flag parser lets an explicit later --config override this default.
+if [ "${1:-}" = fetch ]; then
+    shift
+    set -- fetch --config /home/hobot/hobot/diagnose.json "$@"
+fi
+
 if [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != dumb ]; then
     exec docker compose exec -e "TERM=$TERM" -e "NO_COLOR=${NO_COLOR:-}" hobot hobot "$@"
 fi

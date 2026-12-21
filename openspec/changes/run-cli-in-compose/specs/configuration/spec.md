@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Run CLI operations inside the API container
-The Compose launcher SHALL execute discovery and fetch in the running Hobot API container using the same installed binary. The API and discovery SHALL load the same read-only profile. The launcher SHALL preserve arguments, streams, interactive terminal support and exit status, without starting native Chromium or mounting a Docker socket
+The Compose launcher SHALL execute discovery and fetch in the running Hobot API container using the same installed binary. The API, discovery and fetch SHALL load the same read-only profile by default. The launcher SHALL preserve arguments, streams, interactive terminal support and exit status, without starting native Chromium or mounting a Docker socket
 
 #### Scenario: Discovery in the background
 - **WHEN** an operator requests headed discovery without a host display
