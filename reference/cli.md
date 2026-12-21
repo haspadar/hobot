@@ -84,6 +84,8 @@ Discovery makes one solver call per row by default, with a 20-second limit. Set 
 
 Deprecated `request.cloudflare: true` remains accepted on input and uses `serve.flare_solverr`, including the Compose FlareSolverr endpoint. Discovery exports only the selected `request.solver` alias. An explicit discovery endpoint conflicting with an existing `flag` alias is rejected; register a matching named endpoint first.
 
+For ordinary HTTP, `direct` means no named proxy was selected. Both discovery and the service honor `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` for these requests, including redirects. Use matching environments for replay. A named proxy takes precedence. [Solver routing](proxies.md#cloudflare-bypass), TLS profiles and browser requests use their own transport rules.
+
 ### Confirmed HTTP redirects during discovery
 
 Discovery uses the confirmed final URL of a completed HTTP redirect chain for transport search, including earlier methods tested only on the original URL. Each method, solver and route is tested at most once per URL; a method that completed the chain already counts as tested at its final URL. A refusal alone never changes the URL, and failed or looping chains do not provide a confirmed target. Target validation, redirect limits, deadlines, cancellation and credential isolation remain enforced. Client configuration is never updated automatically.
