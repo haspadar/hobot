@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 type modeRecordingFetcher struct {
@@ -134,4 +135,33 @@ func TestBrowserModesConcurrentClose(t *testing.T) {
 	modes.Close()
 	<-done
 	modes.Close()
+}
+
+func TestBrowserModesSlowDisplay(t *testing.T) {
+	modes := newBrowserModes(false, 1, 0)
+	defer modes.Close()
+	started := make(chan struct{})
+	modes.startDisplay = func(ctx context.Context) ([]string, func(), error) {
+		close(started)
+		<-ctx.Done()
+		return nil, nil, ctx.Err()
+	}
+	startup, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); _, _ = modes.pool(startup, "headed") }()
+	<-started
+	ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer stop()
+	if _, err := modes.pool(ctx, "headless"); err != nil {
+		t.Errorf("blocked headless: %v", err)
+	}
+	if _, err := modes.pool(ctx, "headed"); err != context.DeadlineExceeded {
+		t.Errorf("waiting headed: %v", err)
+	}
+	modes.Close()
+	<-done
+	if startup.Err() != nil {
+		t.Fatal("display startup blocked independent requests")
+	}
 }

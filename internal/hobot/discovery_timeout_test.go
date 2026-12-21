@@ -127,3 +127,13 @@ func TestDiscoveryReplayTimeoutBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestDiscoverySolverTransportTimeout(t *testing.T) {
+	for _, method := range []string{"cloudflare", "cloudflare_tls"} {
+		transport, operation := discoveryOperation(method, "", "https://example.test/")
+		operation.TimeoutMS = 100
+		if got := discoveryAttemptTimeout(transport, operation); got != 181100*time.Millisecond {
+			t.Errorf("%s timeout %s", method, got)
+		}
+	}
+}
