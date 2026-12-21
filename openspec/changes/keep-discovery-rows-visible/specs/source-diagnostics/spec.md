@@ -22,6 +22,10 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C, reta
 - **WHEN** an interactive run completes or is interrupted
 - **THEN** save safe history and outcomes without curl commands and print the path after a blank line with an emphasized Report label, or indicate a write failure
 
+#### Scenario: Unavailable report path
+- **WHEN** another user has reserved the short filename in shared temporary storage
+- **THEN** try a stable user-specific fallback and display the actual saved path
+
 #### Scenario: Proxy takes precedence
 - **WHEN** a direct HTTP request and a proxied headed Chromium request both match
 - **THEN** only the proxied operation is recommended

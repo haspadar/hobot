@@ -3,7 +3,9 @@ package hobot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +89,18 @@ func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
 	var got discoveryHistory
 	if err = json.Unmarshal(raw, &got); err != nil || got.Report.StopReason != "cancelled" {
 		t.Fatalf("report: %s (%v)", raw, err)
+	}
+}
+
+func TestDiscoveryReportOccupiedPath(t *testing.T) {
+	shared, private := t.TempDir(), t.TempDir()
+	name := fmt.Sprintf("hobot-%d.json", os.Geteuid())
+	if err := os.Mkdir(filepath.Join(shared, name), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path, err := (discoveryHistory{}).saveWithFallback(shared, private)
+	if err != nil || path != filepath.Join(private, name) {
+		t.Fatalf("fallback report: %q (%v)", path, err)
 	}
 }
 

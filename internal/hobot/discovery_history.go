@@ -60,11 +60,36 @@ type discoveryHistory struct {
 }
 
 func (h discoveryHistory) save() (string, error) {
-	dir := filepath.Clean(os.TempDir())
+	temp := filepath.Clean(os.TempDir())
+	dir := temp
 	// macOS sets TMPDIR to a long, generated path even in a default shell.
 	if matched, _ := filepath.Match("/var/folders/*/*/T", dir); matched {
 		dir = "/tmp"
 	}
+	return h.saveWithFallback(dir, temp)
+}
+
+func (h discoveryHistory) saveWithFallback(dir, temp string) (string, error) {
+	path, err := h.saveIn(dir)
+	if err == nil {
+		return path, nil
+	}
+	// A different user can reserve the predictable name in a shared /tmp.
+	if dir != temp {
+		return h.saveIn(temp)
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	fallback := filepath.Join(cache, "hobot")
+	if err = os.MkdirAll(fallback, 0700); err != nil {
+		return "", err
+	}
+	return h.saveIn(fallback)
+}
+
+func (h discoveryHistory) saveIn(dir string) (string, error) {
 	f, err := os.CreateTemp(dir, ".discover-*.json")
 	if err != nil {
 		return "", err
