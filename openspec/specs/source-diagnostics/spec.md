@@ -566,7 +566,7 @@ Collapsed interactive rows SHALL omit proxy aliases and endpoints. Solver labels
 - **AND** other names receive stable numbered labels without exposing endpoints
 
 ### Requirement: Independent solver and source time allowances
-Cloudflare discovery SHALL reserve shipped solver attempts and backoffs plus the request timeout, while retaining the shared budget and cancellation. The source SHALL receive its request timeout after solving. Ordinary methods, control fixtures and report fields SHALL remain unchanged. Replay SHALL use the combined timeout capped at 300000ms as a total budget shared by solver and source.
+Cloudflare discovery SHALL limit each solver call to 20 seconds and reserve the shipped number of attempts and backoffs plus the request timeout, while retaining the shared budget and cancellation. The source SHALL receive its request timeout after solving. Ordinary methods, control fixtures and report fields SHALL remain unchanged. Replay SHALL use the combined timeout capped at 300000ms as a total budget shared by solver and source.
 
 #### Scenario: Solver takes longer than the request timeout
 - **WHEN** a loopback solver succeeds after the request timeout but within its own limit
@@ -575,6 +575,11 @@ Cloudflare discovery SHALL reserve shipped solver attempts and backoffs plus the
 #### Scenario: Shared budget expires during solving
 - **WHEN** the shared budget expires or the caller cancels during solver work
 - **THEN** discovery stops solver work and retains the existing stopping reason
+
+#### Scenario: Discovery limits each solver call
+- **WHEN** discovery starts a solver attempt
+- **THEN** the client deadline and the requested solver timeout are 20 seconds or less
+- **AND** the service retains its configured timeout for independently submitted operations
 
 ### Requirement: Discover confirmed HTTP redirect targets
 Discovery SHALL resume transport search at a confirmed final HTTP redirect URL, including earlier candidates tried only on the original URL. It SHALL test each method, solver and route at most once per URL. Existing safety guards, limits and stops SHALL remain enforced. It SHALL NOT infer URLs or edit client configuration. Successful replays SHALL use the tested final URL. Reports SHALL show redacted initial URLs, response chains and final URLs.
