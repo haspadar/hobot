@@ -18,6 +18,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Use a non-default timeout to catch a launcher falling back to built-in settings.
+export HOBOT_CONFIG="$fixture/profile.json"
+jq '.fetch.timeout_ms = 17000' docker/diagnose-compose.json > "$HOBOT_CONFIG"
+chmod 644 "$HOBOT_CONFIG"
 mkdir "$fixture/site"
 printf '<!doctype html><h1>Container check</h1>\n' > "$fixture/site/index.html"
 python3 - "$fixture/site" <<'PYFIXTURE' &
@@ -59,6 +63,12 @@ fi
 
 "${compose[@]}" pull --policy missing flaresolverr byparr
 "${compose[@]}" up -d --no-build --pull never
+for command in discover fetch; do
+    COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="compose.yaml:$fixture/compose.yaml" \
+        ./scripts/hobot-docker "$command" --print-config > "$fixture/$command.json"
+done
+jq -e '.fetch.timeout_ms == 17000 and (.diagnose.solvers | length == 2)' "$fixture/discover.json"
+cmp "$fixture/discover.json" "$fixture/fetch.json"
 api="http://$("${compose[@]}" port hobot 3030)/fetch"
 url=http://host.docker.internal:3031/
 curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 -sS -o /dev/null "$api"

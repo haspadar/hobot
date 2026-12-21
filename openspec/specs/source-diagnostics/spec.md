@@ -587,7 +587,11 @@ Interactive discovery SHALL refresh active row elapsed time during waits without
 - **THEN** the active row timer continues to advance and the solver attempt changes from 1/3 to 2/3 when the next solver call starts
 
 ### Requirement: Skip the current discovery candidate
-Interactive discovery SHALL provide a clickable Skip control and s shortcut while a candidate is active. Skip SHALL cancel only that candidate, including all pending solver retries and backoffs, record skipped without a replay operation, and continue to the next eligible candidate. Completed candidates SHALL remain unchanged. Global cancellation and budget expiry SHALL retain their existing meaning
+Interactive discovery SHALL provide a clickable Skip control on the left directly below the visible tree and s shortcut while a candidate is active. Skip SHALL cancel only that candidate, including all pending solver retries and backoffs, record skipped without a replay operation, and continue to the next eligible candidate. Completed candidates SHALL remain unchanged. Global cancellation and budget expiry SHALL retain their existing meaning
+
+#### Scenario: Keep Skip near the attempt
+- **WHEN** an attempt runs in a tall terminal
+- **THEN** Skip appears immediately below the last visible tree row and remains available on the last line when the tree overflows
 
 #### Scenario: Skip solver backoff
 - **WHEN** the operator clicks Skip or presses s during a solver call or backoff
@@ -598,7 +602,15 @@ Interactive discovery SHALL provide a clickable Skip control and s shortcut whil
 - **THEN** no candidate or global discovery context is cancelled
 
 ### Requirement: Persistent discovery results
-Foreground discovery SHALL return automatically after completion or Ctrl+C. It SHALL retain a compact summary and at most one API operation for the current target. The last completed or interrupted interactive run SHALL replace a private report atomically at a stable path in the user cache. The report SHALL contain safe history and outcomes without curl commands. Normal output SHALL separate its location with a blank line and emphasize the Report label, or indicate a write failure
+Foreground discovery SHALL return automatically after completion or Ctrl+C, retaining safe proxy and header summaries, all started attempt rows, a compact summary and at most one API operation for the current target in scrollback. Each run SHALL atomically replace a private report at `/tmp/hobot.json` by default, respecting custom temporary directories
+
+#### Scenario: Report location
+- **WHEN** an interactive run completes or is interrupted
+- **THEN** save safe history and outcomes without curl commands and print the path after a blank line with an emphasized Report label, or indicate a write failure
+
+#### Scenario: Unavailable report path
+- **WHEN** an unrelated file or directory occupies the short filename in shared temporary storage
+- **THEN** try a stable user-specific fallback and display the actual saved path
 
 #### Scenario: Proxy takes precedence
 - **WHEN** a direct HTTP request and a proxied headed Chromium request both match
@@ -610,7 +622,7 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C. It S
 
 #### Scenario: Interrupted discovery
 - **WHEN** the operator interrupts an active solver
-- **THEN** retain earlier matching candidates and the interruption in the report without waiting for another key
+- **THEN** retain all previous rows and the cancelled row in scrollback and in the report without waiting for another key
 
 #### Scenario: A match needs URL redaction
 - **WHEN** no matching operation can be replayed because the tested URL was redacted

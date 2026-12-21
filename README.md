@@ -55,10 +55,11 @@ With Docker Engine 28+ and Compose v2:
 ```sh
 git clone https://github.com/haspadar/hobot.git
 cd hobot
-docker compose up --build -d
+docker compose up --build -d --wait
+./scripts/hobot-docker discover https://example.com/ --contains "Example Domain"
 ```
 
-Compose includes separate FlareSolverr and Byparr sidecars with readiness checks and no published solver ports
+The [Compose launcher](reference/cli.md#compose-launcher) runs discovery in the API container, including Chromium and a private Xvfb display for `--headed`. Compose includes separate FlareSolverr and Byparr sidecars with readiness checks and no published solver ports
 
 Fetch a page with ordinary HTTP:
 

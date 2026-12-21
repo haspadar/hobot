@@ -9,6 +9,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/haspadar/hobot/internal/discoveryui"
+	"golang.org/x/term"
 )
 
 // Record bounded event descriptions, never raw errors, credentials or response bodies.
@@ -51,20 +54,74 @@ func preferredDiscoveryAttempt(items []discoveryAttempt) int {
 }
 
 type discoveryHistory struct {
+	Format  string          `json:"format"`
 	Started time.Time       `json:"started"`
 	Events  []string        `json:"events"`
 	Report  discoveryReport `json:"report"`
 }
 
 func (h discoveryHistory) save() (string, error) {
-	root, err := os.UserCacheDir()
+	if shared := os.Getenv("HOBOT_REPORT_DIR"); shared != "" {
+		if !filepath.IsAbs(shared) {
+			return "", os.ErrInvalid
+		}
+		return h.saveIn(shared, "report.json")
+	}
+	temp := filepath.Clean(os.TempDir())
+	dir := temp
+	// macOS sets TMPDIR to a long, generated path even in a default shell.
+	if matched, _ := filepath.Match("/var/folders/*/*/T", dir); matched {
+		dir = "/tmp"
+	}
+	return h.saveWithFallback(dir, temp)
+}
+
+func (h discoveryHistory) saveWithFallback(dir, temp string) (string, error) {
+	path, err := h.saveIn(dir, "hobot.json")
+	if err == nil {
+		return path, nil
+	}
+	// A different user can reserve the predictable name in a shared /tmp.
+	if dir != temp {
+		return h.saveIn(temp, "hobot.json")
+	}
+	cache, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(root, "hobot")
-	if err = os.MkdirAll(dir, 0700); err != nil {
+	fallback := filepath.Join(cache, "hobot")
+	if err = os.MkdirAll(fallback, 0700); err != nil {
 		return "", err
 	}
+	return h.saveIn(fallback, "hobot.json")
+}
+
+// Do not replace unrelated files that happen to use the same short name.
+func discoveryReportAvailable(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return os.IsNotExist(err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	const prefix = "{\n  \"format\": \"hobot-discovery\""
+	var buf [len(prefix)]byte
+	_, err = io.ReadFull(f, buf[:])
+	return err == nil && string(buf[:]) == prefix
+}
+
+func (h discoveryHistory) saveIn(dir, name string) (string, error) {
+	path := filepath.Join(dir, name)
+	if !discoveryReportAvailable(path) {
+		return "", os.ErrExist
+	}
+	h.Format = "hobot-discovery"
 	f, err := os.CreateTemp(dir, ".discover-*.json")
 	if err != nil {
 		return "", err
@@ -80,7 +137,6 @@ func (h discoveryHistory) save() (string, error) {
 	if closeErr != nil {
 		return "", closeErr
 	}
-	path := filepath.Join(dir, "discover-latest.json")
 	if err = os.Rename(f.Name(), path); err != nil {
 		return "", err
 	}
@@ -109,9 +165,47 @@ func (t *discoveryTerminal) operationJSON(payload string) string {
 	})
 }
 
+// Restore only the public row labels, without expanded details or controls.
+func (t *discoveryTree) printRows(out io.Writer, text *strings.Builder, terminal *discoveryTerminal) {
+	width := 100
+	if file, ok := out.(*os.File); ok {
+		if columns, _, err := term.GetSize(int(file.Fd())); err == nil && columns > 0 {
+			width = columns
+		}
+	}
+	for _, block := range []discoveryui.Block{t.model.Proxies, t.model.Headers} {
+		if block.Label != "" {
+			fmt.Fprintln(text, terminal.paint(discoveryTone(block.Tone), block.Label))
+		}
+	}
+	if len(t.model.Attempts) == 0 {
+		return
+	}
+	fmt.Fprintf(text, "Attempts  %d/%d\n", len(t.model.Attempts), t.model.Total)
+	for _, block := range t.model.Attempts {
+		label := discoveryui.AttemptLabel(block, t.model.Total, width)
+		fmt.Fprintln(text, terminal.paint(discoveryTone(block.Tone), "  "+strings.TrimRight(label, " ")))
+	}
+	fmt.Fprintln(text)
+}
+
+func discoveryTone(tone discoveryui.Tone) string {
+	switch tone {
+	case discoveryui.Good:
+		return green
+	case discoveryui.Warning:
+		return amber
+	case discoveryui.Bad:
+		return red
+	default:
+		return muted
+	}
+}
+
 func (t *discoveryTree) printResults(out io.Writer, report discoveryReport) error {
 	var text strings.Builder
 	terminal := discoveryTerminal{color: os.Getenv("NO_COLOR") == ""}
+	t.printRows(out, &text, &terminal)
 	report.Attempts = append([]discoveryAttempt(nil), report.Attempts...)
 	best := preferredDiscoveryAttempt(report.Attempts)
 	report.Method, report.Operation = "", nil

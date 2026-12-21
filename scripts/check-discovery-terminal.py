@@ -295,14 +295,19 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
             terminal.resize(24, 16)
             terminal.wait(lambda text: "403 HTTP" in text and "200 TLS" in text and "429 Solver" in text)
             terminal.resize(100, 24)
-            terminal.wait(lambda text: "Skip (s)" in terminal.screen.display[-1][85:])
+            terminal.wait(lambda text: any("Skip (s)" in line and "Total" in line
+                                           for line in terminal.screen.display))
             row = next(i for i, line in enumerate(terminal.screen.display) if "Skip (s)" in line)
+            assert row > 0 and "Chromium" in terminal.screen.display[row-1], terminal.screen.display
             col = terminal.screen.display[row].index("Skip (s)") + 1
+            assert col <= 4, terminal.screen.display
             terminal.send(f"\x1b[<0;{col};{row+1}M\x1b[<0;{col};{row+1}m".encode())
         code = terminal.finish(tree=tree)
         text = ANSI.sub("", terminal.raw.decode(errors="replace")).replace("\r", "")
         if cancel:
-            assert code == 1 and "Stopped: cancelled" in text, text
+            restored = ANSI.sub("", terminal.raw.split(b"?1049l")[-1].decode(errors="replace"))
+            assert code == 1 and "Stopped: cancelled" in restored, restored
+            assert "Attempts  1/3" in restored and "HTTP" in restored and "Cancelled" in restored, restored
         return text, bytes(terminal.raw), code
     finally:
         terminal.close()
@@ -322,7 +327,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="hobot-terminal-") as temporary:
             root = pathlib.Path(temporary)
-            env = dict(os.environ, HOME=temporary, XDG_CONFIG_HOME=temporary, XDG_CACHE_HOME=temporary,
+            env = dict(os.environ, HOME=temporary, TMPDIR=temporary, HOBOT_REPORT_DIR="", XDG_CONFIG_HOME=temporary, XDG_CACHE_HOME=temporary,
                        TERM="xterm-256color", NO_COLOR="1")
             config_root = root / "Library/Application Support" if sys.platform == "darwin" else root
             config_dir = config_root / "hobot"
@@ -350,8 +355,9 @@ def main():
             assert "hobot fetch --replay" not in text, text
             assert not (config_dir / "replays").exists(), "terminal created local records"
             permanent = ANSI.sub("", raw.split(b"?1049l")[-1].decode(errors="replace")).replace("\r", "")
+            assert "Attempts  3/3" in permanent and "Chromium" in permanent, permanent
             assert "curl -sS" not in permanent and "HTTP · direct" in permanent, permanent
-            report_path = (root / "Library/Caches" if sys.platform == "darwin" else root) / "hobot/discover-latest.json"
+            report_path = root / "hobot.json"
             assert "\n\nReport: " + str(report_path) in permanent, permanent
             payload = json.loads(permanent[permanent.index("{"):permanent.index("\n\nReport:")])
             assert payload["mode"] == "plain" and payload["request"]["url"] == source + "/early", payload

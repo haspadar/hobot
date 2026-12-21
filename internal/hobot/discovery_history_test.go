@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +63,8 @@ func TestDiscoveryJSONPreservesEscapes(t *testing.T) {
 func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("TMPDIR", home)
+	t.Setenv("HOBOT_REPORT_DIR", "")
 	t.Setenv("NO_COLOR", "")
 	tree := discoveryTree{started: time.Now()}
 	var out strings.Builder
@@ -76,6 +78,10 @@ func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing highlighted path: %q", out.String())
 	}
+	entries, err := os.ReadDir(home)
+	if err != nil || len(entries) != 1 || strings.TrimSpace(path) != home+"/"+entries[0].Name() {
+		t.Fatalf("expected one report in %s, got %v (%v)", home, entries, err)
+	}
 	raw, err := os.ReadFile(strings.TrimSpace(path))
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +89,43 @@ func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
 	var got discoveryHistory
 	if err = json.Unmarshal(raw, &got); err != nil || got.Report.StopReason != "cancelled" {
 		t.Fatalf("report: %s (%v)", raw, err)
+	}
+}
+
+func TestDiscoveryReportOccupiedPath(t *testing.T) {
+	shared, private := t.TempDir(), t.TempDir()
+	name := "hobot.json"
+	if err := os.Mkdir(filepath.Join(shared, name), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path, err := (discoveryHistory{}).saveWithFallback(shared, private)
+	if err != nil || path != filepath.Join(private, name) {
+		t.Fatalf("fallback report: %q (%v)", path, err)
+	}
+}
+
+func TestDiscoveryReportPreservesUnrelatedFile(t *testing.T) {
+	shared, private := t.TempDir(), t.TempDir()
+	path := filepath.Join(shared, "hobot.json")
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (discoveryHistory{}).saveWithFallback(shared, private); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "{}" {
+		t.Fatalf("unrelated file changed: %q (%v)", data, err)
+	}
+}
+
+func TestDiscoverySharedReport(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOBOT_REPORT_DIR", dir)
+	for range 2 {
+		path, err := (discoveryHistory{}).save()
+		if err != nil || path != filepath.Join(dir, "report.json") {
+			t.Fatalf("shared report: %q (%v)", path, err)
+		}
 	}
 }
 
@@ -115,7 +158,8 @@ func TestSkipCancelsOnlyCurrentRow(t *testing.T) {
 func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("TMPDIR", home)
+	t.Setenv("HOBOT_REPORT_DIR", "")
 	t.Setenv("NO_COLOR", "1")
 	op := &Operation{Mode: "plain", Request: &Request{URL: "https://example.org/redacted"}}
 	report := discoveryReport{URLRedacted: true, Operation: op, Attempts: []discoveryAttempt{{Method: "plain", Outcome: "success", SourceStatus: 200, Operation: op}}}

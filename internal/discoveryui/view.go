@@ -109,7 +109,7 @@ func New(cancel func(), color bool) *View {
 	v.hint.SetTextColor(tcell.ColorDefault)
 
 	v.skipButton = tview.NewButton("Skip (s)").SetSelectedFunc(v.skipCurrent)
-	v.skipButton.SetBackgroundColor(tcell.ColorDefault)
+	v.skipButton.SetStyle(tcell.StyleDefault.Reverse(true).Bold(true))
 	v.skipButton.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
 		if action == tview.MouseLeftDoubleClick {
 			action = tview.MouseLeftClick
@@ -127,7 +127,7 @@ func New(cancel func(), color bool) *View {
 	first := true
 	v.app.SetBeforeDrawFunc(func(screen tcell.Screen) bool {
 		v.screen = screen
-		w, _ := screen.Size()
+		w, height := screen.Size()
 		if w != v.width {
 			v.width = w
 			v.session.notify()
@@ -137,6 +137,16 @@ func New(cancel func(), color bool) *View {
 			first = false
 			close(v.ready)
 		}
+		// GetRowCount reflects the previous draw. Count expanded nodes now so
+		// the controls follow new attempts and folds in the same frame.
+		rows := 0
+		v.root.Walk(func(node, parent *tview.TreeNode) bool {
+			if parent != nil {
+				rows++
+			}
+			return node.IsExpanded() && rows < height
+		})
+		layout.ResizeItem(v.tree, max(0, min(rows, height-1)), 0)
 		return false
 	})
 	return v
@@ -288,7 +298,7 @@ func (v *View) renderStatus() {
 	active := m.Skip != nil && !m.Completed
 	v.skipDisplayed = m.Skip
 	if active && v.footer.GetItemCount() == 1 {
-		v.footer.AddItem(v.skipButton, 11, 0, false)
+		v.footer.Clear().AddItem(v.skipButton, 12, 0, false).AddItem(v.hint, 0, 1, false)
 	} else if !active && v.footer.GetItemCount() > 1 {
 		v.footer.RemoveItem(v.skipButton)
 	}
@@ -312,7 +322,7 @@ func (v *View) renderStatus() {
 	if !m.Started.IsZero() && v.width >= 38 {
 		hint = fmt.Sprintf("Total %.1fs · Ctrl+C stop", time.Since(m.Started).Seconds())
 	}
-	v.hint.SetTextStyle(style).SetWrap(false).SetText(hint)
+	v.hint.SetTextStyle(style).SetWrap(false).SetText(" " + hint)
 }
 
 // AttemptLabel is shared by the live tree and its permanent terminal report.
