@@ -648,3 +648,14 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C, reta
 #### Scenario: Copy the selected API operation
 - **WHEN** an eligible match is printed after the terminal is restored
 - **THEN** its JSON SHALL use two-space indentation and terminal syntax colors without line prefixes, remain selectable in scrollback, and contain no color escapes when NO_COLOR is set
+
+### Requirement: Browser OPTIONS in URL discovery
+URL discovery SHALL permit browser OPTIONS requests, including CORS preflights. It SHALL independently check each following request without expanding the initial GET or non-browser method policy.
+
+#### Scenario: Safe preflight
+- **WHEN** a page requests a cross-origin GET requiring a preflight
+- **THEN** the browser may send OPTIONS and the permitted GET
+
+#### Scenario: Preflight does not authorize a write
+- **WHEN** the server permits DELETE in a preflight response
+- **THEN** discovery blocks the DELETE before transmission and reports unsafe_method_blocked
