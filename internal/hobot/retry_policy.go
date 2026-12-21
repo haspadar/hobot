@@ -53,13 +53,16 @@ func (o *Operation) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"retry_policy", "overall_timeout_ms", "attempt_timeout_ms", "wait_until", "delay_before_ms"} {
+	for _, name := range []string{"browser_mode", "retry_policy", "overall_timeout_ms", "attempt_timeout_ms", "wait_until", "delay_before_ms"} {
 		if value, ok := fields[name]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 			return fmt.Errorf("%s must not be null", name)
 		}
 	}
 	if value, ok := fields["wait_until"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte(`""`)) {
 		return fmt.Errorf("wait_until must be load or domcontentloaded")
+	}
+	if value, ok := fields["browser_mode"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte(`""`)) {
+		return fmt.Errorf("browser_mode must be headless or headed")
 	}
 	*o = Operation{}
 	decoder := json.NewDecoder(bytes.NewReader(data))

@@ -87,8 +87,7 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 	if config.BrowserConcurrency != nil {
 		browserConcurrency = *config.BrowserConcurrency
 	}
-	browser := newBrowserFetcher("", headed, browserConcurrency)
-	browser.Base64Limit = config.browserBase64Limit
+	browser := newBrowserModes(headed, browserConcurrency, config.browserBase64Limit)
 	cleanup = append(cleanup, browser.Close)
 
 	policy := &hostPolicy{hosts: make(map[string]*hostState), concurrency: hostConcurrency, circuit: circuit}

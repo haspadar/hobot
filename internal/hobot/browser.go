@@ -91,8 +91,10 @@ func (f *BrowserFetcher) browserContext(ctx context.Context) (context.Context, e
 }
 
 type browserProxyFetcher struct {
-	browser *BrowserFetcher
-	proxy   string
+	browser interface {
+		fetch(context.Context, Operation, string) (Result, error)
+	}
+	proxy string
 }
 
 func (f browserProxyFetcher) Fetch(ctx context.Context, operation Operation) (Result, error) {
