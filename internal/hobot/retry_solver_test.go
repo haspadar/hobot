@@ -2,6 +2,7 @@ package hobot
 
 import (
 	"context"
+	"net/url"
 	"testing"
 	"time"
 )
@@ -11,7 +12,7 @@ type flakySolver struct {
 	pass         Pass
 }
 
-func (s *flakySolver) Solve(_ context.Context, _ string) (Pass, error) {
+func (s *flakySolver) Solve(_ context.Context, _ string, _ *url.URL) (Pass, error) {
 	if s.failuresLeft > 0 {
 		s.failuresLeft--
 		return Pass{}, &solverError{cause: context.DeadlineExceeded, temporary: true}
@@ -23,7 +24,7 @@ func TestRetryingSolverPassesAfterRetry(t *testing.T) {
 	inner := &flakySolver{failuresLeft: 2, pass: Pass{Cookie: "cf_clearance=abc", UserAgent: "ua"}}
 	solver := newRetryingSolver(inner, 3, time.Millisecond)
 
-	pass, err := solver.Solve(context.Background(), "https://example.com/")
+	pass, err := solver.Solve(context.Background(), "https://example.com/", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +40,7 @@ func TestRetryingSolverGivesUpAfterAllAttempts(t *testing.T) {
 	inner := &flakySolver{failuresLeft: 4}
 	solver := newRetryingSolver(inner, 3, time.Millisecond)
 
-	if _, err := solver.Solve(context.Background(), "https://example.com/"); err == nil {
+	if _, err := solver.Solve(context.Background(), "https://example.com/", nil); err == nil {
 		t.Fatal("expected error after all attempts")
 	}
 	if inner.failuresLeft != 1 {

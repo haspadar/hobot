@@ -245,8 +245,8 @@ func solverName(solver diagnosticSolver) string {
 }
 
 // routeSupports reports whether a discovery method can honor the selected route.
-// The solver reference runs a direct browser context and is
-// only valid on a direct route; a credentialed proxy cannot be honored by Chromium.
+// A credentialed proxy cannot be honored by Chromium; solvers accept credentials
+// through their own proxy mechanism.
 func (r diagnosticRun) routeSupports(route, method string) bool {
 	if route == "" {
 		return true
@@ -256,8 +256,6 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 		return false
 	}
 	switch method {
-	case "flaresolverr", "cloudflare", "cloudflare_tls":
-		return false
 	case "browser", "browser_headed":
 		return endpoint.User == nil
 	default:
@@ -273,10 +271,19 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		item.Route = "proxy:" + operation.Proxy
 	}
 	if transport == "flaresolverr" {
-		item.Route = "solver-owned"
+		if item.Route == "direct" {
+			item.Route = "solver-owned"
+		} else {
+			item.Route += " solver-owned"
+		}
 	}
 	if transport == "cloudflare" {
-		item.Route = "solver:" + solverName(solver)
+		solverRoute := "solver:" + solverName(solver)
+		if item.Route == "direct" {
+			item.Route = solverRoute
+		} else {
+			item.Route += " " + solverRoute
+		}
 		operation.Request.Cloudflare = false
 		operation.Request.Solver = solverName(solver)
 	}

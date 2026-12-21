@@ -8,11 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
 
-func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, trace *diagnosticTrace) (Result, error) {
+func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, trace *diagnosticTrace, proxy *url.URL) (Result, error) {
 	diagnosticPhase(ctx, "solver")
 	endpoint, err := resolveSolverEndpoint(ctx, endpoint)
 	if err != nil {
@@ -22,7 +23,11 @@ func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, tr
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < timeout {
 		timeout = time.Until(deadline)
 	}
-	data, err := json.Marshal(solverRequest{Cmd: "request.get", URL: o.Requests[0].URL, MaxTimeout: max(1, int(timeout/time.Millisecond))})
+	proxyPayload, err := newSolverProxy(proxy)
+	if err != nil {
+		return Result{}, err
+	}
+	data, err := json.Marshal(solverRequest{Cmd: "request.get", URL: o.Requests[0].URL, MaxTimeout: max(1, int(timeout/time.Millisecond)), Proxy: proxyPayload})
 	if err != nil {
 		return Result{}, err
 	}
@@ -31,6 +36,7 @@ func diagnosticSolverFetch(ctx context.Context, endpoint string, o Operation, tr
 		return Result{}, err
 	}
 	request.Header.Set("Content-Type", "application/json")
+	applySolverProxyHeaders(request, proxyPayload)
 	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return Result{}, errors.New("default HTTP transport unavailable")

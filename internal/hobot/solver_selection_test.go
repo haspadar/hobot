@@ -162,7 +162,7 @@ func TestNamedSolverConcurrentIsolation(t *testing.T) {
 	results := make(chan error, 4)
 	for _, cache := range caches {
 		for range 2 {
-			go func() { _, err := cache.Solve(context.Background(), "https://fixture.invalid/"); results <- err }()
+			go func() { _, err := cache.Solve(context.Background(), "https://fixture.invalid/", nil); results <- err }()
 		}
 	}
 	<-a.started

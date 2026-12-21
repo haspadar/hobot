@@ -3,6 +3,7 @@ package hobot
 import (
 	"context"
 	"errors"
+	"net/url"
 	"time"
 )
 
@@ -23,7 +24,7 @@ func newRetryingSolver(inner PassSolver, attempts int, delay time.Duration) *ret
 	return &retryingSolver{inner: inner, attempts: attempts, delay: delay}
 }
 
-func (s *retryingSolver) Solve(ctx context.Context, rawURL string) (Pass, error) {
+func (s *retryingSolver) Solve(ctx context.Context, rawURL string, proxy *url.URL) (Pass, error) {
 	var lastErr error
 	for attempt := 0; attempt < s.attempts; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -32,7 +33,7 @@ func (s *retryingSolver) Solve(ctx context.Context, rawURL string) (Pass, error)
 		if s.onAttempt != nil {
 			s.onAttempt(attempt+1, s.attempts)
 		}
-		pass, err := s.inner.Solve(ctx, rawURL)
+		pass, err := s.inner.Solve(ctx, rawURL, proxy)
 		if s.onResult != nil {
 			s.onResult(attempt+1, err)
 		}

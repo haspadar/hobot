@@ -18,7 +18,7 @@ func TestTransportSolverSingleDocument(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, tc.body) }))
 			defer upstream.Close()
-			_, err := newFlareSolverr(upstream.URL, time.Second).Solve(t.Context(), "https://example.invalid/?secret=marker")
+			_, err := newFlareSolverr(upstream.URL, time.Second).Solve(t.Context(), "https://example.invalid/?secret=marker", nil)
 			if (err == nil) != tc.valid {
 				t.Fatalf("error=%v valid=%v", err, tc.valid)
 			}

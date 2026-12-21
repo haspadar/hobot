@@ -301,7 +301,7 @@ func TestDiscoverCloudflareCancellationStopsSolverRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	operation = prepared.operation
-	if _, err := run.sourceFetch(ctx, operation, &diagnosticTrace{}, solver.URL); err == nil {
+	if _, err := run.sourceFetch(ctx, operation, &diagnosticTrace{}, solver.URL, nil); err == nil {
 		t.Fatal("expected cancellation error")
 	}
 	// A second attempt would fire after the shipped backoff only if the solve

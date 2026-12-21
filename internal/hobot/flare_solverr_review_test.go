@@ -24,7 +24,7 @@ func TestFlareSolverrRejectsIncompletePass(t *testing.T) {
 			defer server.Close()
 			cache := newCachedPass(newFlareSolverr(server.URL, time.Second))
 			for range 2 {
-				if _, err := cache.Solve(context.Background(), "https://donor.test/"); err == nil {
+				if _, err := cache.Solve(context.Background(), "https://donor.test/", nil); err == nil {
 					t.Fatal("incomplete pass accepted")
 				}
 			}
@@ -57,7 +57,7 @@ func TestRetryingSolverClassifiesFailures(t *testing.T) {
 			}))
 			defer server.Close()
 			solver := newRetryingSolver(newFlareSolverr(server.URL, time.Second), 3, 0)
-			if _, err := solver.Solve(context.Background(), "https://donor.test/"); err == nil {
+			if _, err := solver.Solve(context.Background(), "https://donor.test/", nil); err == nil {
 				t.Fatal("expected error")
 			}
 			if got := int(calls.Load()); got != tc.want {
@@ -81,7 +81,7 @@ func TestFlareSolverrAttemptDeadlineAllowsRetry(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	solver := newRetryingSolver(newFlareSolverr(server.URL, 100*time.Millisecond), 2, 0)
-	if _, err := solver.Solve(ctx, "https://donor.test/"); err != nil {
+	if _, err := solver.Solve(ctx, "https://donor.test/", nil); err != nil {
 		t.Fatal(err)
 	}
 	if calls.Load() != 2 || ctx.Err() != nil {
@@ -101,7 +101,7 @@ func TestFlareSolverrHonorsParentCancellation(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := newFlareSolverr(server.URL, time.Minute).Solve(ctx, "https://donor.test/")
+		_, err := newFlareSolverr(server.URL, time.Minute).Solve(ctx, "https://donor.test/", nil)
 		done <- err
 	}()
 	<-started
@@ -115,7 +115,7 @@ func TestSolverRejectsSubMillisecondTimeout(t *testing.T) {
 	if err := serveCommand([]string{"--flare-solverr-timeout=1ns"}); err == nil {
 		t.Fatal("CLI accepted sub-millisecond timeout")
 	}
-	if _, err := newFlareSolverr("http://unused.test", time.Nanosecond).Solve(context.Background(), "https://donor.test/"); err == nil {
+	if _, err := newFlareSolverr("http://unused.test", time.Nanosecond).Solve(context.Background(), "https://donor.test/", nil); err == nil {
 		t.Fatal("solver accepted sub-millisecond timeout")
 	}
 }
@@ -124,7 +124,7 @@ func TestRetryingSolverDoesNotStartWithCanceledContext(t *testing.T) {
 	inner := &countingSolver{}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := newRetryingSolver(inner, 3, 0).Solve(ctx, "https://donor.test/")
+	_, err := newRetryingSolver(inner, 3, 0).Solve(ctx, "https://donor.test/", nil)
 	if !errors.Is(err, context.Canceled) || inner.calls != 0 {
 		t.Fatalf("error=%v attempts=%d", err, inner.calls)
 	}
@@ -149,7 +149,7 @@ func TestFlareSolverrBodyDeadlineAllowsRetry(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	solver := newRetryingSolver(newFlareSolverr(server.URL, 100*time.Millisecond), 2, 0)
-	if _, err := solver.Solve(ctx, "https://donor.test/"); err != nil {
+	if _, err := solver.Solve(ctx, "https://donor.test/", nil); err != nil {
 		t.Fatal(err)
 	}
 	if calls.Load() != 2 || ctx.Err() != nil {
@@ -170,7 +170,7 @@ func TestRetryingSolverDistinguishesTruncatedJSONAndNetworkBody(t *testing.T) {
 			}))
 			defer server.Close()
 			solver := newRetryingSolver(newFlareSolverr(server.URL, time.Second), 3, 0)
-			if _, err := solver.Solve(context.Background(), "https://donor.test/"); err == nil {
+			if _, err := solver.Solve(context.Background(), "https://donor.test/", nil); err == nil {
 				t.Fatal("expected failure")
 			}
 			want := int32(1)

@@ -29,7 +29,7 @@ func TestFlareSolverrReturnsPass(t *testing.T) {
 	defer server.Close()
 
 	solver := newFlareSolverr(server.URL, 60*time.Second)
-	pass, err := solver.Solve(context.Background(), "https://donor.test/")
+	pass, err := solver.Solve(context.Background(), "https://donor.test/", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestFlareSolverrReportsSolverError(t *testing.T) {
 	defer server.Close()
 
 	solver := newFlareSolverr(server.URL, 60*time.Second)
-	if _, err := solver.Solve(context.Background(), "https://donor.test/"); err == nil {
+	if _, err := solver.Solve(context.Background(), "https://donor.test/", nil); err == nil {
 		t.Fatal("expected solver error")
 	}
 }

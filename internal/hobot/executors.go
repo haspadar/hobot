@@ -3,6 +3,7 @@ package hobot
 import (
 	"errors"
 	"net/http"
+	"net/url"
 )
 
 // validateCapabilities scans the whole operation before upstream I/O.
@@ -39,11 +40,6 @@ func (h *FetchHandler) operationFetcher(operation Operation) (Fetcher, error) {
 	}
 	name := operation.Proxy
 	if operation.Proxy != "" {
-		for _, request := range operation.Requests {
-			if request.protected() {
-				return nil, errors.New("proxy routing cannot be combined with cloudflare")
-			}
-		}
 		if pool := h.pools[name]; pool != nil {
 			if operation.Mode == "browser" && !pool.browserCompatible {
 				return nil, errors.New("browser proxy pool contains an endpoint with URL credentials")
@@ -65,7 +61,7 @@ func (h *FetchHandler) operationFetcher(operation Operation) (Fetcher, error) {
 		if err != nil {
 			return nil, &publicFetchError{"fingerprint transport initialization failed", err}
 		}
-		return assemblePlainExecutor(transport, h.base64Limit, h.solver, h.policy, name, h.solvers), nil
+		return assemblePlainExecutor(transport, h.base64Limit, h.solver, h.policy, name, h.routes.endpoints[name], h.solvers), nil
 	}
 	return h.proxies[name], nil
 }
@@ -102,7 +98,7 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 	for _, entry := range solver.named {
 		named[entry.Name] = newCachedPass(newRetryingSolver(newFlareSolverr(entry.URL, solver.timeout), solver.attempts, solver.backoff))
 	}
-	plain := assemblePlainExecutor(transport, plainBase64Limit, pass, policy, "", named)
+	plain := assemblePlainExecutor(transport, plainBase64Limit, pass, policy, "", nil, named)
 	handler := &FetchHandler{
 		Plain:        plain,
 		defaults:     config.requestDefaults,
@@ -124,7 +120,7 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 		proxyTransport := transport.Clone()
 		proxyTransport.Proxy = http.ProxyURL(endpoint)
 		cleanup = append(cleanup, proxyTransport.CloseIdleConnections)
-		handler.proxies[name] = assemblePlainExecutor(proxyTransport, plainBase64Limit, nil, policy, name)
+		handler.proxies[name] = assemblePlainExecutor(proxyTransport, plainBase64Limit, pass, policy, name, endpoint, named)
 		if endpoint.User == nil {
 			proxy := endpoint.Scheme + "://" + endpoint.Host
 			if endpoint.Scheme == "socks5h" {
@@ -136,11 +132,11 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 	return handler, closeAll, nil
 }
 
-func assemblePlainExecutor(transport http.RoundTripper, limit int, solver *cachedPass, policy *hostPolicy, route string, registries ...map[string]*cachedPass) Fetcher {
+func assemblePlainExecutor(transport http.RoundTripper, limit int, solver *cachedPass, policy *hostPolicy, route string, proxy *url.URL, registries ...map[string]*cachedPass) Fetcher {
 	plain := &PlainFetcher{Transport: transport, Base64Limit: limit}
 	inner := Fetcher(plain)
 	if solver != nil || len(registries) > 0 {
-		f := &cloudflaredFetcher{solver: solver, next: plain}
+		f := &cloudflaredFetcher{solver: solver, next: plain, proxy: proxy}
 		if len(registries) > 0 {
 			f.solvers = registries[0]
 		}

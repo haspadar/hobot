@@ -48,7 +48,7 @@ This writes one JSON report without terminal controls or prompts. Check the exit
 
 Choose a verified success with a nonempty `command` and an `operation` object. Send just that object as JSON to `POST /fetch` on a service with compatible settings. Skip redacted requests. See [the report format](examples/discover/) and [the Go client](examples/fetch-go/).
 
-Default Linux Docker discovery tries HTTP, TLS, each solver over HTTP, each solver over TLS (`chrome_154`), headless Chromium, then headed Chromium. Solver attempts use direct routes only; both browser modes run on every eligible route. Native discovery outside Linux defaults to headless only. `--headed` retains headed capture and the headed-only browser stage. Browser exports carry `browser_mode` (`headless` or `headed`); omitting it in an API operation preserves the service setting. See [browser modes](reference/browser.md#per-operation-browser-mode)
+Default Linux Docker discovery tries HTTP, TLS, each solver over HTTP, each solver over TLS (`chrome_154`), headless Chromium, then headed Chromium. Solver attempts run on every eligible route; both browser modes run on every eligible route. Native discovery outside Linux defaults to headless only. `--headed` retains headed capture and the headed-only browser stage. Browser exports carry `browser_mode` (`headless` or `headed`); omitting it in an API operation preserves the service setting. See [browser modes](reference/browser.md#per-operation-browser-mode)
 
 ## Quick start
 

@@ -3,15 +3,18 @@ package hobot
 import (
 	"context"
 	"errors"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-type solverFunc func(context.Context, string) (Pass, error)
+type solverFunc func(context.Context, string, *url.URL) (Pass, error)
 
-func (f solverFunc) Solve(ctx context.Context, url string) (Pass, error) { return f(ctx, url) }
+func (f solverFunc) Solve(ctx context.Context, url string, _ *url.URL) (Pass, error) {
+	return f(ctx, url, nil)
+}
 
 type observedWait struct {
 	context.Context
@@ -30,7 +33,7 @@ func TestCachedPassCancellationIsLocalToEachWaiter(t *testing.T) {
 			started, release := make(chan struct{}), make(chan struct{})
 			var calls atomic.Int32
 			pass := Pass{Cookie: "cf_clearance=abc", UserAgent: "ua"}
-			cache := newCachedPass(solverFunc(func(ctx context.Context, _ string) (Pass, error) {
+			cache := newCachedPass(solverFunc(func(ctx context.Context, _ string, _ *url.URL) (Pass, error) {
 				calls.Add(1)
 				close(started)
 				select {
@@ -46,9 +49,9 @@ func TestCachedPassCancellationIsLocalToEachWaiter(t *testing.T) {
 			defer cancelSecond()
 			watched := &observedWait{Context: follower, waiting: make(chan struct{})}
 			first, second := make(chan error, 1), make(chan error, 1)
-			go func() { _, err := cache.Solve(leader, "https://donor.test/"); first <- err }()
+			go func() { _, err := cache.Solve(leader, "https://donor.test/", nil); first <- err }()
 			<-started
-			go func() { _, err := cache.Solve(watched, "https://donor.test/"); second <- err }()
+			go func() { _, err := cache.Solve(watched, "https://donor.test/", nil); second <- err }()
 			<-watched.waiting
 			canceled, survivor := second, first
 			if cancelLeader {
@@ -64,7 +67,7 @@ func TestCachedPassCancellationIsLocalToEachWaiter(t *testing.T) {
 			if err := <-survivor; err != nil {
 				t.Fatalf("live waiter: %v", err)
 			}
-			if got, err := cache.Solve(context.Background(), "https://donor.test/"); err != nil || got != pass || calls.Load() != 1 {
+			if got, err := cache.Solve(context.Background(), "https://donor.test/", nil); err != nil || got != pass || calls.Load() != 1 {
 				t.Fatalf("cached=%v error=%v calls=%d", got, err, calls.Load())
 			}
 		})
@@ -73,13 +76,13 @@ func TestCachedPassCancellationIsLocalToEachWaiter(t *testing.T) {
 
 func TestCachedPassSharedSolveHasOwnDeadline(t *testing.T) {
 	stopped := make(chan struct{})
-	cache := newCachedPass(solverFunc(func(ctx context.Context, _ string) (Pass, error) {
+	cache := newCachedPass(solverFunc(func(ctx context.Context, _ string, _ *url.URL) (Pass, error) {
 		defer close(stopped)
 		<-ctx.Done()
 		return Pass{}, ctx.Err()
 	}))
 	cache.timeout = time.Millisecond
-	_, err := cache.Solve(context.Background(), "https://donor.test/")
+	_, err := cache.Solve(context.Background(), "https://donor.test/", nil)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("error=%v", err)
 	}
