@@ -48,7 +48,7 @@ func TestDiscoverySolverIndependentTimeout(t *testing.T) {
 			if len(report.Attempts) != 1 || report.Attempts[0].Outcome != tc.outcome {
 				t.Fatalf("report=%+v", report)
 			}
-			if tc.outcome == "success" && (report.Operation == nil || report.Operation.TimeoutMS != 61100 || report.Attempts[0].Command == "") {
+			if tc.outcome == "success" && (report.Operation == nil || report.Operation.TimeoutMS != 20100 || report.Attempts[0].Command == "") {
 				t.Fatalf("replay=%+v", report)
 			}
 		})
@@ -81,7 +81,7 @@ func TestDiscoverySolverParentStopsWork(t *testing.T) {
 func TestDiscoveryOrdinaryTimeouts(t *testing.T) {
 	for _, transport := range []string{"plain", "browser", "flaresolverr"} {
 		t.Run(transport, func(t *testing.T) {
-			if got := discoveryAttemptTimeout(transport, Operation{TimeoutMS: 17}); got != 17*time.Millisecond {
+			if got := (diagnosticRun{}).discoveryAttemptTimeout(transport, Operation{TimeoutMS: 17}); got != 17*time.Millisecond {
 				t.Fatalf("timeout=%v", got)
 			}
 		})
@@ -101,7 +101,7 @@ func TestDiscoveryReplayTimeoutBoundaries(t *testing.T) {
 	defer solver.Close()
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "pear") }))
 	defer source.Close()
-	for _, timeout := range []int{100, 238999, 239000, 239001, 300000} {
+	for _, timeout := range []int{100, 279999, 280000, 280001, 300000} {
 		t.Run(fmt.Sprint(timeout), func(t *testing.T) {
 			_, operation := discoveryOperation("cloudflare", "", source.URL)
 			operation.TimeoutMS = timeout
@@ -109,7 +109,7 @@ func TestDiscoveryReplayTimeoutBoundaries(t *testing.T) {
 			if report.Operation == nil {
 				t.Fatalf("report=%+v", report)
 			}
-			if report.Operation.TimeoutMS != min(300000, timeout+61000) {
+			if report.Operation.TimeoutMS != min(300000, timeout+20000) {
 				t.Fatalf("timeout=%d", report.Operation.TimeoutMS)
 			}
 			if _, err := prepareOperation(*report.Operation); err != nil {
@@ -133,7 +133,7 @@ func TestDiscoverySolverTransportTimeout(t *testing.T) {
 	for _, method := range []string{"cloudflare", "cloudflare_tls"} {
 		transport, operation := discoveryOperation(method, "", "https://example.test/")
 		operation.TimeoutMS = 100
-		if got := discoveryAttemptTimeout(transport, operation); got != 61100*time.Millisecond {
+		if got := (diagnosticRun{}).discoveryAttemptTimeout(transport, operation); got != 20100*time.Millisecond {
 			t.Errorf("%s timeout %s", method, got)
 		}
 	}
@@ -150,15 +150,32 @@ func TestDiscoverySolverCallLimit(t *testing.T) {
 		if payload.MaxTimeout != 20000 {
 			t.Errorf("solver timeout = %d ms", payload.MaxTimeout)
 		}
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	defer solver.Close()
 	transport, operation := discoveryOperation("cloudflare", "", "http://127.0.0.1:1/")
-	report := (diagnosticRun{}).discoverStage(t.Context(), "cloudflare", transport, operation, nil, diagnosticSolver{URL: solver.URL})
+	run := diagnosticRun{discoveryPolicy: shippedConfiguration().Diagnose}
+	report := run.discoverStage(t.Context(), "cloudflare", transport, operation, nil, diagnosticSolver{URL: solver.URL})
 	if len(report.Attempts) != 1 || report.Attempts[0].Outcome != "error" {
 		t.Fatalf("report=%+v", report)
 	}
 	if calls.Load() != 1 {
 		t.Fatalf("solver calls = %d", calls.Load())
+	}
+}
+
+func TestDiscoverySolverPolicy(t *testing.T) {
+	for _, tc := range []struct{ count, milliseconds int }{{0, 0}, {1, 20100}, {2, 40600}, {3, 61100}, {4, 0}} {
+		c := shippedConfiguration()
+		c.Diagnose.SolverAttempts = tc.count
+		if err := c.validate(); (err != nil) != (tc.milliseconds == 0) {
+			t.Fatalf("count %d: %v", tc.count, err)
+		}
+		if tc.milliseconds != 0 {
+			run := diagnosticRun{discoveryPolicy: c.Diagnose}
+			if got := run.discoveryAttemptTimeout("cloudflare", Operation{TimeoutMS: 100}); got != time.Duration(tc.milliseconds)*time.Millisecond {
+				t.Errorf("%d: %s", tc.count, got)
+			}
+		}
 	}
 }
