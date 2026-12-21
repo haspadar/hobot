@@ -47,6 +47,7 @@ type discoveryReport struct {
 	Attempts           []discoveryAttempt `json:"attempts"`
 	Method             string             `json:"method,omitempty"`
 	Operation          *Operation         `json:"operation,omitempty"`
+	OperationTemplate  *Operation         `json:"operation_template,omitempty"`
 	StopReason         string             `json:"stop_reason,omitempty"`
 	confirmedTarget    string
 	proxyCount         int

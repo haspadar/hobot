@@ -1,6 +1,7 @@
 package hobot
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -164,8 +165,8 @@ func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
 	t.Setenv("TMPDIR", home)
 	t.Setenv("HOBOT_REPORT_DIR", "")
 	t.Setenv("NO_COLOR", "1")
-	op := &Operation{Mode: "plain", Request: &Request{URL: "https://example.org/redacted"}}
-	report := discoveryReport{URLRedacted: true, Operation: op, Attempts: []discoveryAttempt{{Method: "plain", Outcome: "success", SourceStatus: 200, Operation: op}}}
+	op := &Operation{Mode: "browser", BrowserMode: "headed", Proxy: "oak", TimeoutMS: 10000, Request: &Request{URL: "https://example.org/redacted"}}
+	report := discoveryReport{URLRedacted: true, Operation: op, Attempts: []discoveryAttempt{{Method: "browser_headed", Outcome: "success", SourceStatus: 200, Operation: op}}}
 	tree := discoveryTree{started: time.Now()}
 	var out strings.Builder
 	if err := tree.printResults(&out, report); err != nil {
@@ -179,7 +180,75 @@ func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(text, `"browser_mode": "headed"`) || strings.Contains(text, `"proxy"`) || strings.Contains(text, `"timeout_ms"`) {
+		t.Fatalf("template: %s", text)
+	}
+	var history discoveryHistory
+	if err = json.Unmarshal(raw, &history); err != nil {
+		t.Fatal(err)
+	}
+	template := history.Report.OperationTemplate
+	if template == nil || template.Request == nil || template.Request.URL != "REPLACE_WITH_TESTED_URL" || template.Proxy != "oak" || template.TimeoutMS != 10000 || strings.Contains(string(raw), op.Request.URL) {
+		t.Fatalf("private template: %s", raw)
+	}
 	if strings.Contains(string(raw), `"operation"`) {
 		t.Fatalf("redacted replay in report: %s", raw)
+	}
+}
+
+func TestDiscoveryClientJSON(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	const url = "https://example.org/pear"
+	for _, tc := range []struct{ method, want string }{
+		{"plain", `{"request":{"url":"https://example.org/pear"}}`},
+		{"tls_fingerprint", `{"tls_fingerprint":"chrome_154","request":{"url":"https://example.org/pear"}}`},
+		{"cloudflare", `{"request":{"url":"https://example.org/pear","solver":"lime"}}`},
+		{"cloudflare_tls", `{"tls_fingerprint":"chrome_154","request":{"url":"https://example.org/pear","solver":"lime"}}`},
+		{"browser", `{"mode":"browser","browser_mode":"headless","request":{"url":"https://example.org/pear"}}`},
+		{"browser_headed", `{"mode":"browser","browser_mode":"headed","request":{"url":"https://example.org/pear"}}`},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			t.Setenv("HOBOT_REPORT_DIR", t.TempDir())
+			_, op := discoveryOperation(tc.method, "oak", url)
+			if op.Request.Cloudflare {
+				op.Request.Cloudflare = false
+				op.Request.Solver = "lime"
+			}
+			op.Request.Headers = map[string]string{"Accept": "text/html"}
+			op.TimeoutMS = 12345
+			a := discoveryAttempt{Method: tc.method, SourceStatus: 200, Outcome: "success", Command: "safe", Operation: &op}
+			var out strings.Builder
+			tree := discoveryTree{started: time.Now()}
+			if err := tree.printResults(&out, discoveryReport{Attempts: []discoveryAttempt{a}}); err != nil {
+				t.Fatal(err)
+			}
+			text, path, ok := strings.Cut(out.String(), "\n\nReport: ")
+			start := strings.IndexByte(text, '{')
+			if !ok || start < 0 {
+				t.Fatal(out.String())
+			}
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, []byte(text[start:])); err != nil {
+				t.Fatal(err)
+			}
+			if compact.String() != tc.want {
+				t.Fatalf("client JSON: %s", compact.String())
+			}
+			if _, err := decodeOperation(strings.NewReader(compact.String())); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(strings.TrimSpace(path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var history discoveryHistory
+			if err = json.Unmarshal(raw, &history); err != nil {
+				t.Fatal(err)
+			}
+			full := history.Report.Operation
+			if full == nil || full.Request == nil || full.Proxy != "oak" || full.TimeoutMS != 12345 || full.Request.Headers["Accept"] != "text/html" || history.Report.OperationTemplate != nil {
+				t.Fatalf("tested settings lost: %s", raw)
+			}
+		})
 	}
 }

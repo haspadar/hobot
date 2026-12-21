@@ -26,7 +26,7 @@ Read one JSON document from stdout. Inspect `attempts[].method`, `route`, `sourc
 2. Give the caller the selected `operation` JSON and the route requirements. Send that object directly as `application/json` in one `POST /fetch` to the trusted running service. Do not send the report, run a shell command from it or spawn the CLI for each request
 3. Check the API HTTP status, then the upstream `status` and expected content in the JSON envelope. Configure any permitted retries in the Operation. See the [Go example](https://github.com/haspadar/hobot/tree/main/examples/fetch-go)
 
-Press `s` to skip a slow candidate and its retries. Press `j` or use `Copy JSON` to copy an eligible operation during discovery. The interactive summary prefers successful proxy routes over direct routes, then the least costly method. Read the indicated private report for full diagnostics. Each interactive run replaces the previous report on exit.
+Press `s` to skip a slow candidate and its retries. Press `j` or use `Copy JSON` to copy an eligible operation during discovery. The interactive summary prefers successful proxy routes over direct routes, then the least costly method. The final JSON omits routing, captured headers and timeouts. Read the indicated private report for the tested settings in `report.operation` or the redacted `report.operation_template`. Each interactive run replaces the previous report on exit.
 
 The retained user configuration key/file is `diagnose` / `hobot/diagnose.json`. Defaults automatically prepare separate managed FlareSolverr and Byparr containers through a local Docker daemon. Explicit `--flare-solverr` overrides the list; an empty value disables solvers. The receiving service must have compatible routes and solvers
 
