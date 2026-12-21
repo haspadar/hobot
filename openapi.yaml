@@ -150,6 +150,32 @@
                       }
                     }
                   }
+                },
+                "browserHeadless": {
+                  "summary": "Headless Chromium for this operation",
+                  "value": {
+                    "mode": "browser",
+                    "browser_mode": "headless",
+                    "request": {
+                      "url": "https://example.com/"
+                    },
+                    "result": {
+                      "type": "html"
+                    }
+                  }
+                },
+                "browserHeaded": {
+                  "summary": "Headed Chromium for this operation",
+                  "value": {
+                    "mode": "browser",
+                    "browser_mode": "headed",
+                    "request": {
+                      "url": "https://example.com/"
+                    },
+                    "result": {
+                      "type": "html"
+                    }
+                  }
                 }
               }
             }
@@ -1272,6 +1298,14 @@
             "maximum": 100000,
             "default": 0,
             "description": "Named html_value extraction only: token and DOM node limit; zero uses 50000; other budgets unchanged"
+          },
+          "browser_mode": {
+            "type": "string",
+            "enum": [
+              "headless",
+              "headed"
+            ],
+            "description": "Browser only: Chromium mode for this operation. Omission preserves the service setting; explicit null, empty strings and other values are rejected. Headed Linux operations use a private Xvfb display and fail if it cannot start, without headless fallback."
           }
         },
         "additionalProperties": false,
@@ -1531,6 +1565,23 @@
                     ]
                   }
                 ]
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "browser_mode"
+              ]
+            },
+            "then": {
+              "required": [
+                "mode"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "browser"
+                }
               }
             }
           }

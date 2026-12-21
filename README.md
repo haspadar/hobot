@@ -48,6 +48,8 @@ This writes one JSON report without terminal controls or prompts. Check the exit
 
 Choose a verified success with a nonempty `command` and an `operation` object. Send just that object as JSON to `POST /fetch` on a service with compatible settings. Skip redacted requests. See [the report format](examples/discover/) and [the Go client](examples/fetch-go/).
 
+Default Linux Docker discovery tries HTTP, TLS, each solver over HTTP, each solver over TLS (`chrome_154`), headless Chromium, then headed Chromium. Solver attempts use direct routes only; both browser modes run on every eligible route. Native discovery outside Linux defaults to headless only. `--headed` retains headed capture and the headed-only browser stage. Browser exports carry `browser_mode` (`headless` or `headed`); omitting it in an API operation preserves the service setting. See [browser modes](reference/browser.md#per-operation-browser-mode)
+
 ## Quick start
 
 With Docker Engine 28+ and Compose v2:
@@ -59,7 +61,7 @@ docker compose up --build -d --wait
 ./scripts/hobot-docker discover https://example.com/ --contains "Example Domain"
 ```
 
-The [Compose launcher](reference/cli.md#compose-launcher) runs discovery in the API container, including Chromium and a private Xvfb display for `--headed`. Compose includes separate FlareSolverr and Byparr sidecars with readiness checks and no published solver ports
+The [Compose launcher](reference/cli.md#compose-launcher) runs discovery in the API container, including Chromium and a separate private Xvfb display for headed attempts. Compose includes separate FlareSolverr and Byparr sidecars with readiness checks and no published solver ports
 
 Fetch a page with ordinary HTTP:
 

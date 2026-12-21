@@ -2,6 +2,16 @@
 
 [Reference](README.md) · [Recipes](../examples/)
 
+## Per-operation browser mode
+
+Set `"browser_mode":"headless"` or `"browser_mode":"headed"` with `"mode":"browser"` to select Chromium for that operation only. Omission preserves the service setting (`serve.headed` or `serve --headed`). Explicit null, an empty string, any other value or use outside browser mode returns API HTTP 400
+
+```json
+{"mode":"browser","browser_mode":"headed","request":{"url":"https://example.com/"},"result":{"type":"html"}}
+```
+
+Headless operations need no display. Headed Linux operations use a private Xvfb display; failure to start it fails the operation without falling back to headless. Concurrent operations retain their own selection without changing the service default
+
 ## Initial browser readiness
 
 Set `"wait_until":"domcontentloaded"` to proceed when the initial main document

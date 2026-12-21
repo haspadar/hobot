@@ -35,4 +35,20 @@ for path in Path("examples").glob("*/*request.json"):
     endpoint = "/extract" if path.name == "extract-request.json" else "/fetch"
     requests[endpoint].validate(json.loads(path.read_bytes()))
 
+# Per-operation browser mode must remain replayable without changing service defaults.
+base = {"request": {"url": "https://example.com/"}}
+for mode in ("headless", "headed"):
+    requests["/fetch"].validate(dict(base, mode="browser", browser_mode=mode))
+requests["/fetch"].validate(dict(base, mode="browser"))
+requests["/fetch"].validate(base)
+assert not requests["/fetch"].is_valid(dict(base, mode=None, browser_mode="headed"))
+for value in (None, "", "Headed", "auto", True, 1, [], {}):
+    assert not requests["/fetch"].is_valid(dict(base, mode="browser", browser_mode=value)), value
+for mode in (None, "", "plain"):
+    for browser_mode in ("headless", "headed"):
+        operation = dict(base, browser_mode=browser_mode)
+        if mode is not None:
+            operation["mode"] = mode
+        assert not requests["/fetch"].is_valid(operation), operation
+
 print("OpenAPI and published examples validated")
