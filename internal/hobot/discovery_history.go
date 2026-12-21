@@ -54,6 +54,7 @@ func preferredDiscoveryAttempt(items []discoveryAttempt) int {
 }
 
 type discoveryHistory struct {
+	Format  string          `json:"format"`
 	Started time.Time       `json:"started"`
 	Events  []string        `json:"events"`
 	Report  discoveryReport `json:"report"`
@@ -89,7 +90,32 @@ func (h discoveryHistory) saveWithFallback(dir, temp string) (string, error) {
 	return h.saveIn(fallback)
 }
 
+// Do not replace unrelated files that happen to use the same short name.
+func discoveryReportAvailable(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return os.IsNotExist(err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	const prefix = "{\n  \"format\": \"hobot-discovery\""
+	var buf [len(prefix)]byte
+	_, err = io.ReadFull(f, buf[:])
+	return err == nil && string(buf[:]) == prefix
+}
+
 func (h discoveryHistory) saveIn(dir string) (string, error) {
+	path := filepath.Join(dir, "hobot.json")
+	if !discoveryReportAvailable(path) {
+		return "", os.ErrExist
+	}
+	h.Format = "hobot-discovery"
 	f, err := os.CreateTemp(dir, ".discover-*.json")
 	if err != nil {
 		return "", err
@@ -105,7 +131,6 @@ func (h discoveryHistory) saveIn(dir string) (string, error) {
 	if closeErr != nil {
 		return "", closeErr
 	}
-	path := filepath.Join(dir, fmt.Sprintf("hobot-%d.json", os.Geteuid()))
 	if err = os.Rename(f.Name(), path); err != nil {
 		return "", err
 	}

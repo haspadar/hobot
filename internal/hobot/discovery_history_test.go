@@ -3,7 +3,6 @@ package hobot
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,13 +93,27 @@ func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
 
 func TestDiscoveryReportOccupiedPath(t *testing.T) {
 	shared, private := t.TempDir(), t.TempDir()
-	name := fmt.Sprintf("hobot-%d.json", os.Geteuid())
+	name := "hobot.json"
 	if err := os.Mkdir(filepath.Join(shared, name), 0700); err != nil {
 		t.Fatal(err)
 	}
 	path, err := (discoveryHistory{}).saveWithFallback(shared, private)
 	if err != nil || path != filepath.Join(private, name) {
 		t.Fatalf("fallback report: %q (%v)", path, err)
+	}
+}
+
+func TestDiscoveryReportPreservesUnrelatedFile(t *testing.T) {
+	shared, private := t.TempDir(), t.TempDir()
+	path := filepath.Join(shared, "hobot.json")
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (discoveryHistory{}).saveWithFallback(shared, private); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "{}" {
+		t.Fatalf("unrelated file changed: %q (%v)", data, err)
 	}
 }
 

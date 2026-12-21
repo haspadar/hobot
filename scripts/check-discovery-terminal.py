@@ -357,7 +357,7 @@ def main():
             permanent = ANSI.sub("", raw.split(b"?1049l")[-1].decode(errors="replace")).replace("\r", "")
             assert "Attempts  3/3" in permanent and "Chromium" in permanent, permanent
             assert "curl -sS" not in permanent and "HTTP · direct" in permanent, permanent
-            report_path = root / f"hobot-{os.geteuid()}.json"
+            report_path = root / "hobot.json"
             assert "\n\nReport: " + str(report_path) in permanent, permanent
             payload = json.loads(permanent[permanent.index("{"):permanent.index("\n\nReport:")])
             assert payload["mode"] == "plain" and payload["request"]["url"] == source + "/early", payload
