@@ -361,9 +361,11 @@ def main():
             report_path = root / "hobot.json"
             assert "\n\nReport: " + str(report_path) in permanent, permanent
             payload = json.loads(permanent[permanent.index("{"):permanent.index("\n\nReport:")])
-            assert payload["mode"] == "plain" and payload["request"]["url"] == source + "/early", payload
+            assert payload == {"request": {"url": source + "/early"}}, payload
             assert report_path.stat().st_mode & 0o077 == 0
-            assert json.loads(report_path.read_text())["report"]["operation"] == payload
+            tested = json.loads(report_path.read_text())["report"]["operation"]
+            assert tested["mode"] == "plain" and tested["timeout_ms"] == 10000, tested
+            assert tested["request"]["url"] == payload["request"]["url"], tested
             Fixture.sequence = 0
             config["diagnose"]["solvers"] = [{"name": "fixture", "url": source}]
             config_file.write_text(json.dumps(config))
