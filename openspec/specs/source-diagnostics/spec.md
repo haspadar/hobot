@@ -330,7 +330,7 @@ Diagnostics SHALL exclude a newly attached target from child_target_blocked only
 
 ### Requirement: discover-cloudflare-pass
 
-Discovery SHALL try each configured solver in order on direct HTTP, then on direct TLS fingerprint, before Chromium. Only matching source content proves success. Each successful operation SHALL identify the solver and include the fingerprint when used. Solver attempts SHALL NOT use proxy routes or run inside Chromium. The control fixture remains independent
+Discovery SHALL try each configured solver in order on each eligible route over HTTP, then over TLS fingerprint, before Chromium. Only matching source content proves success. Each successful operation SHALL identify the solver and include the fingerprint when used. Solver attempts SHALL use eligible proxy routes as well as direct routes, and SHALL NOT run inside Chromium. The control fixture remains independent
 
 #### Scenario: Two solvers succeed
 
@@ -346,6 +346,11 @@ Discovery SHALL try each configured solver in order on direct HTTP, then on dire
 
 - **WHEN** the first configured solver fails to solve and a later solver returns a pass that fetches matching content
 - **THEN** discovery reports the cloudflare success with the later solver's name and continues through all remaining solvers and browser
+
+#### Scenario: Solver through a proxy route
+
+- **WHEN** a configured proxy route is selected and a solver returns a pass that fetches matching content through that route
+- **THEN** discovery reports the cloudflare success naming the solver and the route, then continues through the remaining solvers and browser
 
 #### Scenario: Solve does not prove the fetch
 
