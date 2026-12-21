@@ -62,7 +62,7 @@ func TestDiscoveryJSONPreservesEscapes(t *testing.T) {
 func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("TMPDIR", home)
 	t.Setenv("NO_COLOR", "")
 	tree := discoveryTree{started: time.Now()}
 	var out strings.Builder
@@ -75,6 +75,10 @@ func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
 	_, path, ok := strings.Cut(out.String(), "\n\n\x1b[1;36mReport:\x1b[0m ")
 	if !ok {
 		t.Fatalf("missing highlighted path: %q", out.String())
+	}
+	entries, err := os.ReadDir(home)
+	if err != nil || len(entries) != 1 || strings.TrimSpace(path) != home+"/"+entries[0].Name() {
+		t.Fatalf("expected one report in %s, got %v (%v)", home, entries, err)
 	}
 	raw, err := os.ReadFile(strings.TrimSpace(path))
 	if err != nil {
@@ -115,7 +119,7 @@ func TestSkipCancelsOnlyCurrentRow(t *testing.T) {
 func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("TMPDIR", home)
 	t.Setenv("NO_COLOR", "1")
 	op := &Operation{Mode: "plain", Request: &Request{URL: "https://example.org/redacted"}}
 	report := discoveryReport{URLRedacted: true, Operation: op, Attempts: []discoveryAttempt{{Method: "plain", Outcome: "success", SourceStatus: 200, Operation: op}}}

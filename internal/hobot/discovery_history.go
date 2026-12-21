@@ -9,6 +9,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/haspadar/hobot/internal/discoveryui"
+	"golang.org/x/term"
 )
 
 // Record bounded event descriptions, never raw errors, credentials or response bodies.
@@ -57,13 +60,10 @@ type discoveryHistory struct {
 }
 
 func (h discoveryHistory) save() (string, error) {
-	root, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	dir := filepath.Join(root, "hobot")
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		return "", err
+	dir := filepath.Clean(os.TempDir())
+	// macOS sets TMPDIR to a long, generated path even in a default shell.
+	if matched, _ := filepath.Match("/var/folders/*/*/T", dir); matched {
+		dir = "/tmp"
 	}
 	f, err := os.CreateTemp(dir, ".discover-*.json")
 	if err != nil {
@@ -80,7 +80,7 @@ func (h discoveryHistory) save() (string, error) {
 	if closeErr != nil {
 		return "", closeErr
 	}
-	path := filepath.Join(dir, "discover-latest.json")
+	path := filepath.Join(dir, fmt.Sprintf("hobot-%d.json", os.Geteuid()))
 	if err = os.Rename(f.Name(), path); err != nil {
 		return "", err
 	}
@@ -109,9 +109,47 @@ func (t *discoveryTerminal) operationJSON(payload string) string {
 	})
 }
 
+// Restore only the public row labels, without expanded details or controls.
+func (t *discoveryTree) printRows(out io.Writer, text *strings.Builder, terminal *discoveryTerminal) {
+	width := 100
+	if file, ok := out.(*os.File); ok {
+		if columns, _, err := term.GetSize(int(file.Fd())); err == nil && columns > 0 {
+			width = columns
+		}
+	}
+	for _, block := range []discoveryui.Block{t.model.Proxies, t.model.Headers} {
+		if block.Label != "" {
+			fmt.Fprintln(text, terminal.paint(discoveryTone(block.Tone), block.Label))
+		}
+	}
+	if len(t.model.Attempts) == 0 {
+		return
+	}
+	fmt.Fprintf(text, "Attempts  %d/%d\n", len(t.model.Attempts), t.model.Total)
+	for _, block := range t.model.Attempts {
+		label := discoveryui.AttemptLabel(block, t.model.Total, width)
+		fmt.Fprintln(text, terminal.paint(discoveryTone(block.Tone), "  "+strings.TrimRight(label, " ")))
+	}
+	fmt.Fprintln(text)
+}
+
+func discoveryTone(tone discoveryui.Tone) string {
+	switch tone {
+	case discoveryui.Good:
+		return green
+	case discoveryui.Warning:
+		return amber
+	case discoveryui.Bad:
+		return red
+	default:
+		return muted
+	}
+}
+
 func (t *discoveryTree) printResults(out io.Writer, report discoveryReport) error {
 	var text strings.Builder
 	terminal := discoveryTerminal{color: os.Getenv("NO_COLOR") == ""}
+	t.printRows(out, &text, &terminal)
 	report.Attempts = append([]discoveryAttempt(nil), report.Attempts...)
 	best := preferredDiscoveryAttempt(report.Attempts)
 	report.Method, report.Operation = "", nil
