@@ -98,3 +98,43 @@ func TestDiscoverBrowserGuardProgression(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoverBrowserPreflight(t *testing.T) {
+	browser := diagnosticWarmBrowser(t)
+	for _, method := range []string{http.MethodGet, http.MethodDelete} {
+		t.Run(method, func(t *testing.T) {
+			var options, requests atomic.Int32
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Access-Control-Allow-Headers", "X-Fixture")
+				w.Header().Set("Access-Control-Allow-Methods", method)
+				if r.Method == http.MethodOptions {
+					options.Add(1)
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				requests.Add(1)
+				_, _ = io.WriteString(w, "pear")
+			}))
+			defer target.Close()
+			page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				_, _ = io.WriteString(w, `<main>Fixture</main><script>const req=new XMLHttpRequest();req.open('`+method+`','`+target.URL+`',false);req.setRequestHeader('X-Fixture','1');req.send()</script>`)
+			}))
+			defer page.Close()
+			transport, operation := discoveryOperation("browser", "", page.URL)
+			operation.TimeoutMS = 5000
+			report := (diagnosticRun{browser: browser}).discoverStage(t.Context(), "browser", transport, operation, nil, diagnosticSolver{})
+			if options.Load() == 0 {
+				t.Fatalf("no preflight: %+v", report)
+			}
+			if method == http.MethodDelete {
+				if requests.Load() != 0 || report.StopReason != "unsafe_method_blocked" {
+					t.Fatalf("writes=%d report=%+v", requests.Load(), report)
+				}
+			} else if requests.Load() == 0 || report.Method != "browser" || report.StopReason != "" {
+				t.Fatalf("reads=%d report=%+v", requests.Load(), report)
+			}
+		})
+	}
+}

@@ -30,7 +30,7 @@ Press `s` to skip a slow candidate and its retries. Press `j` or use `Copy JSON`
 
 The retained user configuration key/file is `diagnose` / `hobot/diagnose.json`. Defaults automatically prepare separate managed FlareSolverr and Byparr containers through a local Docker daemon. Explicit `--flare-solverr` overrides the list; an empty value disables solvers. The receiving service must have compatible routes and solvers
 
-Page-initiated POST is allowed in browser discovery. Other unsafe methods stop discovery; child targets remain guarded. Keep source-specific parsing, scheduling and storage in the caller
+Browser discovery permits page-initiated POST and OPTIONS. Each request after a preflight is checked independently. Other unsafe methods stop discovery; child targets remain guarded. Keep source-specific parsing, scheduling and storage in the caller
 
 See [the reference guide](references/guide.md) and the [discovery recipe](https://github.com/haspadar/hobot/tree/main/examples/discover)
 
