@@ -44,7 +44,7 @@ func diagnosticBrowser(ctx context.Context) error {
 		case *fetch.EventRequestPaused:
 			// The operation waits for asynchronous CDP calls before returning.
 			browserOperationFrom(ctx).Go(func() {
-				allowed := safeDiagnosticMethod(e.Request.Method) || (trace.allowPagePOST && e.Request.Method == http.MethodPost)
+				allowed := safeDiagnosticMethod(e.Request.Method) || (trace.allowPageMethods && (e.Request.Method == http.MethodOptions || e.Request.Method == http.MethodPost))
 				if !allowed || trace.stopped() {
 					trace.mu.Lock()
 					if !allowed {

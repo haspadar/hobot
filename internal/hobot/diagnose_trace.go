@@ -15,17 +15,17 @@ type diagnosticHop struct {
 	Status int    `json:"status"`
 }
 type diagnosticTrace struct {
-	allowPagePOST bool // Immutable; enabled only for the URL discovery browser attempt.
-	childTarget   bool
-	mu            sync.Mutex
-	phase         string
-	phaseChanged  func(string)
-	status        int
-	headers       http.Header
-	finalURL      string
-	hops          []diagnosticHop
-	refused       bool
-	unsafe        bool
+	allowPageMethods bool // Immutable; enabled only for the URL discovery browser attempt.
+	childTarget      bool
+	mu               sync.Mutex
+	phase            string
+	phaseChanged     func(string)
+	status           int
+	headers          http.Header
+	finalURL         string
+	hops             []diagnosticHop
+	refused          bool
+	unsafe           bool
 }
 
 var errDiagnosticRefusal = errors.New("source refused access")

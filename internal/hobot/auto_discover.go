@@ -293,7 +293,7 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		}
 		report.Attempts = []discoveryAttempt{item}
 	}()
-	trace = &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser", phaseChanged: func(phase string) { r.observe(discoveryPhase{phase: phase}) }}
+	trace = &diagnosticTrace{phase: "setup", allowPageMethods: transport == "browser", phaseChanged: func(phase string) { r.observe(discoveryPhase{phase: phase}) }}
 	defer func() { r.observe(discoveryAttemptFinished{item: item}) }()
 	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), discoveryAttemptTimeout(transport, operation))
 	defer cancel()
