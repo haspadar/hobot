@@ -88,7 +88,11 @@ func (r diagnosticRun) sourceFetch(ctx context.Context, o Operation, trace *diag
 		return Result{}, errors.New("default HTTP transport unavailable")
 	}
 	transport := defaultTransport.Clone()
-	transport.Proxy = nil
+	// Ordinary HTTP inherits the same environment proxy selector as /fetch.
+	// Solver requests must share direct egress with the solver.
+	if solverURL != "" {
+		transport.Proxy = nil
+	}
 	defer transport.CloseIdleConnections()
 	if proxy != nil {
 		transport.Proxy = http.ProxyURL(proxy)
