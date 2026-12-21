@@ -41,9 +41,12 @@ func TestManagedSolverRequiresDocker(t *testing.T) {
 }
 
 func TestManagedSolverRefusesContainerCollision(t *testing.T) {
-	for _, kind := range []string{"owner", "image", "binding"} {
+	for _, kind := range []string{"owner", "image", "binding", "logging"} {
 		t.Run(kind, func(t *testing.T) {
 			dependency, _ := managedDependency(managedByparr)
+			if kind == "logging" {
+				dependency, _ = managedDependency(managedFlareSolverr)
+			}
 			container := solverContainer{ID: "owned-id"}
 			container.Config.Image = dependency.image
 			container.Config.Labels = map[string]string{solverOwnerLabel: dependency.name}
@@ -68,6 +71,9 @@ func TestManagedSolverRefusesContainerCollision(t *testing.T) {
 			t.Setenv("DOCKER_CONTEXT", "")
 			_, err = dependency.ensure(context.Background())
 			expected := "occupied"
+			if kind == "logging" {
+				expected = "LOG_LEVEL"
+			}
 			if kind == "binding" {
 				expected = "loopback port binding"
 			}
@@ -120,5 +126,30 @@ func TestManagedSolverFirstUsePreparesDocker(t *testing.T) {
 	_, statErr := os.Stat(marker)
 	if err == nil || statErr != nil {
 		t.Fatalf("managed first use did not reach unavailable Docker: solve=%v marker=%v", err, statErr)
+	}
+}
+
+func TestManagedSolverLogging(t *testing.T) {
+	flare, _ := managedDependency(managedFlareSolverr)
+	byparr, _ := managedDependency(managedByparr)
+	if !strings.Contains(strings.Join(flare.createArgs(), " "), "--env LOG_LEVEL=WARNING "+flare.image) {
+		t.Fatal("missing log level")
+	}
+	if strings.Contains(strings.Join(byparr.createArgs(), " "), "LOG_LEVEL=") {
+		t.Fatal("unexpected Byparr log level")
+	}
+	for _, tc := range []struct {
+		env  []string
+		safe bool
+	}{
+		{[]string{"LOG_LEVEL=INFO"}, false},
+		{[]string{"LOG_LEVEL=WARNING", "LOG_LEVEL=DEBUG"}, false},
+		{[]string{"LOG_LEVEL=WARNING"}, true},
+	} {
+		var c solverContainer
+		c.Config.Env = tc.env
+		if err := flare.checkLogging(c); (err == nil) != tc.safe {
+			t.Errorf("%v: %v", tc.env, err)
+		}
 	}
 }

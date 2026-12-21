@@ -63,6 +63,17 @@ fi
 
 "${compose[@]}" pull --policy missing flaresolverr byparr
 "${compose[@]}" up -d --no-build --pull never
+# Invalid local command exercises logging without contacting a source or proxy.
+"${compose[@]}" exec -T flaresolverr curl -sS --max-time 10 http://127.0.0.1:8191/v1 \
+    -H 'Content-Type: application/json' \
+    -d '{"cmd":"log-check","proxy":{"username":"log-user","password":"log-secret-marker"}}' |
+    jq -e '.status == "error" and (.message | contains("log-check"))'
+"${compose[@]}" logs --no-color flaresolverr > "$fixture/solver.log"
+grep -q 'log-check' "$fixture/solver.log"
+if grep -q 'log-secret-marker' "$fixture/solver.log"; then
+    echo "FlareSolverr logged a proxy password" >&2
+    exit 1
+fi
 for command in discover fetch; do
     COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="compose.yaml:$fixture/compose.yaml" \
         ./scripts/hobot-docker "$command" --print-config > "$fixture/$command.json"
