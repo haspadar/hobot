@@ -68,6 +68,7 @@ type solverContainer struct {
 	ID     string
 	Config struct {
 		Image  string
+		Env    []string
 		Labels map[string]string
 	}
 	State           struct{ Running bool }
@@ -149,13 +150,46 @@ func (s managedSolver) lock(ctx context.Context) (func(), error) {
 	}
 }
 
+const solverLogLevel = "LOG_LEVEL=WARNING"
+
+func (s managedSolver) createArgs() []string {
+	args := []string{"create", "--name", s.name, "--label", solverOwnerLabel + "=" + s.name,
+		"--publish", "127.0.0.1::8191", "--shm-size", "1g", "--security-opt", "no-new-privileges:true", "--cap-drop", "ALL"}
+	if s.kind == "flaresolverr" {
+		args = append(args, "--env", solverLogLevel)
+	}
+	return append(args, s.image)
+}
+
+// The pinned FlareSolverr logs complete request bodies at INFO.
+func (s managedSolver) checkLogging(c solverContainer) error {
+	if s.kind != "flaresolverr" {
+		return nil
+	}
+	safe := false
+	for _, entry := range c.Config.Env {
+		if strings.HasPrefix(entry, "LOG_LEVEL=") {
+			if entry != solverLogLevel {
+				safe = false
+				break
+			}
+			safe = true
+		}
+	}
+	if !safe {
+		return fmt.Errorf("recreate managed container %s with %s before use", s.name, solverLogLevel)
+	}
+	return nil
+}
+
 func (s managedSolver) ensureLocked(ctx context.Context) (string, error) {
 	container, exists, err := s.inspect(ctx)
 	if err != nil {
 		return "", err
 	}
 	if !exists {
-		_, createErr := dockerCommand(ctx, "create", "--name", s.name, "--label", solverOwnerLabel+"="+s.name, "--publish", "127.0.0.1::8191", "--shm-size", "1g", "--security-opt", "no-new-privileges:true", "--cap-drop", "ALL", s.image)
+		_, createErr := dockerCommand(ctx, s.createArgs()...)
+
 		// Another Hobot process may win creation. Reinspect and verify ownership.
 		container, exists, err = s.inspect(ctx)
 		if err != nil {
@@ -164,6 +198,9 @@ func (s managedSolver) ensureLocked(ctx context.Context) (string, error) {
 		if !exists {
 			return "", fmt.Errorf("cannot create managed %s: %w", s.kind, createErr)
 		}
+	}
+	if err = s.checkLogging(container); err != nil {
+		return "", err
 	}
 	if !container.State.Running {
 		if _, err = dockerCommand(ctx, "start", container.ID); err != nil {
@@ -176,6 +213,9 @@ func (s managedSolver) ensureLocked(ctx context.Context) (string, error) {
 	}
 	if !exists {
 		return "", errors.New("managed solver disappeared during startup")
+	}
+	if err = s.checkLogging(container); err != nil {
+		return "", err
 	}
 	bindings := container.NetworkSettings.Ports["8191/tcp"]
 	if len(bindings) != 1 || bindings[0].HostIP != "127.0.0.1" {
