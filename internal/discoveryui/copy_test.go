@@ -14,8 +14,8 @@ func TestClipboardUsesNativeSelection(t *testing.T) {
 	m := v.snapshot()
 	m.Total = 2
 	m.Attempts = []Block{
-		{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", Command: "curl first", JSON: `{"mode":"plain"}`},
-		{ID: "2", Ordinal: 2, Method: "Chromium", Verdict: "200 Matched", Command: "curl second", JSON: `{"mode":"browser"}`},
+		{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", JSON: `{"mode":"plain"}`},
+		{ID: "2", Ordinal: 2, Method: "Chromium", Verdict: "200 Matched", JSON: `{"mode":"browser"}`},
 	}
 	v.Update(m)
 	v.app.QueueUpdateDraw(v.render)
@@ -42,8 +42,8 @@ func TestClipboardUsesNativeSelection(t *testing.T) {
 			return
 		}
 		v.tree.MouseHandler()(tview.MouseLeftClick, tcell.NewEventMouse(5, row, tcell.Button1, tcell.ModNone), func(_ tview.Primitive) {})
-		v.input(tcell.NewEventKey(tcell.KeyRune, 'c', tcell.ModNone))
-		if got := string(screen.GetClipboardData()); got != "curl second" {
+		v.input(tcell.NewEventKey(tcell.KeyRune, 'j', tcell.ModNone))
+		if got := string(screen.GetClipboardData()); got != m.Attempts[1].JSON {
 			t.Errorf("click clipboard=%q", got)
 		}
 		v.tree.InputHandler()(tcell.NewEventKey(tcell.KeyUp, 0, tcell.ModNone), func(_ tview.Primitive) {})
@@ -80,7 +80,7 @@ func TestResizeRewrapsDetailsAndAllowsTheirEnd(t *testing.T) {
 	v, screen := startTestView(t)
 	m := v.snapshot()
 	m.Total = 1
-	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", Command: "curl " + strings.Repeat("long ", 100) + "tail-marker", JSON: `{"mode":"plain"}`}}
+	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", JSON: `{"mode":"plain","text":"` + strings.Repeat("long ", 100) + `tail-marker"}`}}
 	v.Update(m)
 	v.app.QueueUpdateDraw(v.render)
 	for _, width := range []int{100, 80, 100, 24} {
@@ -93,11 +93,11 @@ func TestResizeRewrapsDetailsAndAllowsTheirEnd(t *testing.T) {
 				t.Error("resize lost attempt selection")
 			}
 			screen.SetClipboard(nil)
-			v.input(tcell.NewEventKey(tcell.KeyRune, 'c', tcell.ModNone))
-			if string(screen.GetClipboardData()) != m.Attempts[0].Command {
+			v.input(tcell.NewEventKey(tcell.KeyRune, 'j', tcell.ModNone))
+			if string(screen.GetClipboardData()) != m.Attempts[0].JSON {
 				t.Error("resize lost clipboard command")
 			}
-			hint := strings.Contains(node.GetText(), "c curl")
+			hint := strings.Contains(node.GetText(), "j JSON")
 			if hint != (width >= 90) {
 				t.Errorf("stale hint at %d: %s", width, node.GetText())
 			}
@@ -130,7 +130,7 @@ func TestClipboardHintUsesNeutralDim(t *testing.T) {
 	v, screen := startTestView(t)
 	m := v.snapshot()
 	m.Total = 1
-	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", Command: "curl safe", JSON: `{}`}}
+	m.Attempts = []Block{{ID: "1", Ordinal: 1, Method: "HTTP", Verdict: "200 Matched", JSON: `{}`}}
 	screen.SetSize(120, 24)
 	v.app.QueueUpdateDraw(func() { v.color = true; v.width = 120 })
 	v.Update(m)
@@ -152,7 +152,7 @@ func TestClipboardHintUsesNeutralDim(t *testing.T) {
 			if !strings.Contains(row.String(), "HTTP") {
 				continue
 			}
-			index := strings.Index(row.String(), "c curl")
+			index := strings.Index(row.String(), "j JSON")
 			if index < 0 {
 				continue
 			}
@@ -173,8 +173,8 @@ func TestCopyControls(t *testing.T) {
 	m := v.snapshot()
 	m.Completed = true
 	m.Total = 2
-	safe := Block{ID: "page", Label: "Page", Command: "curl " + strings.Repeat("wide", 20), JSON: `{"mode":"plain"}`}
-	m.Attempts = []Block{safe, {ID: "hidden", Label: "Hidden", JSON: "private"}}
+	safe := Block{ID: "page", Label: "Page", JSON: `{"mode":"plain"}`}
+	m.Attempts = []Block{safe, {ID: "hidden", Label: "Hidden"}}
 	screen.SetSize(24, 20)
 	v.Update(m)
 	v.app.QueueUpdateDraw(func() {
@@ -210,10 +210,6 @@ func TestCopyControls(t *testing.T) {
 	click("▼ JSON")
 	if got := screen.GetClipboardData(); len(got) != 0 {
 		t.Fatalf("unexpected clipboard write: %q", got)
-	}
-	click("[ Copy curl ]")
-	if got := string(screen.GetClipboardData()); got != safe.Command {
-		t.Fatalf("curl = %q", got)
 	}
 	click("[ Copy JSON ]")
 	if got := string(screen.GetClipboardData()); got != safe.JSON {

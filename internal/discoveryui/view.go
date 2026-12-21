@@ -27,18 +27,19 @@ const (
 
 // Block contains safe presentation data. IDs remain stable during a run.
 type Block struct {
-	Started         time.Time
-	Tone            Tone
-	ID, Label       string
-	Method, Verdict string
-	Route           string
-	Command, Notice string
-	JSON            string
-	Ordinal         int
-	Elapsed         time.Duration
-	Details         []string
+	SolverAttempt, SolverTotal int
+	Started                    time.Time
+	Tone                       Tone
+	ID, Label                  string
+	Method, Verdict            string
+	Route                      string
+	JSON                       string
+	Ordinal                    int
+	Elapsed                    time.Duration
+	Details                    []string
 }
 type Model struct {
+	Skip             func()
 	Proxies, Headers Block
 	Attempts         []Block
 	Total            int
@@ -54,6 +55,9 @@ type View struct {
 	app                              *tview.Application
 	tree                             *tview.TreeView
 	hint                             *tview.TextView
+	skipButton                       *tview.Button
+	skipDisplayed                    func()
+	footer                           *tview.Flex
 	root, proxies, headers, attempts *tview.TreeNode
 	nodes                            map[string]*tview.TreeNode
 	labels                           map[*tview.TreeNode]string
@@ -104,7 +108,20 @@ func New(cancel func(), color bool) *View {
 	v.hint.SetBackgroundColor(tcell.ColorDefault)
 	v.hint.SetTextColor(tcell.ColorDefault)
 
-	layout := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(v.tree, 0, 1, true).AddItem(v.hint, 2, 0, false)
+	v.skipButton = tview.NewButton("Skip (s)").SetSelectedFunc(v.skipCurrent)
+	v.skipButton.SetBackgroundColor(tcell.ColorDefault)
+	v.skipButton.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
+		if action == tview.MouseLeftDoubleClick {
+			action = tview.MouseLeftClick
+		}
+		return action, event
+	})
+	if !color {
+		v.skipButton.SetStyle(tcell.StyleDefault.Reverse(true)).SetActivatedStyle(tcell.StyleDefault.Bold(true))
+	}
+	v.footer = tview.NewFlex().AddItem(v.hint, 0, 1, false)
+	v.footer.SetBackgroundColor(tcell.ColorDefault)
+	layout := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(v.tree, 0, 1, true).AddItem(v.footer, 1, 0, false)
 	layout.SetBackgroundColor(tcell.ColorDefault)
 	v.app.SetRoot(layout, true).EnableMouse(true).SetInputCapture(v.input)
 	first := true
@@ -138,7 +155,7 @@ func (v *View) mark(n *tview.TreeNode) {
 	}
 	text := marker + tview.Escape(v.labels[n])
 	if v.color {
-		text = strings.Replace(text, "  c curl · j JSON", "[::d]  c curl · j JSON[::D]", 1)
+		text = strings.Replace(text, "  j JSON", "[::d]  j JSON[::D]", 1)
 	}
 	n.SetText(text)
 }
@@ -154,10 +171,22 @@ func (v *View) snapshot() Model { v.mu.Lock(); defer v.mu.Unlock(); return v.mod
 // Update transfers ownership of model slices to the view. Callers must not mutate them.
 func (v *View) Update(model Model) { v.mu.Lock(); v.model = model; v.mu.Unlock(); v.session.notify() }
 
+func (v *View) skipCurrent() {
+	if skip := v.skipDisplayed; skip != nil {
+		v.skipDisplayed = nil
+		v.app.SetFocus(v.tree)
+		skip()
+	}
+}
+
 func (v *View) input(event *tcell.EventKey) *tcell.EventKey {
 	m := v.snapshot()
-	if event.Rune() == 'c' || event.Rune() == 'j' {
-		v.copyPayload(v.tree.GetCurrentNode(), event.Rune())
+	if event.Rune() == 's' {
+		v.skipCurrent()
+		return nil
+	}
+	if event.Rune() == 'j' {
+		v.copyPayload(v.tree.GetCurrentNode())
 		return nil
 	}
 	if event.Key() != tcell.KeyCtrlC && event.Rune() != 0 {
@@ -191,7 +220,7 @@ func (v *View) input(event *tcell.EventKey) *tcell.EventKey {
 
 func (v *View) details(n *tview.TreeNode, block Block) {
 	old, exists := v.blocks[n]
-	if exists && v.renderedWidth == v.width && old.Label == block.Label && old.Tone == block.Tone && old.Command == block.Command && old.JSON == block.JSON && slices.Equal(old.Details, block.Details) {
+	if exists && v.renderedWidth == v.width && old.Label == block.Label && old.Tone == block.Tone && old.JSON == block.JSON && slices.Equal(old.Details, block.Details) {
 		return
 	}
 	expanded := v.clearDetails(n)
@@ -199,6 +228,10 @@ func (v *View) details(n *tview.TreeNode, block Block) {
 	color := tcell.ColorDefault
 	if v.color {
 		switch block.Tone {
+		case Neutral:
+			if !block.Started.IsZero() {
+				color = tcell.ColorAqua
+			}
 		case Good:
 			color = tcell.ColorGreen
 		case Warning:
@@ -209,14 +242,14 @@ func (v *View) details(n *tview.TreeNode, block Block) {
 	}
 	n.SetTextStyle(tcell.StyleDefault.Foreground(color))
 	v.labels[n] = block.Label
-	if block.Command != "" && tview.TaggedStringWidth(block.Label)+16 <= v.width-6 {
-		hint := "  c curl · j JSON"
+	if block.JSON != "" && tview.TaggedStringWidth(block.Label)+16 <= v.width-6 {
+		hint := "  j JSON"
 
 		v.labels[n] += hint
 	}
 	v.mark(n)
 	var children []*tview.TreeNode
-	if block.Command != "" {
+	if block.JSON != "" {
 		children = v.payloadControls(block, expanded)
 	}
 	for _, detail := range block.Details {
@@ -245,24 +278,21 @@ func (v *View) render() {
 			}
 		}
 		v.details(n, block)
-
 	}
 	v.renderedWidth = v.width
 	v.renderStatus()
 }
 
-func hasCommands(m Model) bool {
-	for _, b := range m.Attempts {
-		if b.Command != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func (v *View) renderStatus() {
 	m := v.snapshot()
-	status := m.Activity
+	active := m.Skip != nil && !m.Completed
+	v.skipDisplayed = m.Skip
+	if active && v.footer.GetItemCount() == 1 {
+		v.footer.AddItem(v.skipButton, 11, 0, false)
+	} else if !active && v.footer.GetItemCount() > 1 {
+		v.footer.RemoveItem(v.skipButton)
+	}
+
 	if len(m.Attempts) > 0 && !m.Completed {
 		b := m.Attempts[len(m.Attempts)-1]
 		if !b.Started.IsZero() {
@@ -274,25 +304,49 @@ func (v *View) renderStatus() {
 			}
 		}
 	}
-	if !m.Started.IsZero() {
-		status = fmt.Sprintf("%s  %.1fs", status, time.Since(m.Started).Seconds())
+	style := tcell.StyleDefault
+	if v.color {
+		style = style.Dim(true)
 	}
-	hint := "c curl · j JSON · Click / Enter expand · wheel / arrows scroll · d details · Ctrl+C stop"
-	if m.Completed {
-		status = m.Summary
-		if v.width < 45 && hasCommands(m) {
-			status = "q / Esc: exit"
-			hint = "c curl · j JSON · --json/-vv"
-		} else {
-			hint = "Completed · q / Esc exit · c curl · j JSON · --json/-vv · click / Enter expand · wheel / arrows scroll · d details"
-		}
+	hint := "Ctrl+C stop"
+	if !m.Started.IsZero() && v.width >= 38 {
+		hint = fmt.Sprintf("Total %.1fs · Ctrl+C stop", time.Since(m.Started).Seconds())
 	}
-	v.hint.SetText(status + "\n" + hint)
+	v.hint.SetTextStyle(style).SetWrap(false).SetText(hint)
 }
 
 // AttemptLabel is shared by the live tree and its permanent terminal report.
 func AttemptLabel(b Block, total, width int) string {
 	digits := max(2, len(fmt.Sprint(total)))
+	if !b.Started.IsZero() {
+		method := b.Method
+		if method == "TLS profile" {
+			method = "TLS"
+		}
+		progress := "running"
+		if b.SolverTotal > 0 {
+			progress = fmt.Sprintf("%d/%d", b.SolverAttempt, b.SolverTotal)
+		}
+		if width < 40 {
+			if progress == "running" {
+				progress = "run"
+			}
+			if method == "Chromium" {
+				method = "Chr"
+			}
+			return fmt.Sprintf("%s %s %.1fs", method, progress, b.Elapsed.Seconds())
+		}
+		if width < 56 {
+			return fmt.Sprintf("%s %.1fs  %s %s", progress, b.Elapsed.Seconds(), method, b.Route)
+		}
+		if b.SolverTotal > 0 {
+			progress = "try " + progress
+		}
+		b.Verdict = progress
+		if width < 70+2*(digits-2) {
+			b.Verdict = fmt.Sprintf("%s  %.1fs", progress, b.Elapsed.Seconds())
+		}
+	}
 	if width >= 76+2*(digits-2) {
 		return fmt.Sprintf("%*d/%-*d  %-15s  %-12s  %-25s %5.1fs", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict, b.Elapsed.Seconds())
 	}

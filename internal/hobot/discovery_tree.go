@@ -18,6 +18,7 @@ import (
 // A mutex serializes diagnostic and phase events; publication copies owned slices.
 type discoveryTree struct {
 	mu             sync.Mutex
+	history        []string
 	view           *discoveryui.View
 	model          discoveryui.Model
 	started        time.Time
@@ -48,6 +49,7 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 	defer t.mu.Unlock()
 	switch e := event.(type) {
 	case discoveryPhase:
+		t.debug(t.model.Activity, safeLabel(e.phase))
 		if len(t.model.Attempts) > 0 {
 			i := len(t.model.Attempts) - 1
 			b := t.model.Attempts[i]
@@ -58,6 +60,7 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 			t.model.Attempts[i] = b
 		}
 	case discoveryProbesStarted:
+		t.debug("Check proxies", fmt.Sprintf("%d configured", e.total))
 		t.model.Activity = "Checking proxies"
 		t.model.Proxies.Label = fmt.Sprintf("Proxies  checking %d", e.total)
 	case discoveryProbesFinished:
@@ -99,6 +102,7 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		}
 		t.model.Proxies.Details = details
 	case discoveryHeadersStarted:
+		t.debug("Chromium", "Capturing headers")
 		t.model.Activity = "Capture headers"
 		t.model.Headers.Label = "Headers  capturing"
 	case discoveryHeadersFinished:
@@ -120,17 +124,30 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 	case discoveryTargetChanged:
 		for i, item := range e.attempts {
 			if i < len(t.model.Attempts) && item.Superseded {
-				t.model.Attempts[i].Command = ""
+
 				t.model.Attempts[i].JSON = ""
 			}
 		}
 	case discoveryPlan:
 		t.model.Total = e.total
+	case discoverySolverResult:
+		t.debug("POST /v1 · request.get", fmt.Sprintf("Attempt %d · %s", e.attempt, e.result))
+	case discoverySolverAttempt:
+		t.debug("POST /v1 · request.get", fmt.Sprintf("Attempt %d/%d · waiting for response", e.attempt, e.total))
+		if len(t.model.Attempts) > 0 {
+			i := len(t.model.Attempts) - 1
+			t.model.Attempts[i].SolverAttempt = e.attempt
+			t.model.Attempts[i].SolverTotal = e.total
+		}
 	case discoveryAttemptStarted:
+		t.model.Skip = e.skip
 		t.attemptStarted = time.Now()
 		t.model.Activity = fmt.Sprintf("%d/%d %s", len(t.model.Attempts)+1, t.model.Total, discoveryMethod(e.item.Method))
+		t.debug(t.model.Activity, "Starting")
 		t.model.Attempts = append(t.model.Attempts, discoveryui.Block{ID: fmt.Sprint(len(t.model.Attempts) + 1), Method: discoveryMethod(e.item.Method), Route: t.routes.label(e.item), Verdict: "running", Started: t.attemptStarted, Ordinal: len(t.model.Attempts) + 1, Label: t.model.Activity + "  running", Details: t.routes.details(e.item)})
 	case discoveryAttemptFinished:
+		t.debug(t.model.Activity, compactVerdict(e.item))
+		t.model.Skip = nil
 		i := len(t.model.Attempts) - 1
 		tone := discoveryui.Bad
 		switch describeDiscoveryAttempt(e.item).category {
@@ -139,14 +156,14 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		case discoveryWarning:
 			tone = discoveryui.Warning
 		}
-		command, operation := discoveryCopyData(e.item)
-		t.model.Attempts[i] = discoveryui.Block{Command: command, JSON: operation, Tone: tone, Method: discoveryMethod(e.item.Method), Route: t.routes.label(e.item), Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: append(t.routes.details(e.item), safeLabel(discoveryAttemptText(e.item)))}
+		_, operation := discoveryCopyData(e.item)
+		t.model.Attempts[i] = discoveryui.Block{JSON: operation, Tone: tone, Method: discoveryMethod(e.item.Method), Route: t.routes.label(e.item), Verdict: compactVerdict(e.item), Ordinal: i + 1, Elapsed: time.Since(t.attemptStarted), ID: fmt.Sprint(i + 1), Label: fmt.Sprintf("%d/%d %s  %s  %.1fs", i+1, t.model.Total, e.item.Method, compactVerdict(e.item), time.Since(t.attemptStarted).Seconds()), Details: append(t.routes.details(e.item), safeLabel(discoveryAttemptText(e.item)))}
 	}
 	t.publish()
 }
-func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit bool, ctx context.Context) error {
+func (t *discoveryTree) finish(out io.Writer, report discoveryReport, ctx context.Context) error {
 	t.model.Completed = true
-	t.model.Exit = autoExit || ctx.Err() != nil
+	t.model.Exit = true
 	t.model.Summary = fmt.Sprintf("%d attempts in %.1fs", len(report.Attempts), time.Since(t.started).Seconds())
 	if report.StopReason != "" {
 		t.model.Summary += " · Stopped: " + discoveryStopDescription(report)
@@ -155,26 +172,10 @@ func (t *discoveryTree) finish(out io.Writer, report discoveryReport, autoExit b
 	stop := context.AfterFunc(ctx, t.view.RequestClose)
 	defer stop()
 	err := t.view.Wait()
-	// The screen is restored before the permanent report is written.
 	if err != nil {
 		return err
 	}
-	if _, err = fmt.Fprintln(out, t.model.Proxies.Label+"\n"+t.model.Headers.Label); err != nil {
-		return err
-	}
-	for _, block := range t.model.Attempts {
-		if _, err = fmt.Fprintln(out, discoveryui.AttemptLabel(block, t.model.Total, 100)); err != nil {
-			return err
-		}
-	}
-	if _, err = fmt.Fprintln(out, t.model.Summary); err != nil {
-		return err
-	}
-	if err = writeDiscoverySummary(out, report); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(out, "Use discover --json for Operations or -vv for service curl commands")
-	return err
+	return t.printResults(out, report)
 }
 
 // Only the already exported, safe request reaches presentation and clipboard.

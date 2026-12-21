@@ -5,6 +5,8 @@ import (
 	"errors"
 )
 
+var errDiscoverySkipped = errors.New("discovery candidate skipped")
+
 // discoveryAttempt contains only bounded classifications, never upstream data.
 type discoveryAttempt struct {
 	Superseded         bool            `json:"superseded,omitempty"`

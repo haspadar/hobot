@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+var errDiscoveryReported = errors.New("discovery stopped with a printed report")
+
 // Run executes the Hobot command and returns its process exit status.
 func Run(args []string) int {
 	if len(args) == 0 {
@@ -33,6 +35,9 @@ func Run(args []string) int {
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
+	}
+	if errors.Is(err, errDiscoveryReported) {
+		return 1
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

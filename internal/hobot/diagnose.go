@@ -101,6 +101,19 @@ func (r diagnosticRun) cloudflareFetch(ctx context.Context, o Operation, trace *
 	defer transport.CloseIdleConnections()
 	shipped := shippedConfiguration().Serve
 	solver := newRetryingSolver(newFlareSolverr(solverURL, shipped.SolverTimeout.Duration), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
+	solver.onAttempt = func(attempt, total int) { r.observe(discoverySolverAttempt{attempt: attempt, total: total}) }
+	solver.onResult = func(attempt int, err error) {
+		result := "OK"
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			result = "Timeout"
+		case errors.Is(err, context.Canceled):
+			result = "Cancelled"
+		case err != nil:
+			result = "Failed"
+		}
+		r.observe(discoverySolverResult{attempt: attempt, result: result})
+	}
 	cancelSource := func() {}
 	defer func() { cancelSource() }()
 	plain := PlainFetcher{Transport: transport, trace: trace}

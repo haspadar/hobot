@@ -22,14 +22,14 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	checks := addDiscoveryContentFlags(flags)
 
 	headed := flags.Bool("headed", false, "use visible Chromium (Linux without a display uses private Xvfb); default headless")
-	autoExit := flags.Bool("auto-exit", false, "exit the interactive report when discovery completes")
+	flags.Bool("auto-exit", false, "retained for compatibility, discovery exits automatically")
 	verbose := flags.Bool("v", false, "show discovery attempt progress")
 	veryVerbose := flags.Bool("vv", false, "show full safe details and service curl commands")
 	jsonOutput := flags.Bool("json", false, "machine-readable report without bodies, cookies or URL query")
 	solver := flags.String("flare-solverr", "", "FlareSolverr endpoint; overrides diagnose.solvers (loopback control fixture with --control-fixture)")
 	control := flags.Bool("control-fixture", false, "confirm a local loopback control fixture for the solver-owned reference")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: hobot discover <url> [options]\nOptions may precede or follow the URL; --url <url> remains supported\nTry every method: plain → tls_fingerprint → each configured solver → browser\nSuccess requires matching nonempty 2xx content without a challenge\nRefusals and successes continue; budget, cancellation and unsafe methods stop discovery\nSettings: user configuration directory, hobot/diagnose.json\nDirect only without diagnose.proxy_limit; with a limit, direct after proxies requires direct_last=true\nRequires Chromium; headless by default, --headed requires a display or xvfb-run on Linux\nFor authorized read-only sources; browser page-initiated POST is allowed and page actions can repeat\nRows: HTTP / TLS profile / Solver / Chromium with separate safe routes\nText: interactive tree; click / Enter expand; wheel / arrows scroll; d toggles details; Ctrl+C stops\nCompleted report: q / Esc exit; --auto-exit skips the wait\nMatching HTTP 200 variants: select a row, c copies curl; j copies JSON; Enter expands safe details\nRedirected default: concise result; -v attempts; -vv full safe details and serve commands\n--json keeps the complete report at every verbosity level\nReports hide bodies, cookies and URL query; redacted URLs cannot be copied")
+		_, _ = fmt.Fprintln(stderr, "Usage: hobot discover <url> [options]\nOptions may precede or follow the URL; --url <url> remains supported\nTry every method: plain → tls_fingerprint → each configured solver → browser\nSuccess requires matching nonempty 2xx content without a challenge\nRefusals and successes continue; budget, cancellation and unsafe methods stop discovery\nSettings: user configuration directory, hobot/diagnose.json\nDirect only without diagnose.proxy_limit; with a limit, direct after proxies requires direct_last=true\nRequires Chromium; headless by default, --headed requires a display or xvfb-run on Linux\nFor authorized read-only sources; browser page-initiated POST is allowed and page actions can repeat\nRows: HTTP / TLS profile / Solver / Chromium with separate safe routes\nText: interactive tree; click / Enter expand; wheel / arrows scroll; d toggles details; Ctrl+C stops\nPress s or click Skip to skip the current row. Results and report path remain after exit\nOne API JSON on exit: prefer proxy routes, then the least expensive successful method\nRedirected default: concise result; -v attempts; -vv full safe details and serve commands\n--json keeps the complete report at every verbosity level\nReports hide bodies, cookies and URL query; redacted URLs cannot be copied")
 		flags.PrintDefaults()
 	}
 	args, err := discoveryArguments(flags, args)
@@ -100,7 +100,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		if *veryVerbose {
 			level = 2
 		}
-		return diagnoseURL(*discoverURL, *checks, solvers, *control, *headed, c, discoveryOutput{writer: out, json: *jsonOutput, verbosity: level, autoExit: *autoExit})
+		return diagnoseURL(*discoverURL, *checks, solvers, *control, *headed, c, discoveryOutput{writer: out, json: *jsonOutput, verbosity: level})
 	}
 	return nil
 }
@@ -149,6 +149,9 @@ func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnos
 	}
 	if err := presentation.finish(report, ctx); err != nil {
 		return err
+	}
+	if presentation.tree != nil && report.StopReason != "" {
+		return errDiscoveryReported
 	}
 	return discoveryCompletionError(report)
 }

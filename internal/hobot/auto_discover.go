@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -272,12 +273,30 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 		report.Attempts = []discoveryAttempt{item}
 	}()
 	trace = &diagnosticTrace{phase: "setup", allowPagePOST: transport == "browser", phaseChanged: func(phase string) { r.observe(discoveryPhase{phase: phase}) }}
-	r.observe(discoveryAttemptStarted{item: item, trace: trace})
 	defer func() { r.observe(discoveryAttemptFinished{item: item}) }()
 	attempt, cancel := context.WithTimeout(context.WithValue(ctx, diagnosticKey{}, trace), discoveryAttemptTimeout(transport, operation))
 	defer cancel()
 
-	result, err := r.fetch(attempt, diagnosticCase{Transport: transport, Operation: operation, solverURL: solver.URL}, trace)
+	row, skip := context.WithCancelCause(attempt)
+	defer skip(nil)
+	var rowMu sync.Mutex
+	finished := false
+	r.observe(discoveryAttemptStarted{item: item, trace: trace, skip: func() {
+		rowMu.Lock()
+		defer rowMu.Unlock()
+		if !finished {
+			skip(errDiscoverySkipped)
+		}
+	}})
+	result, err := r.fetch(row, diagnosticCase{Transport: transport, Operation: operation, solverURL: solver.URL}, trace)
+	rowMu.Lock()
+	finished = true
+	skipped := errors.Is(context.Cause(row), errDiscoverySkipped)
+	rowMu.Unlock()
+	if skipped && ctx.Err() == nil {
+		item.Outcome = "skipped"
+		return discoveryReport{}
+	}
 	trace.mu.Lock()
 	refused, unsafe, childTarget := trace.refused, trace.unsafe, trace.childTarget
 	item.SourceStatus = trace.status
