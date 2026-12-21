@@ -602,14 +602,14 @@ Interactive discovery SHALL provide a clickable Skip control on the left directl
 - **THEN** no candidate or global discovery context is cancelled
 
 ### Requirement: Persistent discovery results
-Foreground discovery SHALL return automatically after completion or Ctrl+C, retaining safe proxy and header summaries, all started attempt rows, a compact summary and at most one API operation for the current target in scrollback. Each run SHALL atomically replace a private report at a short, stable per-user path in temporary storage
+Foreground discovery SHALL return automatically after completion or Ctrl+C, retaining safe proxy and header summaries, all started attempt rows, a compact summary and at most one API operation for the current target in scrollback. Each run SHALL atomically replace a private report at `/tmp/hobot.json` by default, respecting custom temporary directories
 
 #### Scenario: Report location
 - **WHEN** an interactive run completes or is interrupted
 - **THEN** save safe history and outcomes without curl commands and print the path after a blank line with an emphasized Report label, or indicate a write failure
 
 #### Scenario: Unavailable report path
-- **WHEN** another user has reserved the short filename in shared temporary storage
+- **WHEN** an unrelated file or directory occupies the short filename in shared temporary storage
 - **THEN** try a stable user-specific fallback and display the actual saved path
 
 #### Scenario: Proxy takes precedence
