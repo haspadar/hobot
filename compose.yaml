@@ -2,16 +2,16 @@ services:
   hobot:
     build: .
     init: true
-    command: ["serve", "--addr", "0.0.0.0:3030", "--allow-wildcard", "--config", "/etc/xdg/hobot/diagnose.json"]
+    command: ["serve", "--addr", "0.0.0.0:3030", "--allow-wildcard", "--config", "/home/hobot/hobot/diagnose.json"]
     depends_on:
       flaresolverr:
         condition: service_healthy
       byparr:
         condition: service_healthy
     volumes:
-      - ${HOBOT_CONFIG:-./docker/diagnose-compose.json}:/etc/xdg/hobot/diagnose.json:ro
+      - ${HOBOT_CONFIG:-./docker/diagnose-compose.json}:/home/hobot/hobot/diagnose.json:ro
     environment:
-      XDG_CONFIG_HOME: /etc/xdg
+      XDG_CONFIG_HOME: /home/hobot
       HOBOT_HOST_CONCURRENCY: ${HOBOT_HOST_CONCURRENCY:-}
       HOBOT_PLAIN_BASE64_LIMIT: ${HOBOT_PLAIN_BASE64_LIMIT:-}
     ports:

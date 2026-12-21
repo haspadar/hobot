@@ -51,7 +51,7 @@ services:
 
 The launcher then shows `/tmp/hobot/report.json` after interactive discovery. Without this mount the default path refers to the container filesystem. For portable automation, redirect `--json` on the host
 
-The supplied Compose deployment starts both independent sidecars on its private network without publishing their ports. It mounts `docker/diagnose-compose.json` read-only under `/etc/xdg/hobot/diagnose.json` and sets `XDG_CONFIG_HOME=/etc/xdg`, so CLI discovery inside that container uses those same sidecars without a Docker CLI or daemon socket. A successful Byparr discovery report exports `solver: "byparr"`; the receiving service resolves that configured alias
+The supplied Compose deployment starts both independent sidecars on its private network without publishing their ports. It mounts `docker/diagnose-compose.json` read-only under `/home/hobot/hobot/diagnose.json` and sets `XDG_CONFIG_HOME=/home/hobot`, so CLI discovery inside that container uses those same sidecars without a Docker CLI or daemon socket. A successful Byparr discovery report exports `solver: "byparr"`; the receiving service resolves that configured alias
 
 The service uses the FlareSolverr sidecar by default; select `http://byparr:8191` explicitly to use Byparr. Stop the Compose deployment with Docker Compose; binary lifecycle commands manage only binary-owned containers
 
