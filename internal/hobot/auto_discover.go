@@ -456,7 +456,7 @@ func discoveryAttemptTimeout(transport string, operation Operation) time.Duratio
 	timeout := operation.timeout()
 	if transport == "cloudflare" {
 		shipped := shippedConfiguration().Serve
-		timeout += time.Duration(shipped.SolverAttempts)*shipped.SolverTimeout.Duration + time.Duration(shipped.SolverAttempts-1)*shipped.SolverBackoff.Duration
+		timeout += time.Duration(shipped.SolverAttempts)*discoverySolverCallTimeout + time.Duration(shipped.SolverAttempts-1)*shipped.SolverBackoff.Duration
 	}
 	return timeout
 }

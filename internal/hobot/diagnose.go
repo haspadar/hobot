@@ -108,10 +108,13 @@ func (r diagnosticRun) sourceFetch(ctx context.Context, o Operation, trace *diag
 	return (&PlainFetcher{Transport: next, trace: trace}).Fetch(ctx, o)
 }
 
+// Discovery limits each call independently of the serving configuration.
+const discoverySolverCallTimeout = 20 * time.Second
+
 // Keep the solve and the selected source transport inside one cancellable row.
 func (r diagnosticRun) fetchWithSolver(ctx context.Context, o Operation, trace *diagnosticTrace, solverURL string, transport http.RoundTripper, proxy *url.URL) (Result, error) {
 	shipped := shippedConfiguration().Serve
-	solver := newRetryingSolver(newFlareSolverr(solverURL, shipped.SolverTimeout.Duration), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
+	solver := newRetryingSolver(newFlareSolverr(solverURL, discoverySolverCallTimeout), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
 	solver.onAttempt = func(attempt, total int) { r.observe(discoverySolverAttempt{attempt: attempt, total: total}) }
 	solver.onResult = func(attempt int, err error) {
 		result := "OK"
