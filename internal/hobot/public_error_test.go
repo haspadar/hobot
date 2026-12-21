@@ -69,7 +69,7 @@ func TestPublicSolverFailuresOmitRemoteText(t *testing.T) {
 				_, _ = io.WriteString(w, tc.body)
 			}))
 			defer server.Close()
-			_, err := newFlareSolverr(server.URL, time.Second).Solve(t.Context(), "https://example.invalid/?password=private-marker")
+			_, err := newFlareSolverr(server.URL, time.Second).Solve(t.Context(), "https://example.invalid/?password=private-marker", nil)
 			safe := safeFetchError(err)
 			if safe == nil || safe.Error() != tc.want {
 				t.Fatalf("error=%v", safe)

@@ -41,13 +41,38 @@ func (r *discoveryRoutes) proxy(route string) string {
 	return fmt.Sprintf("proxy %d", r.proxies[route])
 }
 func (r *discoveryRoutes) label(item discoveryAttempt) string {
-	if strings.HasPrefix(item.Route, "proxy:") {
-		return r.proxy(item.Route)
-	}
 	if item.Route == "direct" {
 		return "direct"
 	}
-	name := strings.TrimPrefix(item.Route, "solver:")
+	proxy, solver := splitDiscoveryRoute(item.Route)
+	var parts []string
+	if proxy != "" {
+		parts = append(parts, r.proxy(proxy))
+	}
+	if solver != "" {
+		parts = append(parts, r.solverLabel(solver))
+	}
+	if len(parts) == 0 {
+		return item.Route
+	}
+	return strings.Join(parts, " + ")
+}
+
+// splitDiscoveryRoute separates a combined "proxy:<name> solver:<name>" route.
+// The proxy part is empty for direct solver attempts; the solver part is empty
+// for ordinary proxy or direct attempts.
+func splitDiscoveryRoute(route string) (proxy, solver string) {
+	if rest, ok := strings.CutPrefix(route, "proxy:"); ok {
+		if space := strings.Index(rest, " "); space >= 0 {
+			return "proxy:" + rest[:space], rest[space+1:]
+		}
+		return route, ""
+	}
+	return "", route
+}
+
+func (r *discoveryRoutes) solverLabel(solver string) string {
+	name := strings.TrimPrefix(solver, "solver:")
 	switch strings.ToLower(name) {
 	case "flaresolverr", "solver-owned":
 		return "FlareSolverr"
@@ -57,10 +82,10 @@ func (r *discoveryRoutes) label(item discoveryAttempt) string {
 	if r.solvers == nil {
 		r.solvers = make(map[string]int)
 	}
-	if r.solvers[item.Route] == 0 {
-		r.solvers[item.Route] = len(r.solvers) + 1
+	if r.solvers[solver] == 0 {
+		r.solvers[solver] = len(r.solvers) + 1
 	}
-	return fmt.Sprintf("solver %d", r.solvers[item.Route])
+	return fmt.Sprintf("solver %d", r.solvers[solver])
 }
 
 var discoveryMethodExplanations = map[string]string{
@@ -75,8 +100,8 @@ var discoveryMethodExplanations = map[string]string{
 
 func (r *discoveryRoutes) details(item discoveryAttempt) []string {
 	details := []string{discoveryMethodExplanations[item.Method], "Route: " + r.label(item)}
-	if strings.HasPrefix(item.Route, "proxy:") {
-		details = append(details, "Proxy alias: "+safeLabel(strings.TrimPrefix(item.Route, "proxy:")))
+	if proxy, _ := splitDiscoveryRoute(item.Route); strings.HasPrefix(proxy, "proxy:") {
+		details = append(details, "Proxy alias: "+safeLabel(strings.TrimPrefix(proxy, "proxy:")))
 	}
 	return details
 }

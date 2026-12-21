@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -34,12 +35,13 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 		return Result{}, err
 	}
 	o := prepared.operation
+	var endpoint *url.URL
 	if o.Proxy != "" {
-		endpoint := r.routes.endpoints[o.Proxy]
+		endpoint = r.routes.endpoints[o.Proxy]
 		if endpoint == nil {
 			return Result{}, errors.New("unknown diagnostic proxy")
 		}
-		if c.Transport == "flaresolverr" || (c.Transport == "browser" && endpoint.User != nil) {
+		if c.Transport == "browser" && endpoint.User != nil {
 			return Result{}, errors.New("transport cannot honor diagnostic proxy")
 		}
 	}
@@ -66,21 +68,21 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 		if err := r.dependencyErrors[r.solver]; err != nil {
 			return Result{}, err
 		}
-		return diagnosticSolverFetch(ctx, r.solver, o, trace)
+		return diagnosticSolverFetch(ctx, r.solver, o, trace, endpoint)
 	}
 	if c.Transport == "cloudflare" {
 		if err := r.dependencyErrors[c.solverURL]; err != nil {
 			return Result{}, err
 		}
-		if c.solverURL == "" || o.Proxy != "" {
-			return Result{}, errors.New("solver requires a configured direct route")
+		if c.solverURL == "" {
+			return Result{}, errors.New("solver is unavailable")
 		}
-		return r.sourceFetch(ctx, o, trace, c.solverURL)
+		return r.sourceFetch(ctx, o, trace, c.solverURL, endpoint)
 	}
-	return r.sourceFetch(ctx, o, trace, "")
+	return r.sourceFetch(ctx, o, trace, "", endpoint)
 }
 
-func (r diagnosticRun) sourceFetch(ctx context.Context, o Operation, trace *diagnosticTrace, solverURL string) (Result, error) {
+func (r diagnosticRun) sourceFetch(ctx context.Context, o Operation, trace *diagnosticTrace, solverURL string, proxy *url.URL) (Result, error) {
 	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return Result{}, errors.New("default HTTP transport unavailable")
@@ -88,26 +90,26 @@ func (r diagnosticRun) sourceFetch(ctx context.Context, o Operation, trace *diag
 	transport := defaultTransport.Clone()
 	transport.Proxy = nil
 	defer transport.CloseIdleConnections()
-	if endpoint := r.routes.endpoints[o.Proxy]; endpoint != nil {
-		transport.Proxy = http.ProxyURL(endpoint)
-		transport.DialContext = diagnosticProxyDial(endpoint)
+	if proxy != nil {
+		transport.Proxy = http.ProxyURL(proxy)
+		transport.DialContext = diagnosticProxyDial(proxy)
 	}
 	var next http.RoundTripper = transport
 	if o.TLSFingerprint != "" {
-		fingerprint, err := r.fingerprints.transport(o.TLSFingerprint, r.routes.endpoints[o.Proxy])
+		fingerprint, err := r.fingerprints.transport(o.TLSFingerprint, proxy)
 		if err != nil {
 			return Result{}, err
 		}
 		next = fingerprint
 	}
 	if solverURL != "" {
-		return r.fetchWithSolver(ctx, o, trace, solverURL, next)
+		return r.fetchWithSolver(ctx, o, trace, solverURL, next, proxy)
 	}
 	return (&PlainFetcher{Transport: next, trace: trace}).Fetch(ctx, o)
 }
 
 // Keep the solve and the selected source transport inside one cancellable row.
-func (r diagnosticRun) fetchWithSolver(ctx context.Context, o Operation, trace *diagnosticTrace, solverURL string, transport http.RoundTripper) (Result, error) {
+func (r diagnosticRun) fetchWithSolver(ctx context.Context, o Operation, trace *diagnosticTrace, solverURL string, transport http.RoundTripper, proxy *url.URL) (Result, error) {
 	shipped := shippedConfiguration().Serve
 	solver := newRetryingSolver(newFlareSolverr(solverURL, shipped.SolverTimeout.Duration), shipped.SolverAttempts, shipped.SolverBackoff.Duration)
 	solver.onAttempt = func(attempt, total int) { r.observe(discoverySolverAttempt{attempt: attempt, total: total}) }
@@ -130,7 +132,7 @@ func (r diagnosticRun) fetchWithSolver(ctx context.Context, o Operation, trace *
 		if !protected {
 			return client.Do(req)
 		}
-		pass, err := solver.Solve(req.Context(), req.URL.String())
+		pass, err := solver.Solve(req.Context(), req.URL.String(), proxy)
 		if err != nil {
 			return nil, err
 		}

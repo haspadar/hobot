@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/net/http/httpguts"
 )
@@ -38,9 +41,13 @@ type solverError struct {
 func (e *solverError) Error() string { return e.cause.Error() }
 func (e *solverError) Unwrap() error { return e.cause }
 
-func (s *flareSolverr) Solve(ctx context.Context, rawURL string) (Pass, error) {
+func (s *flareSolverr) Solve(ctx context.Context, rawURL string, proxy *url.URL) (Pass, error) {
 	if s.maxTimeout < time.Millisecond {
 		return Pass{}, &solverError{cause: fmt.Errorf("solver timeout must be at least 1ms")}
+	}
+	proxyPayload, err := newSolverProxy(proxy)
+	if err != nil {
+		return Pass{}, &solverError{cause: err}
 	}
 	endpoint, err := resolveSolverEndpoint(ctx, s.baseURL)
 	if err != nil {
@@ -52,6 +59,7 @@ func (s *flareSolverr) Solve(ctx context.Context, rawURL string) (Pass, error) {
 		Cmd:        "request.get",
 		URL:        rawURL,
 		MaxTimeout: int(s.maxTimeout / time.Millisecond),
+		Proxy:      proxyPayload,
 	})
 	if err != nil {
 		return Pass{}, &solverError{cause: safeFetchError(err)}
@@ -61,7 +69,8 @@ func (s *flareSolverr) Solve(ctx context.Context, rawURL string) (Pass, error) {
 		return Pass{}, &solverError{cause: safeFetchError(err)}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	applySolverProxyHeaders(req, proxyPayload)
+	resp, err := solverHTTPClient.Do(req)
 	if err != nil {
 		return Pass{}, &solverError{cause: safeFetchError(err), temporary: true}
 	}
@@ -102,10 +111,90 @@ func (s *flareSolverr) Solve(ctx context.Context, rawURL string) (Pass, error) {
 	return pass, nil
 }
 
+// solverHTTPClient never follows redirects: proxy credentials in headers and
+// the JSON body must not be forwarded to another endpoint.
+var solverHTTPClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 type solverRequest struct {
-	Cmd        string `json:"cmd"`
-	URL        string `json:"url"`
-	MaxTimeout int    `json:"maxTimeout"`
+	Cmd        string       `json:"cmd"`
+	URL        string       `json:"url"`
+	MaxTimeout int          `json:"maxTimeout"`
+	Proxy      *solverProxy `json:"proxy,omitempty"`
+}
+
+// solverProxy — маршрут прокси в форме, которую принимают FlareSolverr и Byparr.
+type solverProxy struct {
+	URL      string  `json:"url"`
+	Username *string `json:"username,omitempty"`
+	Password *string `json:"password,omitempty"`
+}
+
+// newSolverProxy переводит endpoint из конфигурации маршрутов в форму решателя.
+// Credentials выносятся в отдельные поля: FlareSolverr с аутентификацией
+// собирает расширение Chrome и требует все три ключа, а Byparr читает их из
+// заголовков. Указатели сохраняют пустой пароль в JSON, тогда как отсутствие
+// userinfo не отправляет поля вовсе. Значения заголовков проверяются здесь же:
+// net/http обрезает пробелы по краям и искажает такие credentials.
+func newSolverProxy(endpoint *url.URL) (*solverProxy, error) {
+	if endpoint == nil {
+		return nil, nil
+	}
+	proxy := &solverProxy{URL: solverProxyBase(endpoint)}
+	if endpoint.User != nil {
+		username := endpoint.User.Username()
+		password, _ := endpoint.User.Password()
+		if !validSolverProxyHeaderValue(username) || !validSolverProxyHeaderValue(password) {
+			return nil, errors.New("proxy credentials cannot be sent to the solver")
+		}
+		proxy.Username = &username
+		proxy.Password = &password
+	}
+	return proxy, nil
+}
+
+func validSolverProxyHeaderValue(value string) bool {
+	return value == strings.Trim(value, " \t") && utf8.ValidString(value) && httpguts.ValidHeaderFieldValue(value)
+}
+
+// solverProxyBase — scheme://host:port без credentials; socks5h переводятся в
+// socks5, потому что браузеры решателей не различают эти схемы. Порт по
+// умолчанию указывается явно: расширение FlareSolverr форматирует его как %d.
+func solverProxyBase(endpoint *url.URL) string {
+	scheme := endpoint.Scheme
+	if scheme == "socks5h" {
+		scheme = "socks5"
+	}
+	host := endpoint.Host
+	if endpoint.Port() == "" {
+		host = net.JoinHostPort(endpoint.Hostname(), defaultProxyPort(scheme))
+	}
+	return scheme + "://" + host
+}
+
+func defaultProxyPort(scheme string) string {
+	switch scheme {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	case "socks5":
+		return "1080"
+	default:
+		return ""
+	}
+}
+
+// applySolverProxyHeaders передаёт маршрут Byparr, который читает прокси из
+// заголовков X-Proxy-Server/X-Proxy-Username/X-Proxy-Password, а не из тела.
+func applySolverProxyHeaders(req *http.Request, proxy *solverProxy) {
+	if proxy == nil {
+		return
+	}
+	req.Header.Set("X-Proxy-Server", proxy.URL)
+	if proxy.Username != nil {
+		req.Header.Set("X-Proxy-Username", *proxy.Username)
+		req.Header.Set("X-Proxy-Password", *proxy.Password)
+	}
 }
 
 type solverResponse struct {

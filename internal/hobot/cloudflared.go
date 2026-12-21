@@ -14,11 +14,15 @@ type cloudflaredFetcher struct {
 	solver  *cachedPass
 	solvers map[string]*cachedPass
 	next    *PlainFetcher
+	proxy   *url.URL
 }
 
 func (f *cloudflaredFetcher) Fetch(ctx context.Context, o Operation) (Result, error) {
 	plain := *f.next
-	plain.directClearance = true
+	// Without an explicit proxy route, solver-protected requests bypass the
+	// environment proxy so the pass and the source request share direct egress.
+	// With an explicit route, both already use the same proxy transport.
+	plain.directClearance = f.proxy == nil
 	plain.doRequest = f.doRequest
 	return plain.Fetch(ctx, o)
 }
@@ -34,7 +38,7 @@ func (f *cloudflaredFetcher) doRequest(client *http.Client, req *http.Request, p
 	if selected == nil {
 		return nil, errors.New("solver is unavailable")
 	}
-	pass, err := selected.Solve(req.Context(), req.URL.String())
+	pass, err := selected.Solve(req.Context(), req.URL.String(), f.proxy)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +49,7 @@ func (f *cloudflaredFetcher) doRequest(client *http.Client, req *http.Request, p
 		transport = http.DefaultTransport
 	}
 	cleared := *client
-	cleared.Transport = &passTransport{next: transport, origin: req.URL, failed: func() { selected.forget(req.URL.String()) }}
+	cleared.Transport = &passTransport{next: transport, origin: req.URL, failed: func() { selected.forget(req.URL.String(), f.proxy) }}
 	return cleared.Do(req.WithContext(context.WithValue(req.Context(), clearanceRouteKey{}, true)))
 }
 

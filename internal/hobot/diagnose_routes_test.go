@@ -179,7 +179,7 @@ func TestDiagnoseUnsupportedProxyNeverDirect(t *testing.T) {
 	source := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
 	defer source.Close()
 	routes, _ := (proxyConfig{Proxies: map[string]string{"auth": "http://user:secret@127.0.0.1:1"}}).routes()
-	for _, tc := range []struct{ transport, proxy string }{{"plain", "missing"}, {"browser", "auth"}, {"flaresolverr", "auth"}} {
+	for _, tc := range []struct{ transport, proxy string }{{"plain", "missing"}, {"browser", "auth"}} {
 		r := diagnosticRun{routes: routes}
 		_, err := r.fetch(context.Background(), diagnosticCase{Transport: tc.transport, Operation: Operation{Mode: "plain", Proxy: tc.proxy, Request: &Request{URL: source.URL}}}, &diagnosticTrace{})
 		if err == nil || hits.Load() != 0 {
@@ -344,8 +344,10 @@ func TestDiscoveryPlansEligibleBrowserAndSolverRows(t *testing.T) {
 	want := []string{
 		"plain proxy:edge", "plain proxy:private", "plain direct",
 		"tls_fingerprint proxy:edge", "tls_fingerprint proxy:private", "tls_fingerprint direct",
-		"cloudflare solver:one", "cloudflare solver:two",
-		"cloudflare_tls solver:one", "cloudflare_tls solver:two",
+		"cloudflare proxy:edge solver:one", "cloudflare proxy:private solver:one", "cloudflare solver:one",
+		"cloudflare proxy:edge solver:two", "cloudflare proxy:private solver:two", "cloudflare solver:two",
+		"cloudflare_tls proxy:edge solver:one", "cloudflare_tls proxy:private solver:one", "cloudflare_tls solver:one",
+		"cloudflare_tls proxy:edge solver:two", "cloudflare_tls proxy:private solver:two", "cloudflare_tls solver:two",
 		"browser proxy:edge", "browser direct", "browser_headed proxy:edge", "browser_headed direct",
 	}
 	if plan.total != len(want) || !reflect.DeepEqual(plan.rows, want) {

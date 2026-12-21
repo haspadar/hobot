@@ -19,8 +19,8 @@ its endpoint for the full request chain, redirects and automatic retry.
 Chromium applies the endpoint to the isolated browser context, including
 subresources.
 An omitted `proxy` field uses the usual transport behavior. Unknown routes
-and proxy routing with `solver: "flaresolverr"` return HTTP 400. Chromium also
-rejects endpoints with URL credentials and pools containing them.
+return HTTP 400. Chromium rejects endpoints with URL credentials and pools
+containing them.
 
 Endpoint schemes are `http`, `https`, `socks5` and `socks5h`. Credentials may
 be included as URL user information. Keep the configuration file private.
@@ -82,17 +82,21 @@ Three flags tune the solving:
 
 A solve can take its full per-attempt timeout and retries need room, so a Cloudflare request should set a generous `timeout_ms` (up to 300000). Concurrent callers for one host share a solve bounded to five minutes; each caller waits with its own deadline, and its cancellation does not cancel the shared work. Only temporary solver failures (network errors, attempt timeouts, HTTP 429/5xx and challenge failures) are retried. Malformed replies, incomplete passes and other HTTP errors fail immediately.
 
-Solver aliases come from `diagnose.solvers`, shared by discovery and serve. Native defaults provide `flaresolverr` and `byparr`; Compose uses the same aliases with private sidecar endpoints. Custom names are preserved. An empty list disables named solvers. Explicit `serve.flare_solverr` overrides the built-in FlareSolverr endpoint (empty disables that built-in alias), but never overrides an explicitly configured named endpoint. Deprecated `cloudflare: true` still uses only `serve.flare_solverr`. Do not combine the two fields, including `cloudflare: false`. Without either field no solver runs. Browser and proxy requests reject solver selection. Each request in a chain selects independently. Cache entries, concurrent solve coalescing and eviction are isolated by host and solver alias.
+Solver aliases come from `diagnose.solvers`, shared by discovery and serve. Native defaults provide `flaresolverr` and `byparr`; Compose uses the same aliases with private sidecar endpoints. Custom names are preserved. An empty list disables named solvers. Explicit `serve.flare_solverr` overrides the built-in FlareSolverr endpoint (empty disables that built-in alias), but never overrides an explicitly configured named endpoint. Deprecated `cloudflare: true` still uses only `serve.flare_solverr`. Do not combine the two fields, including `cloudflare: false`. Without either field no solver runs. Browser requests reject solver selection. Each request in a chain selects independently. Cache entries, concurrent solve coalescing and eviction are isolated by host, solver alias and proxy route.
 
-Discovery tests all configured solvers over direct HTTP first (`method: "cloudflare"`), then all over direct TLS (`method: "cloudflare_tls"` with `tls_fingerprint: "chrome_154"`), preserving configured order within each group. Both export plain operations naming the selected solver; TLS exports also include the fingerprint. No solver runs through a proxy or inside Chromium
+A plain operation can combine a configured proxy route with `solver` (or deprecated `cloudflare: true`). The solver earns the clearance through the same proxy as the pass-applied source request, so the IP-bound clearance is usable. Hobot forwards the route to FlareSolverr in the request body and to Byparr in the `X-Proxy-Server`/`X-Proxy-Username`/`X-Proxy-Password` headers. An omitted endpoint port is filled with the scheme default before forwarding. Credentials that cannot be sent unchanged in an HTTP header, such as values with leading or trailing spaces, control characters or malformed UTF-8, are rejected before the solver request. Solver redirects are not followed so proxy credentials are never forwarded to another endpoint.
+
+Discovery tests all configured solvers over HTTP first (`method: "cloudflare"`), then over TLS (`method: "cloudflare_tls"` with `tls_fingerprint: "chrome_154"`), preserving configured order within each group and across eligible proxy routes. Both export plain operations naming the selected solver; TLS exports also include the fingerprint. Solvers run through configured proxy routes or direct, never inside Chromium.
 
 An explicit discovery `--flare-solverr` uses the matching configured alias, or `flag` when no alias matches. Before replaying `flag`, register that alias with the same endpoint in the receiving service configuration. The request never supplies an endpoint URL and never falls back to another solver.
 
 Solver-protected source requests and their redirects connect directly, ignoring
-`HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, in both serve and discovery. Ordinary
-plain requests retain their usual environment proxy behavior. Managed solver
-containers also connect directly; Hobot does not forward environment proxies to
-their browsers. External solvers must use the same public egress IP as Hobot's
-direct source connection. A remote solver with a different exit IP cannot supply
-an IP-bound clearance usable by this service. Explicit named proxy routes remain
-incompatible with solver selection, including deprecated `cloudflare: true`.
+`HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, in both serve and discovery, unless an
+explicit proxy route is selected. Ordinary plain requests retain their usual
+environment proxy behavior. Managed solver containers also connect directly;
+Hobot does not forward environment proxies to their browsers. External solvers
+must use the same public egress IP as Hobot's source connection for the pass to
+apply: a remote solver with a different exit IP cannot supply an IP-bound
+clearance usable by this service. When an explicit proxy route is selected, that
+route replaces the direct egress for both the solver and the pass-applied source
+request, so the exit IPs match by construction.

@@ -116,7 +116,7 @@ func TestServePlainRequestsDoNotPrepareManagedDocker(t *testing.T) {
 
 func TestManagedSolverFirstUsePreparesDocker(t *testing.T) {
 	marker := recordUnavailableDocker(t)
-	_, err := newFlareSolverr(managedFlareSolverr, time.Second).Solve(t.Context(), "http://127.0.0.1:1/")
+	_, err := newFlareSolverr(managedFlareSolverr, time.Second).Solve(t.Context(), "http://127.0.0.1:1/", nil)
 	_, statErr := os.Stat(marker)
 	if err == nil || statErr != nil {
 		t.Fatalf("managed first use did not reach unavailable Docker: solve=%v marker=%v", err, statErr)

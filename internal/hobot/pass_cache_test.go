@@ -2,6 +2,7 @@ package hobot
 
 import (
 	"context"
+	"net/url"
 	"sync"
 	"testing"
 )
@@ -12,7 +13,7 @@ type countingSolver struct {
 	err   error
 }
 
-func (s *countingSolver) Solve(_ context.Context, _ string) (Pass, error) {
+func (s *countingSolver) Solve(_ context.Context, _ string, _ *url.URL) (Pass, error) {
 	s.calls++
 	return s.pass, s.err
 }
@@ -22,11 +23,11 @@ func TestCachedPassReusesPassPerHost(t *testing.T) {
 	cache := newCachedPass(solver)
 	ctx := context.Background()
 
-	first, err := cache.Solve(ctx, "https://example.com/one")
+	first, err := cache.Solve(ctx, "https://example.com/one", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := cache.Solve(ctx, "https://example.com/two")
+	second, err := cache.Solve(ctx, "https://example.com/two", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,10 +44,10 @@ func TestCachedPassSolvesEachHostSeparately(t *testing.T) {
 	cache := newCachedPass(solver)
 	ctx := context.Background()
 
-	if _, err := cache.Solve(ctx, "https://example.com/"); err != nil {
+	if _, err := cache.Solve(ctx, "https://example.com/", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cache.Solve(ctx, "https://other.org/"); err != nil {
+	if _, err := cache.Solve(ctx, "https://other.org/", nil); err != nil {
 		t.Fatal(err)
 	}
 	if solver.calls != 2 {
@@ -59,11 +60,11 @@ func TestCachedPassForgetEarnsFreshPass(t *testing.T) {
 	cache := newCachedPass(solver)
 	ctx := context.Background()
 
-	if _, err := cache.Solve(ctx, "https://example.com/"); err != nil {
+	if _, err := cache.Solve(ctx, "https://example.com/", nil); err != nil {
 		t.Fatal(err)
 	}
-	cache.forget("https://example.com/")
-	if _, err := cache.Solve(ctx, "https://example.com/"); err != nil {
+	cache.forget("https://example.com/", nil)
+	if _, err := cache.Solve(ctx, "https://example.com/", nil); err != nil {
 		t.Fatal(err)
 	}
 	if solver.calls != 2 {
@@ -79,7 +80,7 @@ func TestCachedPassDeduplicatesConcurrentSolves(t *testing.T) {
 	results := make(chan error, 3)
 	for i := 0; i < 3; i++ {
 		go func() {
-			_, err := cache.Solve(ctx, "https://example.com/")
+			_, err := cache.Solve(ctx, "https://example.com/", nil)
 			results <- err
 		}()
 	}
@@ -103,7 +104,7 @@ type blockingSolver struct {
 	pass    Pass
 }
 
-func (s *blockingSolver) Solve(_ context.Context, _ string) (Pass, error) {
+func (s *blockingSolver) Solve(_ context.Context, _ string, _ *url.URL) (Pass, error) {
 	s.mu.Lock()
 	s.n++
 	first := s.n == 1

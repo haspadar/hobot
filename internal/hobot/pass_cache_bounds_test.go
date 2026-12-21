@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,7 +20,7 @@ func TestPassCacheLRUAndIdleExpiry(t *testing.T) {
 		cache.idle = time.Minute
 		solve := func(host string) {
 			t.Helper()
-			if _, err := cache.Solve(t.Context(), "https://"+host+".invalid"); err != nil {
+			if _, err := cache.Solve(t.Context(), "https://"+host+".invalid", nil); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -50,7 +51,7 @@ func TestPassCacheBoundsColdWorkAndPreservesWaiters(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		var calls atomic.Int32
-		cache := newCachedPass(solverFunc(func(ctx context.Context, _ string) (Pass, error) {
+		cache := newCachedPass(solverFunc(func(ctx context.Context, _ string, _ *url.URL) (Pass, error) {
 			calls.Add(1)
 			select {
 			case <-release:
@@ -63,12 +64,12 @@ func TestPassCacheBoundsColdWorkAndPreservesWaiters(t *testing.T) {
 		leader, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		first := make(chan error, 1)
-		go func() { _, err := cache.Solve(leader, "https://a.invalid"); first <- err }()
+		go func() { _, err := cache.Solve(leader, "https://a.invalid", nil); first <- err }()
 		synctest.Wait()
 		follower, cancelFollower := context.WithCancel(t.Context())
 		defer cancelFollower()
 		second := make(chan error, 1)
-		go func() { _, err := cache.Solve(follower, "https://a.invalid"); second <- err }()
+		go func() { _, err := cache.Solve(follower, "https://a.invalid", nil); second <- err }()
 		synctest.Wait()
 		cancel()
 		cancelFollower()
@@ -76,11 +77,11 @@ func TestPassCacheBoundsColdWorkAndPreservesWaiters(t *testing.T) {
 		if !errors.Is(<-first, context.Canceled) || !errors.Is(<-second, context.Canceled) {
 			t.Fatal("waiters did not cancel independently")
 		}
-		if _, err := cache.Solve(t.Context(), "https://b.invalid"); !errors.Is(err, errSolverBusy) {
+		if _, err := cache.Solve(t.Context(), "https://b.invalid", nil); !errors.Is(err, errSolverBusy) {
 			t.Fatalf("capacity error=%v", err)
 		}
 		third := make(chan error, 1)
-		go func() { _, err := cache.Solve(t.Context(), "https://a.invalid"); third <- err }()
+		go func() { _, err := cache.Solve(t.Context(), "https://a.invalid", nil); third <- err }()
 		synctest.Wait()
 		if calls.Load() != 1 || len(cache.inflight) != 1 {
 			t.Fatalf("calls=%d in-flight=%d", calls.Load(), len(cache.inflight))
@@ -90,7 +91,7 @@ func TestPassCacheBoundsColdWorkAndPreservesWaiters(t *testing.T) {
 		if err := <-third; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := cache.Solve(t.Context(), "https://b.invalid"); err != nil {
+		if _, err := cache.Solve(t.Context(), "https://b.invalid", nil); err != nil {
 			t.Fatal(err)
 		}
 		if calls.Load() != 2 || len(cache.inflight) != 0 {
@@ -101,12 +102,12 @@ func TestPassCacheBoundsColdWorkAndPreservesWaiters(t *testing.T) {
 
 func TestPassCacheDetachedTimeoutReleasesCapacity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cache := newCachedPass(solverFunc(func(ctx context.Context, _ string) (Pass, error) { <-ctx.Done(); return Pass{}, ctx.Err() }))
+		cache := newCachedPass(solverFunc(func(ctx context.Context, _ string, _ *url.URL) (Pass, error) { <-ctx.Done(); return Pass{}, ctx.Err() }))
 		cache.maxInflight = 1
 		cache.timeout = time.Minute
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
-		go func() { _, err := cache.Solve(ctx, "https://a.invalid"); done <- err }()
+		go func() { _, err := cache.Solve(ctx, "https://a.invalid", nil); done <- err }()
 		synctest.Wait()
 		cancel()
 		synctest.Wait()
@@ -126,7 +127,7 @@ func TestPassCacheByteBudgetAndOversize(t *testing.T) {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			cache := newCachedPass(&countingSolver{pass: Pass{Cookie: strings.Repeat("x", size), UserAgent: "ua"}})
 			for i := range 18 {
-				if _, err := cache.Solve(t.Context(), fmt.Sprintf("https://h%d.invalid", i)); err != nil {
+				if _, err := cache.Solve(t.Context(), fmt.Sprintf("https://h%d.invalid", i), nil); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -144,13 +145,13 @@ func TestPassCacheCapacityMeasurement(t *testing.T) {
 	solver := &countingSolver{pass: Pass{Cookie: strings.Repeat("x", 1024), UserAgent: strings.Repeat("u", 128)}}
 	cache := newCachedPass(solver)
 	for i := range 2 * maxTrackedHosts {
-		if _, err := cache.Solve(t.Context(), fmt.Sprintf("https://h%04d.invalid", i)); err != nil {
+		if _, err := cache.Solve(t.Context(), fmt.Sprintf("https://h%04d.invalid", i), nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	before := solver.calls
 	for i := range maxTrackedHosts {
-		if _, err := cache.Solve(t.Context(), fmt.Sprintf("https://h%04d.invalid", i+maxTrackedHosts)); err != nil {
+		if _, err := cache.Solve(t.Context(), fmt.Sprintf("https://h%04d.invalid", i+maxTrackedHosts), nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -161,12 +162,12 @@ func TestPassCacheCapacityMeasurement(t *testing.T) {
 }
 
 func BenchmarkPassCacheWorkingSet(b *testing.B) {
-	cache := newCachedPass(solverFunc(func(context.Context, string) (Pass, error) {
+	cache := newCachedPass(solverFunc(func(context.Context, string, *url.URL) (Pass, error) {
 		return Pass{Cookie: strings.Repeat("x", 1024), UserAgent: strings.Repeat("u", 128)}, nil
 	}))
 	b.ReportAllocs()
 	for i := range b.N {
-		if _, err := cache.Solve(b.Context(), fmt.Sprintf("https://h%04d.invalid", i%(2*maxTrackedHosts))); err != nil {
+		if _, err := cache.Solve(b.Context(), fmt.Sprintf("https://h%04d.invalid", i%(2*maxTrackedHosts)), nil); err != nil {
 			b.Fatal(err)
 		}
 	}
