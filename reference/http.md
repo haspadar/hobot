@@ -9,6 +9,7 @@ Send one JSON document with `Content-Type: application/json` to `POST /fetch`. U
 | Field | Description |
 | --- | --- |
 | `mode` | `plain` (default) or `browser` |
+| `browser_mode` | Browser only: `headless` or `headed`; omission preserves the service setting. Null, empty strings, other values and use outside browser mode return HTTP 400 |
 | `wait_until` | Browser initial GET readiness: `load` (default) or `domcontentloaded` |
 | `request` | One request; required for `browser`, mutually exclusive with `requests` |
 | `requests` | Ordered requests for `plain` mode |

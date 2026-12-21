@@ -88,13 +88,20 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 	}
 	stages := []stage{{method: "plain"}, {method: "tls_fingerprint"}}
 	if r.solverPass {
-		for _, solver := range r.solvers {
-			stages = append(stages, stage{method: "cloudflare", solver: solver})
+		for _, method := range []string{"cloudflare", "cloudflare_tls"} {
+			for _, solver := range r.solvers {
+				stages = append(stages, stage{method: method, solver: solver})
+			}
 		}
 	} else if r.solver != "" {
 		stages = append(stages, stage{method: "flaresolverr"})
 	}
-	stages = append(stages, stage{method: "browser"})
+	if !r.headed {
+		stages = append(stages, stage{method: "browser"})
+	}
+	if r.headed || r.bothBrowsers {
+		stages = append(stages, stage{method: "browser_headed"})
+	}
 	report := discoveryReport{Attempts: make([]discoveryAttempt, 0, len(stages))}
 	attemptTargets := []string{}
 	dead := make(map[string]bool)
@@ -121,14 +128,14 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			if dead[route] || !r.routeSupports(route, stage.method) {
 				continue
 			}
-			candidateKey := key(target, stage.method, route, stage.solver.URL)
+			candidateKey := key(target, stage.method, route, stage.solver.Name)
 			if seen[candidateKey] {
 				continue
 			}
 			seen[candidateKey] = true
 			transport, operation := discoveryOperation(stage.method, route, target)
 			defaults.apply(&operation)
-			if transport != "flaresolverr" {
+			if transport != "flaresolverr" && (stage.method != "browser_headed" || r.headed) {
 				operation.Request.Headers = headers
 			}
 			if operation.Mode == "plain" {
@@ -165,7 +172,7 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 				return report
 			}
 			if next := result.confirmedTarget; next != "" && next != target {
-				seen[key(next, stage.method, route, stage.solver.URL)] = true
+				seen[key(next, stage.method, route, stage.solver.Name)] = true
 				target = next
 				report.Method, report.Operation = "", nil
 				for i := range report.Attempts {
@@ -182,7 +189,7 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 				total = len(report.Attempts)
 				for _, pending := range stages {
 					for _, pendingRoute := range routes {
-						if !dead[pendingRoute] && r.routeSupports(pendingRoute, pending.method) && !seen[key(target, pending.method, pendingRoute, pending.solver.URL)] {
+						if !dead[pendingRoute] && r.routeSupports(pendingRoute, pending.method) && !seen[key(target, pending.method, pendingRoute, pending.solver.Name)] {
 							total++
 						}
 					}
@@ -209,13 +216,20 @@ func discoveryOperation(method, route, target string) (transport string, operati
 	switch method {
 	case "tls_fingerprint":
 		operation.TLSFingerprint = "chrome_154"
-	case "browser":
+	case "browser", "browser_headed":
 		transport = "browser"
 		operation.Mode = "browser"
+		operation.BrowserMode = "headless"
+		if method == "browser_headed" {
+			operation.BrowserMode = "headed"
+		}
 	case "flaresolverr":
 		transport = "flaresolverr"
-	case "cloudflare":
+	case "cloudflare", "cloudflare_tls":
 		transport = "cloudflare"
+		if method == "cloudflare_tls" {
+			operation.TLSFingerprint = "chrome_154"
+		}
 		operation.Request.Cloudflare = true
 	}
 	return transport, operation
@@ -242,9 +256,9 @@ func (r diagnosticRun) routeSupports(route, method string) bool {
 		return false
 	}
 	switch method {
-	case "flaresolverr", "cloudflare":
+	case "flaresolverr", "cloudflare", "cloudflare_tls":
 		return false
-	case "browser":
+	case "browser", "browser_headed":
 		return endpoint.User == nil
 	default:
 		return true

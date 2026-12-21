@@ -84,6 +84,8 @@ A solve can take its full per-attempt timeout and retries need room, so a Cloudf
 
 Solver aliases come from `diagnose.solvers`, shared by discovery and serve. Native defaults provide `flaresolverr` and `byparr`; Compose uses the same aliases with private sidecar endpoints. Custom names are preserved. An empty list disables named solvers. Explicit `serve.flare_solverr` overrides the built-in FlareSolverr endpoint (empty disables that built-in alias), but never overrides an explicitly configured named endpoint. Deprecated `cloudflare: true` still uses only `serve.flare_solverr`. Do not combine the two fields, including `cloudflare: false`. Without either field no solver runs. Browser and proxy requests reject solver selection. Each request in a chain selects independently. Cache entries, concurrent solve coalescing and eviction are isolated by host and solver alias.
 
+Discovery tests all configured solvers over direct HTTP first (`method: "cloudflare"`), then all over direct TLS (`method: "cloudflare_tls"` with `tls_fingerprint: "chrome_154"`), preserving configured order within each group. Both export plain operations naming the selected solver; TLS exports also include the fingerprint. No solver runs through a proxy or inside Chromium
+
 An explicit discovery `--flare-solverr` uses the matching configured alias, or `flag` when no alias matches. Before replaying `flag`, register that alias with the same endpoint in the receiving service configuration. The request never supplies an endpoint URL and never falls back to another solver.
 
 Solver-protected source requests and their redirects connect directly, ignoring

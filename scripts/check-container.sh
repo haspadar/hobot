@@ -23,7 +23,7 @@ export HOBOT_CONFIG="$fixture/profile.json"
 jq '.fetch.timeout_ms = 17000' docker/diagnose-compose.json > "$HOBOT_CONFIG"
 chmod 644 "$HOBOT_CONFIG"
 mkdir "$fixture/site"
-printf '<!doctype html><h1>Container check</h1>\n' > "$fixture/site/index.html"
+printf '<h1>Container check</h1><p id="identity"></p><script>document.getElementById("identity").textContent=navigator.userAgent</script>' > "$fixture/site/index.html"
 python3 - "$fixture/site" <<'PYFIXTURE' &
 import functools
 import http.server
@@ -78,19 +78,27 @@ curl --fail-with-body --max-time 15 -sS "$api" -H 'Content-Type: application/jso
 curl --fail-with-body --max-time 45 -sS "$api" -H 'Content-Type: application/json' \
     -d "{\"mode\":\"browser\",\"request\":{\"url\":\"$url\"},\"result\":{\"type\":\"text\",\"selector\":\"h1\"}}" |
     jq -e '.status == 200 and .body == "Container check"'
-# Run URL discovery without a host display and check the first operation.
-# Discovery now keeps trying after the first success, so assert the plain
-# success and that the ladder continued past it instead of exactly one attempt.
-# Default discovery must not need a display or xvfb-run.
+# Replay both browser operations on the same live API, checking the JavaScript identity.
+"${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= hobot hobot discover "$url" --contains 'Container check' --json > "$fixture/report.json"
+jq -e '.method == "plain" and (.attempts | map(.method) ==
+    ["plain","tls_fingerprint","cloudflare","cloudflare","cloudflare_tls","cloudflare_tls","browser","browser_headed"]) and
+    (.attempts | all(.outcome == "success")) and
+    (.attempts[4:6] | map(.operation.request.solver) == ["flaresolverr","byparr"]) and
+    (.attempts[4:6] | all(.operation.tls_fingerprint == "chrome_154")) and
+    (.attempts[6:] | map(.operation.browser_mode) == ["headless","headed"]) and
+    (.operation.request.headers["User-Agent"] | contains("HeadlessChrome/"))' "$fixture/report.json"
+for mode in headless headed; do
+    jq -ce --arg mode "$mode" '.attempts[].operation | select(.browser_mode == $mode) |
+        .result = {"type":"text","selector":"#identity"}' "$fixture/report.json" |
+        curl --fail-with-body --max-time 45 -sS "$api" -H 'Content-Type: application/json' --data-binary @- |
+        jq -e --arg mode "$mode" '.status == 200 and (.body | contains("Chrome/")) and
+            ((.body | contains("HeadlessChrome/")) == ($mode == "headless"))'
+done
+# Missing Xvfb must not hide the headless result or silently substitute it.
 "${compose[@]}" exec -T hobot sh -c 'mkdir -p /tmp/no-xvfb; printf "#!/bin/sh\nexit 99\n" > /tmp/no-xvfb/xvfb-run; chmod +x /tmp/no-xvfb/xvfb-run'
-"${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= -e PATH=/tmp/no-xvfb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin hobot hobot discover "$url" --contains 'Container check' --json |
-    jq -e '.method == "plain" and (.attempts | any(.method == "browser" and .outcome == "success")) and
-        (.attempts | any(.route == "solver:flaresolverr" and .outcome == "success")) and
-        (.attempts | any(.route == "solver:byparr" and .outcome == "success")) and
-        (.operation.request.headers["User-Agent"] | contains("HeadlessChrome/"))'
-# Explicit headed mode preserves the isolated Linux Xvfb path.
-"${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= hobot hobot discover "$url" --headed --contains 'Container check' --json |
-    jq -e '.method == "plain" and (.attempts | any(.method == "browser" and .outcome == "success")) and
-        (.attempts | any(.route == "solver:flaresolverr" and .outcome == "success")) and
-        (.attempts | any(.route == "solver:byparr" and .outcome == "success")) and
-        (.operation.request.headers["User-Agent"] | contains("Chrome/") and (contains("HeadlessChrome") | not))'
+"${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= -e PATH=/tmp/no-xvfb:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin hobot hobot discover "$url" --flare-solverr "" --json |
+    jq -e '(.attempts | any(.method == "browser" and .outcome == "success")) and
+        (.attempts | any(.method == "browser_headed" and .outcome == "error" and .operation == null))'
+"${compose[@]}" exec -T -e DISPLAY= -e WAYLAND_DISPLAY= hobot hobot discover "$url" --headed --flare-solverr "" --json |
+    jq -e '.method == "plain" and (.attempts | map(.method) == ["plain","tls_fingerprint","browser_headed"]) and
+        .attempts[-1].outcome == "success" and (.operation.request.headers["User-Agent"] | contains("Chrome/") and (contains("HeadlessChrome") | not))'

@@ -167,6 +167,9 @@ func (t *discoveryTree) finish(out io.Writer, report discoveryReport, ctx contex
 	t.model.Summary = fmt.Sprintf("%d attempts in %.1fs", len(report.Attempts), time.Since(t.started).Seconds())
 	if report.StopReason != "" {
 		t.model.Summary += " · Stopped: " + discoveryStopDescription(report)
+		if pending := t.model.Total - len(report.Attempts); pending > 0 {
+			t.model.Summary += fmt.Sprintf(" · %d untested", pending)
+		}
 	}
 	t.publish()
 	stop := context.AfterFunc(ctx, t.view.RequestClose)

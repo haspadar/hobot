@@ -35,23 +35,28 @@ func TestDiscoverKeepsBothSolvedPasses(t *testing.T) {
 	defer browser.Close()
 	run := diagnosticRun{capture: testBrowserHeaders, fingerprints: pool, browser: browser, budget: time.Second, solverPass: true, solvers: []diagnosticSolver{{Name: "first", URL: first.URL}, {Name: "second", URL: second.URL}}}
 	report := run.discover(t.Context(), donor.URL, parsedContentChecks(t, "--contains=catalog"), requestDefaults{TimeoutMS: 1000})
-	if !reflect.DeepEqual(order, []string{"first", "second"}) || len(report.Attempts) != 5 || report.StopReason != "" {
+	if !reflect.DeepEqual(order, []string{"first", "second", "first", "second"}) || len(report.Attempts) != 7 || report.StopReason != "" {
 		t.Fatalf("order=%v report=%+v", order, report)
 	}
-	for i, route := range []string{"solver:first", "solver:second"} {
+	for i, route := range []string{"solver:first", "solver:second", "solver:first", "solver:second"} {
 		item := report.Attempts[i+2]
 		if item.Outcome != "success" || item.Route != route || item.Operation == nil || item.Operation.Request.Solver == "" || item.Command == "" {
 			t.Fatalf("attempt=%+v", item)
+		}
+	}
+	for _, item := range report.Attempts[4:6] {
+		if item.Method != "cloudflare_tls" || item.Operation.TLSFingerprint != "chrome_154" || item.Route != "solver:"+item.Operation.Request.Solver {
+			t.Fatalf("solver TLS replay: %+v", item)
 		}
 	}
 	var out bytes.Buffer
 	if err := writeDiscoveryReport(&out, report, true); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "curl -sS ") != 4 || strings.Contains(out.String(), "private-pass") {
+	if strings.Count(out.String(), "curl -sS ") != 6 || strings.Contains(out.String(), "private-pass") {
 		t.Fatal(out.String())
 	}
-	if report.Attempts[4].Method != "browser" {
+	if report.Attempts[6].Method != "browser" {
 		t.Fatalf("attempts=%+v", report.Attempts)
 	}
 }

@@ -26,7 +26,7 @@ func TestDiscoverySafeSolverNames(t *testing.T) {
 	}
 }
 func TestDiscoveryFriendlyMethods(t *testing.T) {
-	for _, tc := range []struct{ method, want string }{{"plain", "HTTP"}, {"tls_fingerprint", "TLS profile"}, {"cloudflare", "Solver"}, {"browser", "Chromium"}} {
+	for _, tc := range []struct{ method, want string }{{"plain", "HTTP"}, {"tls_fingerprint", "TLS profile"}, {"cloudflare", "HTTP + Solver"}, {"cloudflare_tls", "TLS + Solver"}, {"browser", "Chromium headless"}, {"browser_headed", "Chromium headed"}} {
 		if got := discoveryMethod(tc.method); got != tc.want {
 			t.Errorf("got %q want %q", got, tc.want)
 		}

@@ -37,6 +37,7 @@ type Operation struct {
 	Retry            optionalBool     `json:"retry,omitzero"`
 	Proxy            string           `json:"proxy,omitempty"`
 	TLSFingerprint   string           `json:"tls_fingerprint,omitempty"`
+	BrowserMode      string           `json:"browser_mode,omitempty"`
 	Mode             string           `json:"mode"`
 	WaitUntil        string           `json:"wait_until,omitempty"`
 	BodyEncoding     string           `json:"body_encoding,omitempty"`
@@ -171,6 +172,9 @@ func (o Operation) validate() error {
 func (o *Operation) validatePrepared() error {
 	if o.Mode == "" {
 		o.Mode = "plain"
+	}
+	if o.BrowserMode != "" && (o.Mode != "browser" || (o.BrowserMode != "headless" && o.BrowserMode != "headed")) {
+		return fmt.Errorf("browser_mode requires browser mode and headless or headed")
 	}
 	if err := validatePlainDelay(o.DelayBeforeMS, o.Mode); err != nil {
 		return err
