@@ -1,4 +1,5 @@
 {
+  "serve": {"flare_solverr": "http://flaresolverr:8191"},
   "diagnose": {
     "solvers": [
       {"name": "flaresolverr", "url": "http://flaresolverr:8191"},

@@ -59,6 +59,8 @@ fi
 
 "${compose[@]}" pull --policy missing flaresolverr byparr
 "${compose[@]}" up -d --no-build --pull never
+COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="compose.yaml:$fixture/compose.yaml" \
+    ./scripts/hobot-docker discover --print-config | jq -e '.diagnose.solvers | length == 2'
 api="http://$("${compose[@]}" port hobot 3030)/fetch"
 url=http://host.docker.internal:3031/
 curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 -sS -o /dev/null "$api"

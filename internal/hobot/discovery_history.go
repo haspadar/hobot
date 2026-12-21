@@ -61,6 +61,12 @@ type discoveryHistory struct {
 }
 
 func (h discoveryHistory) save() (string, error) {
+	if shared := os.Getenv("HOBOT_REPORT_DIR"); shared != "" {
+		if !filepath.IsAbs(shared) {
+			return "", os.ErrInvalid
+		}
+		return h.saveIn(shared, "report.json")
+	}
 	temp := filepath.Clean(os.TempDir())
 	dir := temp
 	// macOS sets TMPDIR to a long, generated path even in a default shell.
@@ -71,13 +77,13 @@ func (h discoveryHistory) save() (string, error) {
 }
 
 func (h discoveryHistory) saveWithFallback(dir, temp string) (string, error) {
-	path, err := h.saveIn(dir)
+	path, err := h.saveIn(dir, "hobot.json")
 	if err == nil {
 		return path, nil
 	}
 	// A different user can reserve the predictable name in a shared /tmp.
 	if dir != temp {
-		return h.saveIn(temp)
+		return h.saveIn(temp, "hobot.json")
 	}
 	cache, err := os.UserCacheDir()
 	if err != nil {
@@ -87,7 +93,7 @@ func (h discoveryHistory) saveWithFallback(dir, temp string) (string, error) {
 	if err = os.MkdirAll(fallback, 0700); err != nil {
 		return "", err
 	}
-	return h.saveIn(fallback)
+	return h.saveIn(fallback, "hobot.json")
 }
 
 // Do not replace unrelated files that happen to use the same short name.
@@ -110,8 +116,8 @@ func discoveryReportAvailable(path string) bool {
 	return err == nil && string(buf[:]) == prefix
 }
 
-func (h discoveryHistory) saveIn(dir string) (string, error) {
-	path := filepath.Join(dir, "hobot.json")
+func (h discoveryHistory) saveIn(dir, name string) (string, error) {
+	path := filepath.Join(dir, name)
 	if !discoveryReportAvailable(path) {
 		return "", os.ErrExist
 	}

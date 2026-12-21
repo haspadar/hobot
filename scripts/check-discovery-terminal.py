@@ -327,7 +327,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="hobot-terminal-") as temporary:
             root = pathlib.Path(temporary)
-            env = dict(os.environ, HOME=temporary, TMPDIR=temporary, XDG_CONFIG_HOME=temporary, XDG_CACHE_HOME=temporary,
+            env = dict(os.environ, HOME=temporary, TMPDIR=temporary, HOBOT_REPORT_DIR="", XDG_CONFIG_HOME=temporary, XDG_CACHE_HOME=temporary,
                        TERM="xterm-256color", NO_COLOR="1")
             config_root = root / "Library/Application Support" if sys.platform == "darwin" else root
             config_dir = config_root / "hobot"

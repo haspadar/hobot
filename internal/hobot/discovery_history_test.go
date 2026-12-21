@@ -64,6 +64,7 @@ func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("TMPDIR", home)
+	t.Setenv("HOBOT_REPORT_DIR", "")
 	t.Setenv("NO_COLOR", "")
 	tree := discoveryTree{started: time.Now()}
 	var out strings.Builder
@@ -117,6 +118,17 @@ func TestDiscoveryReportPreservesUnrelatedFile(t *testing.T) {
 	}
 }
 
+func TestDiscoverySharedReport(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOBOT_REPORT_DIR", dir)
+	for range 2 {
+		path, err := (discoveryHistory{}).save()
+		if err != nil || path != filepath.Join(dir, "report.json") {
+			t.Fatalf("shared report: %q (%v)", path, err)
+		}
+	}
+}
+
 type skipObserver struct{ skip func() }
 
 func (o *skipObserver) observe(event discoveryEvent) {
@@ -147,6 +159,7 @@ func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("TMPDIR", home)
+	t.Setenv("HOBOT_REPORT_DIR", "")
 	t.Setenv("NO_COLOR", "1")
 	op := &Operation{Mode: "plain", Request: &Request{URL: "https://example.org/redacted"}}
 	report := discoveryReport{URLRedacted: true, Operation: op, Attempts: []discoveryAttempt{{Method: "plain", Outcome: "success", SourceStatus: 200, Operation: op}}}

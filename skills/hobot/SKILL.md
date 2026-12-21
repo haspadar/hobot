@@ -6,7 +6,7 @@ description: Discover working fetch methods for authorized sources and use the H
 # Hobot
 
 1. Confirm the source is owned or authorized and read-only
-2. Inspect `hobot discover --help` and `hobot discover --print-config` locally. Discovery needs the native CLI, Chromium (headless by default; --headed needs a display or Xvfb on Linux); the service has no discovery endpoint
+2. Inspect `hobot discover --help` and `hobot discover --print-config` locally. For Compose, use `./scripts/hobot-docker` in place of `hobot` to run in the API container with its Chromium and private Xvfb display. Standalone discovery requires local Chromium. The service has no discovery endpoint
 3. Respect configured routes, budgets and timeouts. Do not substitute another profile or shorten the search
 4. Run discovery with explicit content checks. Use `--json` for automation. Interactive discovery exits automatically and shows the latest report path
 
