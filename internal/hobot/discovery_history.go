@@ -18,7 +18,7 @@ func (t *discoveryTree) debug(command, result string) {
 
 // The configured order breaks ties between solvers and between equivalent routes.
 func preferredDiscoveryAttempt(items []discoveryAttempt) int {
-	best, cost := -1, 8
+	best, cost := -1, 16
 	for i, a := range items {
 		if a.Superseded || a.Outcome != "success" || a.Operation == nil || !safeDiscoveryCopyOperation(*a.Operation) {
 			continue
@@ -38,6 +38,10 @@ func preferredDiscoveryAttempt(items []discoveryAttempt) int {
 		}
 		if a.Operation.Proxy == "" {
 			rank += 4
+		}
+		// A redacted URL can describe a template, never a runnable operation.
+		if a.Command == "" {
+			rank += 8
 		}
 		if rank < cost {
 			best, cost = i, rank
@@ -113,15 +117,24 @@ func (t *discoveryTree) printResults(out io.Writer, report discoveryReport) erro
 	report.Method, report.Operation = "", nil
 	if best >= 0 {
 		item := report.Attempts[best]
-		report.Method, report.Operation = item.Method, item.Operation
-		payload, err := json.MarshalIndent(item.Operation, "", "  ")
+		selected := *item.Operation
+		report.Method = item.Method
+		report.URLRedacted = item.Command == ""
+		if report.URLRedacted {
+			request := *selected.Request
+			request.URL = "REPLACE_WITH_TESTED_URL"
+			selected.Request = &request
+		} else {
+			report.Operation = &selected
+		}
+		payload, err := json.MarshalIndent(selected, "", "  ")
 		if err != nil {
 			return err
 		}
 		label := fmt.Sprintf("%s · %s", discoveryMethod(item.Method), t.routes.label(item))
 		fmt.Fprintln(&text, terminal.paint(green, label), "·", t.model.Summary)
 		if item.Command == "" {
-			fmt.Fprintln(&text, terminal.paint(amber, "Restore the original URL before replay"))
+			fmt.Fprintln(&text, terminal.paint(amber, "Template only · insert the full tested URL before replay"))
 		}
 		fmt.Fprintln(&text, terminal.operationJSON(string(payload)))
 	} else {
@@ -129,10 +142,10 @@ func (t *discoveryTree) printResults(out io.Writer, report discoveryReport) erro
 	}
 	for i := range report.Attempts {
 		a := &report.Attempts[i]
-		a.Command = ""
-		if a.Superseded || a.Outcome != "success" || a.Operation == nil || !safeDiscoveryCopyOperation(*a.Operation) {
+		if a.Command == "" || a.Superseded || a.Outcome != "success" || a.Operation == nil || !safeDiscoveryCopyOperation(*a.Operation) {
 			a.Operation = nil
 		}
+		a.Command = ""
 	}
 	path, err := (discoveryHistory{Started: t.started, Events: t.history, Report: report}).save()
 	if err != nil {

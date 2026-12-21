@@ -33,6 +33,10 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C. It S
 - **WHEN** the operator interrupts an active solver
 - **THEN** retain earlier matching candidates and the interruption in the report without waiting for another key
 
+#### Scenario: A match needs URL redaction
+- **WHEN** no matching operation can be replayed because the tested URL was redacted
+- **THEN** the terminal identifies a template with an invalid URL placeholder and the private report omits replay operations for redacted URLs
+
 #### Scenario: No eligible operation
 - **WHEN** every candidate failed, was skipped or was superseded
 - **THEN** print the outcome and report path without a recommendation

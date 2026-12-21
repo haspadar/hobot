@@ -15,10 +15,12 @@ func TestPreferredDiscoveryAttempt(t *testing.T) {
 		if method == "browser" {
 			mode = "browser"
 		}
-		return discoveryAttempt{Method: method, Outcome: "success", Operation: &Operation{Mode: mode, Proxy: proxy, Request: &Request{URL: "https://example.org/"}}}
+		return discoveryAttempt{Command: "safe", Method: method, Outcome: "success", Operation: &Operation{Mode: mode, Proxy: proxy, Request: &Request{URL: "https://example.org/"}}}
 	}
 	direct := candidate("plain", "")
 	browser := candidate("browser", "birch")
+	redacted := candidate("plain", "ash")
+	redacted.Command = ""
 	old := candidate("plain", "alder")
 	old.Superseded = true
 	skipped := candidate("plain", "elm")
@@ -28,6 +30,7 @@ func TestPreferredDiscoveryAttempt(t *testing.T) {
 		items []discoveryAttempt
 		want  int
 	}{
+		{"usable before redacted", []discoveryAttempt{redacted, direct}, 1},
 		{"proxy before direct", []discoveryAttempt{direct, browser}, 1},
 		{"cost within proxy", []discoveryAttempt{browser, candidate("tls_fingerprint", "oak"), candidate("plain", "elm")}, 2},
 		{"first equal route", []discoveryAttempt{direct, candidate("plain", "oak"), candidate("plain", "elm")}, 1},
@@ -106,5 +109,30 @@ func TestSkipCancelsOnlyCurrentRow(t *testing.T) {
 	observer.skip()
 	if ctx.Err() != nil {
 		t.Fatal(ctx.Err())
+	}
+}
+
+func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("NO_COLOR", "1")
+	op := &Operation{Mode: "plain", Request: &Request{URL: "https://example.org/redacted"}}
+	report := discoveryReport{URLRedacted: true, Operation: op, Attempts: []discoveryAttempt{{Method: "plain", Outcome: "success", SourceStatus: 200, Operation: op}}}
+	tree := discoveryTree{started: time.Now()}
+	var out strings.Builder
+	if err := tree.printResults(&out, report); err != nil {
+		t.Fatal(err)
+	}
+	text, path, ok := strings.Cut(out.String(), "\n\nReport: ")
+	if !ok || !strings.Contains(text, `"url": "REPLACE_WITH_TESTED_URL"`) || strings.Contains(text, op.Request.URL) {
+		t.Fatalf("unsafe template: %q", out.String())
+	}
+	raw, err := os.ReadFile(strings.TrimSpace(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"operation"`) {
+		t.Fatalf("redacted replay in report: %s", raw)
 	}
 }
