@@ -373,6 +373,7 @@ def main():
             report = json.loads(report_path.read_text())["report"]
             assert report["method"] == "tls_fingerprint" and report["attempts"][-1]["outcome"] == "skipped", report
             assert all("command" not in item for item in report["attempts"])
+            config["diagnose"]["solver_attempts"] = 3
             config["diagnose"]["solvers"] = [{"name": "fixture", "url": source + "/retry"}]
             config_file.write_text(json.dumps(config))
             terminal = Terminal(binary, ["discover", source + "/stable"], env)
@@ -390,6 +391,7 @@ def main():
             assert [(a["method"], a["outcome"]) for a in attempts[-3:]] == [
                 ("cloudflare", "skipped"), ("cloudflare_tls", "success"), ("browser", "success")], attempts
             assert Fixture.solver_calls == 3
+            del config["diagnose"]["solver_attempts"]
             config["diagnose"]["solvers"] = []
             # Header capture launches Chromium under the same request deadline.
             # Keep enough startup time while /hang still exceeds every attempt.

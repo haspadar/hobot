@@ -74,11 +74,12 @@ type requestDefaults struct {
 const maxDiagnosticProxies = 256
 
 type diagnoseConfiguration struct {
-	Budget      configDuration     `json:"budget"`
-	ProxyConfig string             `json:"proxy_config,omitempty"`
-	ProxyLimit  *int               `json:"proxy_limit,omitempty"`
-	DirectLast  bool               `json:"direct_last,omitempty"`
-	Solvers     []diagnosticSolver `json:"solvers,omitempty"`
+	SolverAttempts int                `json:"solver_attempts"`
+	Budget         configDuration     `json:"budget"`
+	ProxyConfig    string             `json:"proxy_config,omitempty"`
+	ProxyLimit     *int               `json:"proxy_limit,omitempty"`
+	DirectLast     bool               `json:"direct_last,omitempty"`
+	Solvers        []diagnosticSolver `json:"solvers,omitempty"`
 }
 
 // diagnosticSolver names one FlareSolverr-compatible endpoint. The list order
@@ -165,6 +166,9 @@ func (c configuration) validate() error {
 	}
 	if c.Diagnose.Budget.Duration < time.Millisecond || c.Diagnose.Budget.Duration > 30*time.Minute {
 		return errors.New("diagnose budget must be 1ms..30m")
+	}
+	if c.Diagnose.SolverAttempts < 1 || c.Diagnose.SolverAttempts > 3 {
+		return errors.New("diagnose solver_attempts must be 1..3")
 	}
 	if limit := c.Diagnose.ProxyLimit; limit != nil && (*limit < 1 || *limit > maxDiagnosticProxies) {
 		return errors.New("diagnose proxy_limit must be 1..256")

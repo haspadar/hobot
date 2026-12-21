@@ -294,7 +294,7 @@ func TestDiscoverCloudflareCancellationStopsSolverRetries(t *testing.T) {
 		cancel()
 	}()
 
-	run := diagnosticRun{}
+	run := diagnosticRun{discoveryPolicy: diagnoseConfiguration{SolverAttempts: 3}}
 	operation := Operation{Mode: "plain", Request: &Request{URL: "https://donor.invalid/", Cloudflare: true}}
 	prepared, err := prepareOperation(operation)
 	if err != nil {

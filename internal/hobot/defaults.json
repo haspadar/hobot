@@ -21,6 +21,7 @@
   },
   "diagnose": {
     "budget": "5m",
+    "solver_attempts": 1,
     "solvers": [{"name":"flaresolverr","url":"http://flaresolverr.hobot.invalid"},{"name":"byparr","url":"http://byparr.hobot.invalid"}]
   },
   "fetch": {
