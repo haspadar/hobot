@@ -25,12 +25,20 @@ ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 class Fixture(http.server.BaseHTTPRequestHandler):
     sequence = 0
+    solver_calls = 0
 
     def log_message(self, *_):
         pass
 
     def do_POST(self):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.path == "/retry/v1":
+            Fixture.solver_calls += 1
+            if Fixture.solver_calls == 2:
+                time.sleep(10)
+            self.send_response(503)
+            self.end_headers()
+            return
         self.send_response(200)
         self.end_headers()
         self.wfile.write(json.dumps({"status": "ok", "solution": {
@@ -252,7 +260,7 @@ def check_fragmented_redraw():
 
 
 def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=True,
-            background=False, close_key=b"q", completed_signal=False, narrow=False):
+            background=False, narrow=False):
     terminal = Terminal(binary, args, env, stdin=stdin, background=background)
     try:
         if exercise:
@@ -276,49 +284,21 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
                 terminal.send(b"\x03")
             else:
                 os.kill(terminal.pid, signal.SIGTERM)
-        elif tree and "--auto-exit" not in args:
-            if narrow:
-                terminal.wait(lambda text: "Chromium" in text and "running" in text)
-                assert "c curl" in terminal.text, terminal.text
-            terminal.wait(lambda text: "Completed" in text and "q / Esc" in text)
-            if exercise:
-                assert "▼ Proxies" in terminal.text and "▼ Headers" in terminal.text, terminal.text
-                terminal.click("HTTP")
-                terminal.wait(lambda text: "[ Copy JSON ]" in text and "▶ curl" in text)
-                assert "[ Copy curl ]" in terminal.text and "curl -sS" not in terminal.text
-                terminal.click("▶ curl")
-                terminal.wait(lambda text: "curl -sS" in text and "▼ curl" in text)
-                terminal.click("▼ curl")
-                terminal.wait(lambda text: "▶ curl" in text and "curl -sS" not in text)
-                terminal.click("HTTP")
-                # Native wheel, arrows, Enter and d work on the completed report.
-                # Collapse the selectable detail rows before moving to the next attempt.
-                terminal.wait(lambda text: any("▶" in line and "HTTP" in line for line in text.splitlines()))
-                terminal.send(b"\x1b[B\r")
-                terminal.wait(lambda text: any("▼" in line and "TLS profile" in line for line in text.splitlines()))
-                terminal.resize(50, 8)
-                terminal.wait(lambda text: "Completed" in text)
-                previous = terminal.text
-                terminal.send(b"\x1b[<65;3;4M" * 5)
-                terminal.wait(lambda text: text != previous)
-                terminal.resize(100, 24)
-                terminal.send(b"\x1b[H")
-                terminal.wait(lambda text: "Proxies" in text)
-                terminal.send(b"d")
-                terminal.wait(lambda text: "▶ Headers" in text)
-                terminal.send(b"d")
-                terminal.wait(lambda text: "▼ Headers" in text)
-            if narrow:
-                terminal.resize(24, 16)
-                terminal.wait(lambda text: "c curl" in text and "Timeout Chromium" in text)
-                for verdict in ["403 HTTP", "200 TLS", "429 Solver", "Timeout Chromium"]:
-                    assert verdict in terminal.text, (verdict, terminal.text)
-                terminal.resize(100, 24)
-                terminal.wait(lambda text: "c curl · j JSON" in text)
-            if completed_signal:
-                os.kill(terminal.pid, signal.SIGTERM)
-            else:
-                terminal.send(close_key)
+        elif narrow:
+            terminal.wait(lambda text: "Chromium" in text and "running" in text)
+            terminal.click("TLS profile")
+            terminal.wait(lambda text: "[ Copy JSON ]" in text and "▶ JSON" in text)
+            terminal.click("▶ JSON")
+            terminal.wait(lambda text: "▼ JSON" in text and '"mode"' in text)
+            terminal.click("▼ JSON")
+            terminal.click("TLS profile")
+            terminal.resize(24, 16)
+            terminal.wait(lambda text: "403 HTTP" in text and "200 TLS" in text and "429 Solver" in text)
+            terminal.resize(100, 24)
+            terminal.wait(lambda text: "Skip (s)" in terminal.screen.display[-1][85:])
+            row = next(i for i, line in enumerate(terminal.screen.display) if "Skip (s)" in line)
+            col = terminal.screen.display[row].index("Skip (s)") + 1
+            terminal.send(f"\x1b[<0;{col};{row+1}M\x1b[<0;{col};{row+1}m".encode())
         code = terminal.finish(tree=tree)
         text = ANSI.sub("", terminal.raw.decode(errors="replace")).replace("\r", "")
         if cancel:
@@ -342,7 +322,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="hobot-terminal-") as temporary:
             root = pathlib.Path(temporary)
-            env = dict(os.environ, HOME=temporary, XDG_CONFIG_HOME=temporary,
+            env = dict(os.environ, HOME=temporary, XDG_CONFIG_HOME=temporary, XDG_CACHE_HOME=temporary,
                        TERM="xterm-256color", NO_COLOR="1")
             config_root = root / "Library/Application Support" if sys.platform == "darwin" else root
             config_dir = config_root / "hobot"
@@ -364,23 +344,45 @@ def main():
             assert structured.returncode == 0 and len(report["attempts"]) == 3, report
             assert not (config_dir / "replays").exists(), "JSON created replay records"
             assert b"\x1b" not in structured.stdout
-            text, raw, code = tty_run(binary, ["discover", source + "/stable"], env, exercise=True)
+            text, raw, code = tty_run(binary, ["discover", source + "/early"], env, exercise=True)
             assert code == 0 and "200 Matched" in text, text
             assert not re.search(rb"\x1b\[(?:[0-9]+;)*(?:3[0-8]|4[0-8]|9[0-7]|10[0-7])(?:;[0-9]+)*m", raw), "NO_COLOR ignored: " + repr(re.findall(rb"\x1b\[[0-9;]*m",raw)[:30])
             assert "hobot fetch --replay" not in text, text
             assert not (config_dir / "replays").exists(), "terminal created local records"
-            permanent = ANSI.sub("", raw.split(b"?1049l")[-1].decode(errors="replace"))
-            assert "Use discover --json" in permanent and "curl -sS" not in permanent, permanent
-            for method in ["HTTP", "TLS profile", "Chromium"]:
-                assert re.search(re.escape(method) + r" +direct +200 Matched", permanent), permanent
+            permanent = ANSI.sub("", raw.split(b"?1049l")[-1].decode(errors="replace")).replace("\r", "")
+            assert "curl -sS" not in permanent and "HTTP · direct" in permanent, permanent
+            report_path = (root / "Library/Caches" if sys.platform == "darwin" else root) / "hobot/discover-latest.json"
+            assert "\n\nReport: " + str(report_path) in permanent, permanent
+            payload = json.loads(permanent[permanent.index("{"):permanent.index("\n\nReport:")])
+            assert payload["mode"] == "plain" and payload["request"]["url"] == source + "/early", payload
+            assert report_path.stat().st_mode & 0o077 == 0
+            assert json.loads(report_path.read_text())["report"]["operation"] == payload
             Fixture.sequence = 0
             config["diagnose"]["solvers"] = [{"name": "fixture", "url": source}]
             config_file.write_text(json.dumps(config))
             text, _, code = tty_run(binary, ["discover", "--url", source + "/sequence"], env,
-                                    narrow=True, close_key=b"\x1b")
+                                    narrow=True)
             assert code == 0, text
-            for verdict in ["403 Forbidden", "200 Matched", "429 Rate limit", "Timeout"]:
-                assert verdict in text, (verdict, text)
+            report = json.loads(report_path.read_text())["report"]
+            assert report["method"] == "tls_fingerprint" and report["attempts"][-1]["outcome"] == "skipped", report
+            assert all("command" not in item for item in report["attempts"])
+            config["diagnose"]["solvers"] = [{"name": "fixture", "url": source + "/retry"}]
+            config_file.write_text(json.dumps(config))
+            terminal = Terminal(binary, ["discover", source + "/stable"], env)
+            try:
+                terminal.resize(64, 16)
+                terminal.wait(lambda text: "try 2/3" in text)
+                timer = lambda: next(line for line in terminal.screen.display if "try 2/3" in line)
+                before = timer()
+                terminal.wait(lambda text: "try 2/3" in text and timer() != before, timeout=3)
+                terminal.send(b"s")
+                assert terminal.finish(timeout=8) == 0
+            finally:
+                terminal.close()
+            attempts = json.loads(report_path.read_text())["report"]["attempts"]
+            assert [(a["method"], a["outcome"]) for a in attempts[-2:]] == [
+                ("cloudflare", "skipped"), ("browser", "success")], attempts
+            assert Fixture.solver_calls == 2
             config["diagnose"]["solvers"] = []
             # Header capture launches Chromium under the same request deadline.
             # Keep enough startup time while /hang still exceeds every attempt.
@@ -400,6 +402,8 @@ def main():
             config["request_defaults"]["timeout_ms"] = 10000
             config_file.write_text(json.dumps(config))
             tty_run(binary, ["discover", "--url", source + "/hang"], env, cancel="key")
+            interrupted = json.loads(report_path.read_text())["report"]
+            assert interrupted["stop_reason"] == "cancelled" and "operation" not in interrupted, interrupted
             with tempfile.TemporaryFile() as redirected:
                 redirected.write(b"untouched stdin")
                 redirected.seek(0)
@@ -407,13 +411,10 @@ def main():
                 text, raw, code = tty_run(binary, ["discover", "--url", source + "/stable"], colored_env, stdin=redirected, tree=False)
                 assert b"?1049h" not in raw and code == 0, text
                 assert redirected.read() == b"untouched stdin", "redirected stdin was consumed"
-            # Explicit auto exit and Esc both preserve the normal result.
+            # Explicit auto exit remains compatible.
             _, _, code = tty_run(binary, ["discover", source + "/stable", "--auto-exit"], env)
             assert code == 0
-            tty_run(binary, ["discover", source + "/stable"], env, close_key=b"\x1b")
-            tty_run(binary, ["discover", source + "/stable"], env, close_key=b"\x03")
             tty_run(binary, ["discover", source + "/hang"], env, cancel="signal")
-            tty_run(binary, ["discover", source + "/stable"], env, completed_signal=True)
             with tempfile.TemporaryFile() as output:
                 terminal=Terminal(binary,["discover",source+"/stable"],env,stdout=output)
                 try:
@@ -446,7 +447,7 @@ def main():
                 _, raw, code = tty_run(binary, ["discover", source + "/stable", *extra_args],
                                        dict(env, **extra_env), tree=False, background=background)
                 assert code == 0 and b"?1049h" not in raw
-            print("Terminal fixtures passed: mouse, fast clicks, wheel, arrows, Enter, d, resize, single attempt rows, 24-column statuses and command hint, timeout summaries, completed q/Esc/Ctrl+C, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, clipboard hints, JSON, verbosity, background and redirected stdin")
+            print("Terminal fixtures passed: mouse, fast clicks, resize, single attempt rows, 24-column statuses and command hint, timeout summaries, automatic exit and Skip, auto-exit, active Ctrl+C/SIGTERM, restoration, colors, clipboard hints, JSON, verbosity, background and redirected stdin")
     finally:
         server.shutdown()
         server.server_close()

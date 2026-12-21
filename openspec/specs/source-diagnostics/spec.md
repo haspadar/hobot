@@ -217,13 +217,13 @@ With a proxy limit, discovery SHALL probe distinct configured endpoints concurre
 
 ### Requirement: Live discovery output
 
-Default foreground interactive discovery SHALL use a tview TreeView on tcell, preserving output safety, requests and exit status. It SHALL retain independent expansion and focus across updates, support mouse and keyboard navigation and retain completed reports until q/Esc or --auto-exit. Automated output SHALL NOT wait for input. Ctrl+C and terminal loss SHALL release terminal resources.
+Default foreground interactive discovery SHALL use a tview TreeView on tcell, preserving output safety, requests and exit status. It SHALL retain independent expansion and focus across updates, support mouse and keyboard navigation and return automatically on completion. Automated output SHALL NOT wait for input. Ctrl+C and terminal loss SHALL release terminal resources.
 
 #### Scenario: Inspect stages during and after discovery
 
-- **WHEN** an operator clicks Proxies, Headers, Attempts or an attempt during work or after completion
+- **WHEN** an operator clicks Proxies, Headers, Attempts or an attempt during work
 - **THEN** only that block toggles, visible markers update and subsequent progress preserves selection and expansion
-- **AND** wheel, arrows, Enter and resize remain available until q/Esc closes the finished report
+- **AND** wheel, arrows, Enter and resize remain available while discovery runs
 
 #### Scenario: Automation and cancellation
 
@@ -234,13 +234,13 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 #### Scenario: Safe completed commands
 
 - **WHEN** discovery completes with safe matching HTTP 200 variants
-- **THEN** it shows one numbered row per attempt with method, verdict and elapsed time; eligible matching HTTP 200 attempts offer c curl and j JSON actions without local persistence; terminal exit prints a compact summary and --json/-vv guidance
+- **THEN** it shows one numbered row per attempt with method, verdict and elapsed time; eligible matching HTTP 200 attempts offer j JSON while active. Exit prints a compact summary, the preferred safe operation if available and the report location
 - **AND** bodies, cookies, credentials, query strings and terminal or widget markup injection SHALL NOT appear in display data
 
 #### Scenario: Default concise result
 
 - **WHEN** discovery finishes without a verbosity flag
-- **THEN** interactive text retains proxy counts without aliases, header state and every started attempt with ordinal/eligible total, method, status/verdict and elapsed time
+- **THEN** the live tree shows proxy counts without aliases, header state and every started attempt with ordinal/eligible total, method, status/verdict and elapsed time
 - **AND** redirected text retains the existing concise proxy count, matching methods and stop reason without attempts or commands
 
 #### Scenario: Attempt progress
@@ -285,8 +285,8 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 #### Scenario: Details and terminal ownership
 
 - **WHEN** stdin and stdout are interactive terminals and the operator presses `d` during discovery
-- **THEN** safe details expand or collapse in place with a visible hint
-- **AND** completion exits after q/Esc or --auto-exit and Ctrl+C restores the original terminal modes without waiting for input
+- **THEN** safe details expand or collapse in place with a visible expansion marker
+- **AND** completion exits automatically and Ctrl+C restores the original terminal modes without waiting for input
 - **AND** redirected stdin is never read
 
 #### Scenario: Eligible total changes
@@ -307,7 +307,7 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 
 #### Scenario: Local replay storage fails
 - **WHEN** the legacy storage location is missing or unwritable
-- **THEN** discovery does not access it and still offers safe JSON and curl without a storage warning
+- **THEN** discovery does not access it and still offers safe JSON independently of legacy storage
 
 ### Requirement: Internal omnibox UI target exception
 
@@ -493,11 +493,11 @@ Text reports SHALL distinguish successful results from reasons for stopping. A s
 - **THEN** text retains the success and separately describes the stopping reason
 
 ### Requirement: Narrow terminal discovery report
-At 24 columns the interactive report SHALL retain the HTTP status for each completed method. Method labels MAY be shortened, and ordinals and elapsed time MAY be omitted at narrow widths to preserve status and method. Safe curl and JSON SHALL be available through explicit clipboard actions, expanded details, --json or -vv with a visible hint. Resizing SHALL preserve native mouse, keyboard, layout and scrolling behavior.
+At 24 columns the interactive report SHALL retain the HTTP status for each completed method. Method labels MAY be shortened, and ordinals and elapsed time MAY be omitted at narrow widths to preserve status and method. Safe JSON SHALL be available through explicit clipboard actions and expanded details while discovery runs. Resizing SHALL preserve native mouse, keyboard, layout and scrolling behavior.
 
 #### Scenario: Resize completed report
-- **WHEN** the report is resized from a wide display to 24 columns
-- **THEN** success and refusal HTTP statuses remain visible and the report explains how to obtain safe curl and JSON
+- **WHEN** the live report with completed attempts is resized from a wide display to 24 columns
+- **THEN** success and refusal HTTP statuses remain visible and the footer retains a stop hint
 
 ### Requirement: Explicit diagnostic browser mode
 Discovery and header capture SHALL default to headless Chromium without a display or visible window. --headed SHALL explicitly select headed mode for both stages. Headers and page JavaScript SHALL preserve the real browser identity. Serve configuration SHALL remain independent.
@@ -512,11 +512,11 @@ Discovery and header capture SHALL default to headless Chromium without a displa
 
 ### Requirement: Explicit safe clipboard actions
 
-For eligible matching HTTP 200 attempts, the terminal clipboard SHALL receive curl only via c or Copy curl and compact Operation JSON only via j or Copy JSON. Both SHALL come from the same safe exported Operation used by JSON and verbose reports. Redacted URLs and unsafe or hidden data SHALL NOT be copyable. Expanded details SHALL wrap escaped curl and pretty JSON without truncation. NO_COLOR and native selection SHALL remain supported.
+For eligible matching HTTP 200 attempts, the terminal clipboard SHALL receive compact Operation JSON only via j or Copy JSON. It SHALL come from the same safe exported Operation used by JSON and verbose reports. Redacted URLs and unsafe or hidden data SHALL NOT be copyable. Expanded details SHALL wrap pretty JSON without truncation. NO_COLOR and native selection SHALL remain supported.
 
 #### Scenario: Copy a successful attempt
-- **WHEN** an operator selects a safe matching HTTP 200 attempt and presses c or j
-- **THEN** the clipboard receives its actual service curl or Operation JSON respectively without creating a local record
+- **WHEN** an operator selects a safe matching HTTP 200 attempt and presses j
+- **THEN** the clipboard receives its actual Operation JSON
 
 #### Scenario: Resizing while inspecting an attempt
 - **WHEN** the selected detail line is rewrapped after a width change
@@ -528,11 +528,11 @@ For eligible matching HTTP 200 attempts, the terminal clipboard SHALL receive cu
 
 #### Scenario: Inspect or copy without shortcuts
 - **WHEN** an operator expands an eligible attempt
-- **THEN** Copy curl and Copy JSON SHALL be available by click or Enter without opening either payload
-- **AND** curl and JSON SHALL start collapsed and expand independently without clipboard writes
+- **THEN** Copy JSON SHALL be available by click or Enter without opening the payload
+- **AND** JSON SHALL start collapsed and expand without clipboard writes
 
 ### Requirement: Readable discovery method and route columns
-Interactive discovery and its restored terminal rows SHALL show aligned method and route columns. Methods SHALL distinguish HTTP, TLS profile, Solver and Chromium. Proxy numbers SHALL remain stable across stages and skipped routes. Expanded details SHALL explain transport and solver role.
+Live interactive discovery rows SHALL show aligned method and route columns. Methods SHALL distinguish HTTP, TLS profile, Solver and Chromium. Proxy numbers SHALL remain stable across stages and skipped routes. Expanded details SHALL explain transport and solver role.
 
 #### Scenario: Mixed routes
 - **WHEN** discovery tries plain, fingerprint, solver and browser stages
@@ -578,3 +578,48 @@ Discovery SHALL resume transport search at a confirmed final HTTP redirect URL, 
 - **WHEN** a later method confirms a redirect to a new target after an earlier success
 - **THEN** previous-target attempts remain in history as superseded without replay operations or commands
 - **AND** the selected method, operation and completion hints describe only the current target
+
+### Requirement: Active discovery time and solver attempts
+Interactive discovery SHALL refresh active row elapsed time during waits without events. Solver rows SHALL show the actual one-based solver attempt and configured total, preserving a single elapsed timer across all retries and backoffs
+
+#### Scenario: Silent solver retry
+- **WHEN** a solver waits without progress events and subsequently retries
+- **THEN** the active row timer continues to advance and the solver attempt changes from 1/3 to 2/3 when the next solver call starts
+
+### Requirement: Skip the current discovery candidate
+Interactive discovery SHALL provide a clickable Skip control and s shortcut while a candidate is active. Skip SHALL cancel only that candidate, including all pending solver retries and backoffs, record skipped without a replay operation, and continue to the next eligible candidate. Completed candidates SHALL remain unchanged. Global cancellation and budget expiry SHALL retain their existing meaning
+
+#### Scenario: Skip solver backoff
+- **WHEN** the operator clicks Skip or presses s during a solver call or backoff
+- **THEN** that candidate ends as skipped without further retries and discovery proceeds
+
+#### Scenario: Skip outside a candidate
+- **WHEN** the operator presses s during preparation or after a candidate finishes
+- **THEN** no candidate or global discovery context is cancelled
+
+### Requirement: Persistent discovery results
+Foreground discovery SHALL return automatically after completion or Ctrl+C. It SHALL retain a compact summary and at most one API operation for the current target. The last completed or interrupted interactive run SHALL replace a private report atomically at a stable path in the user cache. The report SHALL contain safe history and outcomes without curl commands. Normal output SHALL separate its location with a blank line and emphasize the Report label, or indicate a write failure
+
+#### Scenario: Proxy takes precedence
+- **WHEN** a direct HTTP request and a proxied headed Chromium request both match
+- **THEN** only the proxied operation is recommended
+
+#### Scenario: Least expensive successful method
+- **WHEN** multiple current operations in the preferred route class succeed
+- **THEN** prefer HTTP, TLS fingerprint, configured solvers in discovery order, then Chromium, preserving the first equal candidate
+
+#### Scenario: Interrupted discovery
+- **WHEN** the operator interrupts an active solver
+- **THEN** retain earlier matching candidates and the interruption in the report without waiting for another key
+
+#### Scenario: A match needs URL redaction
+- **WHEN** no matching operation can be replayed because the tested URL was redacted
+- **THEN** the terminal identifies a template with an invalid URL placeholder and the private report omits replay operations for redacted URLs
+
+#### Scenario: No eligible operation
+- **WHEN** every candidate failed, was skipped or was superseded
+- **THEN** print the outcome and report path without a recommendation
+
+#### Scenario: Copy the selected API operation
+- **WHEN** an eligible match is printed after the terminal is restored
+- **THEN** its JSON SHALL use two-space indentation and terminal syntax colors without line prefixes, remain selectable in scrollback, and contain no color escapes when NO_COLOR is set

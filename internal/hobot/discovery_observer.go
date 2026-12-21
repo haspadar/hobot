@@ -37,7 +37,18 @@ type discoveryPlan struct {
 	discoveryEventTag
 	total int
 }
+type discoverySolverResult struct {
+	discoveryEventTag
+	attempt int
+	result  string
+}
+type discoverySolverAttempt struct {
+	discoveryEventTag
+	attempt, total int
+}
+
 type discoveryAttemptStarted struct {
+	skip func()
 	discoveryEventTag
 	item  discoveryAttempt
 	trace *diagnosticTrace

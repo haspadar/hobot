@@ -5,18 +5,12 @@ import (
 	"github.com/rivo/tview"
 )
 
-func (v *View) copyPayload(n *tview.TreeNode, key rune) {
+func (v *View) copyPayload(n *tview.TreeNode) {
 	block := v.blocks[n]
-	if v.screen == nil || block.Command == "" {
+	if v.screen == nil || block.JSON == "" {
 		return
 	}
-	value := block.Command
-	if key == 'j' {
-		value = block.JSON
-	}
-	if value != "" {
-		v.screen.SetClipboard([]byte(value))
-	}
+	v.screen.SetClipboard([]byte(block.JSON))
 }
 
 // Rewrapping replaces descendants. Remember folds and return focus
@@ -50,24 +44,11 @@ func (v *View) detailLines(block Block, text string, indent int) []*tview.TreeNo
 }
 
 func (v *View) payloadControls(block Block, expanded map[string]bool) []*tview.TreeNode {
-	var buttons, folds []*tview.TreeNode
-	for _, item := range []struct {
-		label, text string
-		key         rune
-	}{{"curl", block.Command, 'c'}, {"JSON", prettyJSON(block.JSON), 'j'}} {
-		if item.text == "" {
-			continue
-		}
-		button := tview.NewTreeNode("[ Copy " + item.label + " ]").SetTextStyle(tcell.StyleDefault.Bold(true)).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true))
-		key := item.key
-		button.SetSelectedFunc(func() { v.copyPayload(button, key) })
-		v.blocks[button] = block
-		buttons = append(buttons, button)
-
-		fold := v.branch(item.label, expanded[item.label])
-		v.blocks[fold] = block
-		fold.SetChildren(v.detailLines(block, item.text, 10))
-		folds = append(folds, fold)
-	}
-	return append(buttons, folds...)
+	button := tview.NewTreeNode("[ Copy JSON ]").SetTextStyle(tcell.StyleDefault.Bold(true)).SetSelectedTextStyle(tcell.StyleDefault.Reverse(true))
+	button.SetSelectedFunc(func() { v.copyPayload(button) })
+	v.blocks[button] = block
+	fold := v.branch("JSON", expanded["JSON"])
+	v.blocks[fold] = block
+	fold.SetChildren(v.detailLines(block, prettyJSON(block.JSON), 10))
+	return []*tview.TreeNode{button, fold}
 }

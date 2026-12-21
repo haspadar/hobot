@@ -12,7 +12,6 @@ type discoveryOutput struct {
 	writer    io.Writer
 	json      bool
 	verbosity int
-	autoExit  bool
 }
 
 type discoveryPresentation struct {
@@ -51,7 +50,7 @@ func (p discoveryPresentation) close() {
 func (p discoveryPresentation) finish(report discoveryReport, ctx context.Context) error {
 	switch {
 	case p.tree != nil:
-		return p.tree.finish(p.output.writer, report, p.output.autoExit, ctx)
+		return p.tree.finish(p.output.writer, report, ctx)
 	case p.terminal != nil:
 		return p.terminal.finish(report)
 	case p.output.json || p.output.verbosity >= 2:

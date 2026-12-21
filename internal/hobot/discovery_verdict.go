@@ -37,6 +37,8 @@ func describeDiscoveryOutcome(code string) discoveryDescription {
 		d.label, d.detail = "Proxy offline", "proxy connection unavailable"
 	case "timeout":
 		d.label, d.detail = "Timeout", "timeout"
+	case "skipped":
+		d.label, d.detail, d.category = "Skipped", "skipped", discoveryWarning
 	case "cancelled":
 		d.label, d.detail = "Cancelled", "cancelled"
 	case "headers_unavailable":

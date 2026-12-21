@@ -1,0 +1,138 @@
+package hobot
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPreferredDiscoveryAttempt(t *testing.T) {
+	candidate := func(method, proxy string) discoveryAttempt {
+		mode := "plain"
+		if method == "browser" {
+			mode = "browser"
+		}
+		return discoveryAttempt{Command: "safe", Method: method, Outcome: "success", Operation: &Operation{Mode: mode, Proxy: proxy, Request: &Request{URL: "https://example.org/"}}}
+	}
+	direct := candidate("plain", "")
+	browser := candidate("browser", "birch")
+	redacted := candidate("plain", "ash")
+	redacted.Command = ""
+	old := candidate("plain", "alder")
+	old.Superseded = true
+	skipped := candidate("plain", "elm")
+	skipped.Outcome = "skipped"
+	for _, tc := range []struct {
+		name  string
+		items []discoveryAttempt
+		want  int
+	}{
+		{"usable before redacted", []discoveryAttempt{redacted, direct}, 1},
+		{"proxy before direct", []discoveryAttempt{direct, browser}, 1},
+		{"cost within proxy", []discoveryAttempt{browser, candidate("tls_fingerprint", "oak"), candidate("plain", "elm")}, 2},
+		{"first equal route", []discoveryAttempt{direct, candidate("plain", "oak"), candidate("plain", "elm")}, 1},
+		{"solver before browser", []discoveryAttempt{candidate("browser", ""), candidate("cloudflare", "")}, 1},
+		{"ignore old and skipped", []discoveryAttempt{old, skipped, direct}, 2},
+		{"no recommendation", []discoveryAttempt{old, skipped, {}}, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := preferredDiscoveryAttempt(tc.items); got != tc.want {
+				t.Fatalf("index %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDiscoveryJSONPreservesEscapes(t *testing.T) {
+	data := `{"key":"a\":2 true","flag":false,"count":120,"nested":[null,"23"]}`
+	terminal := discoveryTerminal{color: true}
+	got := terminal.operationJSON(data)
+	if !strings.Contains(got, "\x1b[36m") || !strings.Contains(got, "\x1b[32m") {
+		t.Fatalf("colors missing: %q", got)
+	}
+	clean := strings.NewReplacer("\x1b[36m", "", "\x1b[32m", "", "\x1b[35m", "", "\x1b[33m", "", "\x1b[0m", "").Replace(got)
+	if clean != data {
+		t.Fatalf("altered JSON: %q", clean)
+	}
+}
+
+func TestDiscoveryReportReplacesPreviousRun(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("NO_COLOR", "")
+	tree := discoveryTree{started: time.Now()}
+	var out strings.Builder
+	for _, reason := range []string{"budget", "cancelled"} {
+		out.Reset()
+		if err := tree.printResults(&out, discoveryReport{StopReason: reason}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, path, ok := strings.Cut(out.String(), "\n\n\x1b[1;36mReport:\x1b[0m ")
+	if !ok {
+		t.Fatalf("missing highlighted path: %q", out.String())
+	}
+	raw, err := os.ReadFile(strings.TrimSpace(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got discoveryHistory
+	if err = json.Unmarshal(raw, &got); err != nil || got.Report.StopReason != "cancelled" {
+		t.Fatalf("report: %s (%v)", raw, err)
+	}
+}
+
+type skipObserver struct{ skip func() }
+
+func (o *skipObserver) observe(event discoveryEvent) {
+	if e, ok := event.(discoveryAttemptStarted); ok {
+		o.skip = e.skip
+		e.skip()
+	}
+}
+
+func TestSkipCancelsOnlyCurrentRow(t *testing.T) {
+	observer := &skipObserver{}
+	run := diagnosticRun{observer: observer}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	transport, operation := discoveryOperation("plain", "", "http://127.0.0.1:1/")
+	shippedConfiguration().RequestDefaults.apply(&operation)
+	result := run.discoverStage(ctx, "plain", transport, operation, discoveryContentChecks{}, diagnosticSolver{})
+	if len(result.Attempts) != 1 || result.Attempts[0].Outcome != "skipped" || result.Attempts[0].Operation != nil || result.StopReason != "" {
+		t.Fatalf("unexpected skipped result: %+v", result)
+	}
+	observer.skip()
+	if ctx.Err() != nil {
+		t.Fatal(ctx.Err())
+	}
+}
+
+func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("NO_COLOR", "1")
+	op := &Operation{Mode: "plain", Request: &Request{URL: "https://example.org/redacted"}}
+	report := discoveryReport{URLRedacted: true, Operation: op, Attempts: []discoveryAttempt{{Method: "plain", Outcome: "success", SourceStatus: 200, Operation: op}}}
+	tree := discoveryTree{started: time.Now()}
+	var out strings.Builder
+	if err := tree.printResults(&out, report); err != nil {
+		t.Fatal(err)
+	}
+	text, path, ok := strings.Cut(out.String(), "\n\nReport: ")
+	if !ok || !strings.Contains(text, `"url": "REPLACE_WITH_TESTED_URL"`) || strings.Contains(text, op.Request.URL) {
+		t.Fatalf("unsafe template: %q", out.String())
+	}
+	raw, err := os.ReadFile(strings.TrimSpace(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"operation"`) {
+		t.Fatalf("redacted replay in report: %s", raw)
+	}
+}

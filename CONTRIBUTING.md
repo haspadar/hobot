@@ -22,7 +22,7 @@ This verifies Go source placement, formatting, lint, build, static analysis, and
 HOBOT_REQUIRE_CHROME=1 make check
 ```
 
-`make check` also runs `scripts/check-discovery-terminal.py` against the built CLI and loopback fixtures, checking real mouse clicks (including fast clicks), wheel, keyboard, resize, active and completed reports, Ctrl+C/SIGTERM, terminal restoration, NO_COLOR, single replay preparation, JSON, verbosity, background jobs and redirected stdin. `make check` installs the pinned pyte terminal emulator in `.tools/terminal` for screen assertions. This uses Python 3.11+ and Chromium; without Chromium it skips unless `HOBOT_REQUIRE_CHROME=1` is set
+`make check` also runs `scripts/check-discovery-terminal.py` against the built CLI and loopback fixtures, checking real mouse clicks (including fast clicks), wheel, keyboard, resize, active rows, skipping, automatic exit and the latest report, Ctrl+C/SIGTERM, terminal restoration, NO_COLOR, single replay preparation, JSON, verbosity, background jobs and redirected stdin. `make check` installs the pinned pyte terminal emulator in `.tools/terminal` for screen assertions. This uses Python 3.11+ and Chromium; without Chromium it skips unless `HOBOT_REQUIRE_CHROME=1` is set
 
 Coverage reports are written to `.coverage/coverage.out` and `.coverage/coverage.html`; there is no coverage threshold. GitHub Actions runs `make check` on pull requests and pushes to `main` on `ubuntu-24.04`, with Chrome installed and `HOBOT_REQUIRE_CHROME=1`.
 

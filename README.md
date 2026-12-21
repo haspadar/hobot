@@ -18,7 +18,7 @@ hobot discover https://example.com/ --contains 'Example Domain'
 
 In this local demo, proxy 1 returned 403 over HTTP and 429 with a TLS profile. Proxy 2 and the direct connection both returned matching content. Proxy numbers stay consistent within a run. Solver rows identify the configured service. Their JSON and curl preserve that choice as `request.solver`, including custom names.
 
-Click a row or press Enter for details. On a matching 200 with copy actions, press `j` for the request JSON or `c` for curl. Press `q` to exit.
+Click a row or press Enter for details. Press `s` to skip the current attempt or `j` to copy eligible JSON. Discovery exits automatically and prints one preferred API operation when available, followed by the latest report path.
 
 For example, the Byparr row exports an operation like this (the URL is illustrative):
 

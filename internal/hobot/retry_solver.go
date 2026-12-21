@@ -9,9 +9,11 @@ import (
 // retryingSolver повторяет Solve при неудаче: проход Cloudflare недетерминирован,
 // одна попытка может таймаутиться, а следующая — пройти.
 type retryingSolver struct {
-	inner    PassSolver
-	attempts int
-	delay    time.Duration
+	onAttempt func(int, int)
+	onResult  func(int, error)
+	inner     PassSolver
+	attempts  int
+	delay     time.Duration
 }
 
 func newRetryingSolver(inner PassSolver, attempts int, delay time.Duration) *retryingSolver {
@@ -27,7 +29,13 @@ func (s *retryingSolver) Solve(ctx context.Context, rawURL string) (Pass, error)
 		if err := ctx.Err(); err != nil {
 			return Pass{}, err
 		}
+		if s.onAttempt != nil {
+			s.onAttempt(attempt+1, s.attempts)
+		}
 		pass, err := s.inner.Solve(ctx, rawURL)
+		if s.onResult != nil {
+			s.onResult(attempt+1, err)
+		}
 		if err == nil {
 			return pass, nil
 		}
