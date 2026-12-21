@@ -140,8 +140,8 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 ### Requirement: Narrow terminal discovery report
 At 24 columns the interactive report SHALL retain the HTTP status for each completed method. Method labels MAY be shortened, and ordinals and elapsed time MAY be omitted at narrow widths to preserve status and method. Safe JSON SHALL be available through explicit clipboard actions and expanded details while discovery runs. Resizing SHALL preserve native mouse, keyboard, layout and scrolling behavior.
 
-#### Scenario: Resize active report
-- **WHEN** the report is resized from a wide display to 24 columns
+#### Scenario: Resize completed report
+- **WHEN** the live report with completed attempts is resized from a wide display to 24 columns
 - **THEN** success and refusal HTTP statuses remain visible and the footer retains a stop hint
 
 ### Requirement: Explicit safe clipboard actions
