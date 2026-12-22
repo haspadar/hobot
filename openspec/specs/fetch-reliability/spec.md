@@ -245,3 +245,7 @@ The /fetch service SHALL accept serve.forbidden_retries as an integer from 0 thr
 - **WHEN** browser base64 receives 403 without challenge headers
 - **THEN** recovery requires a known bounded Content-Length and bounded streamed classification without recognized challenge markers; unknown, oversized, malformed or unreadable bodies prevent replay and returned refusal data remains metadata-only
 - **AND** an allowed alternative is reserved before classification and released if classification or cancellation prevents replay
+
+#### Scenario: Encoded plain refusal challenges
+- **WHEN** a plain base64 refusal contains a recognized challenge after decoding
+- **THEN** it SHALL NOT retry; malformed or decoded refusal bodies larger than 4 MiB SHALL also remain terminal
