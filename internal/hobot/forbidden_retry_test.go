@@ -188,3 +188,33 @@ func TestForbiddenBudgetDoesNotStartAlternative(t *testing.T) {
 		t.Fatalf("result=%+v err=%v", got, err)
 	}
 }
+
+func TestForbiddenBrowserBytesChallenge(t *testing.T) {
+	for _, body := range []string{"just a moment", "ordinary chunked refusal"} {
+		t.Run(body, func(t *testing.T) {
+			browser := NewBrowserFetcher(browserExecutable(t), false)
+			defer browser.Close()
+			deny := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(403)
+				if body == "ordinary chunked refusal" {
+					w.(http.Flusher).Flush()
+				}
+				_, _ = w.Write([]byte(body))
+			}))
+			defer deny.Close()
+			var alternatives atomic.Int32
+			allow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				alternatives.Add(1)
+				_, _ = w.Write([]byte("unexpected"))
+			}))
+			defer allow.Close()
+			h := rotationHandler(t, proxyConfig{Proxies: map[string]string{"a": deny.URL, "b": allow.URL}})
+			h.browserProxies["a"] = browserProxyFetcher{browser: browser, proxy: deny.URL}
+			h.browserProxies["b"] = browserProxyFetcher{browser: browser, proxy: allow.URL}
+			got := decodeResult(t, postOperation(t, h, `{"mode":"browser","body_encoding":"base64","timeout_ms":30000,"request":{"url":"http://fixture.invalid/page"}}`))
+			if got.Status != 403 || got.Body != "" || alternatives.Load() != 0 {
+				t.Fatalf("result=%+v alternatives=%d", got, alternatives.Load())
+			}
+		})
+	}
+}
