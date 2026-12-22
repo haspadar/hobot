@@ -2,6 +2,7 @@ package hobot
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"time"
 )
@@ -45,7 +46,7 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 	}
 	for range h.forbiddenRetries {
 		facts := responseFactsFor(result, err)
-		if err != nil || ctx.Err() != nil || result.Status != http.StatusForbidden || facts.challenge || facts.retryAfter || challengeBody(result.Body) ||
+		if err != nil || ctx.Err() != nil || result.Status != http.StatusForbidden || facts.challenge || facts.retryAfter || forbiddenChallengeBody(result) ||
 			!sameUpstreamHost(o.Requests[0], result, err) || (o.Mode == "browser" && !result.initialForbidden) {
 			return result, err
 		}
@@ -124,4 +125,19 @@ func (h *FetchHandler) forbiddenEligible(o Operation, route string) bool {
 		(safeRetryOperation(o) || safeBrowserRetryOperation(o)) &&
 		!o.Requests[0].Cloudflare && o.Requests[0].Solver == "" &&
 		(route == "" || h.pools[route] != nil)
+}
+
+func forbiddenChallengeBody(result Result) bool {
+	body := result.Body
+	if result.BodyEncoding == "base64" {
+		if len(body) > base64.StdEncoding.EncodedLen(maxOutput) {
+			return true
+		}
+		decoded, err := base64.StdEncoding.DecodeString(body)
+		if err != nil || len(decoded) > maxOutput {
+			return true
+		}
+		body = string(decoded)
+	}
+	return challengeBody(body)
 }

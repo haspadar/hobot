@@ -18,7 +18,7 @@ func TestForbiddenAlternateRoutes(t *testing.T) {
 		name, fields string
 		limit, want  int
 	}{
-		{"automatic", "", 2, 3}, {"one retry", "", 1, 2}, {"disabled", "", 0, 1},
+		{"automatic", "", 2, 3}, {"base64", `,"body_encoding":"base64"`, 2, 3}, {"one retry", "", 1, 2}, {"disabled", "", 0, 1},
 		{"pinned", `,"proxy":"a"`, 2, 1}, {"pool", `,"proxy":"group"`, 2, 2},
 		{"retry false", `,"retry":false`, 2, 1},
 		{"policy", `,"retry_policy":{"attempts":3,"backoff_ms":1}`, 2, 1},
@@ -39,7 +39,7 @@ func TestForbiddenAlternateRoutes(t *testing.T) {
 			endpoints["alias"] = endpoints["a"]
 			h := rotationHandler(t, proxyConfig{Proxies: endpoints, Pools: map[string][]string{"group": {"a", "b"}}, forbiddenRetries: &tc.limit})
 			got := decodeResult(t, postOperation(t, h, fmt.Sprintf(`{"request":{"url":"http://fixture.invalid/page"}%s}`, tc.fields)))
-			if got.Status != 403 || got.Body != "refused" || calls.Load() != int32(tc.want) {
+			if got.Status != 403 || discoveryBody(got) != "refused" || calls.Load() != int32(tc.want) {
 				t.Fatalf("result=%+v calls=%d want=%d", got, calls.Load(), tc.want)
 			}
 		})
@@ -299,5 +299,18 @@ func TestForbiddenByteAdmissionReleasesAlternative(t *testing.T) {
 				t.Fatalf("admitted=%v busy=%v err=%v", first.admitted, first.busy, err)
 			}
 		})
+	}
+}
+
+func TestForbiddenPlainBytesChallenge(t *testing.T) {
+	deny := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(403)
+		_, _ = w.Write([]byte("just a moment"))
+	}))
+	defer deny.Close()
+	h := rotationHandler(t, proxyConfig{Proxies: map[string]string{"a": deny.URL, "b": rotationEndpoint(t, "unexpected")}})
+	got := decodeResult(t, postOperation(t, h, `{"body_encoding":"base64","request":{"url":"http://fixture.invalid/page"}}`))
+	if got.Status != 403 {
+		t.Fatalf("result=%+v", got)
 	}
 }
