@@ -180,7 +180,7 @@ func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, `"browser_mode": "headed"`) || strings.Contains(text, `"proxy"`) || strings.Contains(text, `"timeout_ms"`) {
+	if !strings.Contains(text, `"browser_mode": "headed"`) || !strings.Contains(text, `"proxy": "oak"`) || !strings.Contains(text, `"timeout_ms": 10000`) {
 		t.Fatalf("template: %s", text)
 	}
 	var history discoveryHistory
@@ -196,27 +196,24 @@ func TestRedactedDiscoveryResultIsOnlyATemplate(t *testing.T) {
 	}
 }
 
-func TestDiscoveryClientJSON(t *testing.T) {
+func TestDiscoverySummaryPreservesSelectedOperation(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	const url = "https://example.org/pear"
-	for _, tc := range []struct{ method, want string }{
-		{"plain", `{"request":{"url":"https://example.org/pear"}}`},
-		{"tls_fingerprint", `{"tls_fingerprint":"chrome_154","request":{"url":"https://example.org/pear"}}`},
-		{"cloudflare", `{"request":{"url":"https://example.org/pear","solver":"lime"}}`},
-		{"cloudflare_tls", `{"tls_fingerprint":"chrome_154","request":{"url":"https://example.org/pear","solver":"lime"}}`},
-		{"browser", `{"mode":"browser","browser_mode":"headless","request":{"url":"https://example.org/pear"}}`},
-		{"browser_headed", `{"mode":"browser","browser_mode":"headed","request":{"url":"https://example.org/pear"}}`},
-	} {
-		t.Run(tc.method, func(t *testing.T) {
+	for _, method := range []string{"plain", "tls_fingerprint", "cloudflare", "cloudflare_tls", "browser", "browser_headed"} {
+		t.Run(method, func(t *testing.T) {
 			t.Setenv("HOBOT_REPORT_DIR", t.TempDir())
-			_, op := discoveryOperation(tc.method, "oak", url)
+			_, op := discoveryOperation(method, "oak", url)
 			if op.Request.Cloudflare {
 				op.Request.Cloudflare = false
 				op.Request.Solver = "lime"
 			}
-			op.Request.Headers = map[string]string{"Accept": "text/html"}
+			op.Request.Headers = map[string]string{"Accept": "text/html", "User-Agent": "Pear/1", "Accept-Language": "en"}
+			if op.Mode == "plain" {
+				op.Retry = optionalBool{set: true}
+				op.idleTimeoutSet = true
+			}
 			op.TimeoutMS = 12345
-			a := discoveryAttempt{Method: tc.method, SourceStatus: 200, Outcome: "success", Command: "safe", Operation: &op}
+			a := discoveryAttempt{Method: method, SourceStatus: 200, Outcome: "success", Command: "safe", Operation: &op}
 			var out strings.Builder
 			tree := discoveryTree{started: time.Now()}
 			if err := tree.printResults(&out, discoveryReport{Attempts: []discoveryAttempt{a}}); err != nil {
@@ -231,7 +228,11 @@ func TestDiscoveryClientJSON(t *testing.T) {
 			if err := json.Compact(&compact, []byte(text[start:])); err != nil {
 				t.Fatal(err)
 			}
-			if compact.String() != tc.want {
+			want, err := json.Marshal(op)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(compact.Bytes(), want) {
 				t.Fatalf("client JSON: %s", compact.String())
 			}
 			if _, err := decodeOperation(strings.NewReader(compact.String())); err != nil {
@@ -250,5 +251,25 @@ func TestDiscoveryClientJSON(t *testing.T) {
 				t.Fatalf("tested settings lost: %s", raw)
 			}
 		})
+	}
+}
+
+func TestDiscoverySummaryRejectsCredentialHeaders(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOBOT_REPORT_DIR", dir)
+	_, op := discoveryOperation("plain", "oak", "https://example.org/pear")
+	op.Request.Headers = map[string]string{"Authorization": "private-token"}
+	attempt := discoveryAttempt{Method: "plain", Outcome: "success", SourceStatus: 200, Command: "unsafe", Operation: &op}
+	var out strings.Builder
+	tree := discoveryTree{started: time.Now()}
+	if err := tree.printResults(&out, discoveryReport{Operation: &op, Attempts: []discoveryAttempt{attempt}}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "private-token") || bytes.Contains(raw, []byte("private-token")) {
+		t.Fatal("credential leaked in summary or report")
 	}
 }

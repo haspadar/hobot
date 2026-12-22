@@ -637,7 +637,7 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C, reta
 
 #### Scenario: Proxy takes precedence
 - **WHEN** a direct HTTP request and a proxied headed Chromium request both match
-- **THEN** the proxied match determines the recommended method and its route remains in the private report
+- **THEN** the proxied match determines the recommended method and its route remains in both the final JSON and the private report
 
 #### Scenario: Least expensive successful method
 - **WHEN** multiple current operations in the preferred route class succeed
@@ -658,7 +658,7 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C, reta
 #### Scenario: Copy the selected API operation
 - **WHEN** an eligible match is printed after the terminal is restored
 - **THEN** its JSON SHALL use two-space indentation and terminal syntax colors without line prefixes, remain selectable in scrollback, and contain no color escapes when NO_COLOR is set
-- **AND** the final JSON SHALL contain only request.url and applicable method selectors: mode and browser_mode for Chromium, tls_fingerprint for a fingerprinted request, and request.solver for a named solver
+- **AND** the final JSON SHALL equal the selected safe API operation or its redacted template, retaining the proxy alias, captured headers, timeout, retry and method settings when present, without exposing proxy endpoints or credentials
 - **AND** the private report SHALL keep the full safe tested operation or a separate operation_template with an invalid URL placeholder for a redacted match
 - **AND** machine output and per-attempt copy actions SHALL remain unchanged
 
