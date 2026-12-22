@@ -37,7 +37,7 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 		}
 	}
 	result, err := first.Fetch(ctx, o)
-	if ctx.Err() != nil {
+	if ctx.Err() != nil && err == nil {
 		return Result{}, ctx.Err()
 	}
 	if !eligible {
@@ -79,7 +79,7 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 		remaining--
 		nextResult, nextErr := next.Fetch(ctx, o)
 		release()
-		if ctx.Err() != nil {
+		if ctx.Err() != nil && nextErr == nil {
 			return Result{}, ctx.Err()
 		}
 		result, err = nextResult, nextErr
