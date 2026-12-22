@@ -80,15 +80,19 @@ The service SHALL resolve request.solver through configured aliases, reject endp
 - **THEN** each uses its selected endpoint and independent clearance state
 
 ### Requirement: Clearance requests use direct egress
-Serve SHALL ignore environment proxies for solver-protected source requests and their redirects, matching discovery and managed solver direct egress. Ordinary requests SHALL retain their existing proxy behavior. External solver operators SHALL ensure that solver and service direct egress share a public IP.
+For operations without a selected proxy endpoint, serve SHALL ignore environment proxies for solver-protected source requests and their redirects, matching discovery and managed solver direct egress. Ordinary requests SHALL retain their existing proxy behavior. External solver operators SHALL ensure that solver and service direct egress share a public IP.
 
 #### Scenario: Environment proxy and named solver
-- **WHEN** an environment proxy is configured and a request selects a named solver
+- **WHEN** no endpoint is selected, an environment proxy is configured and a request selects a named solver
 - **THEN** the pass-applied source request and redirects connect directly
 
 #### Scenario: Legacy solver in a mixed chain
 - **WHEN** a chain contains cloudflare:true and ordinary requests
 - **THEN** only the protected request and its redirects bypass the environment proxy
+
+#### Scenario: Automatic route for a solver
+- **WHEN** the service selects a proxy automatically for a solver-protected operation
+- **THEN** the solver and the source request use the same selected endpoint
 
 ### Requirement: Explicit proxy routes are honored by the solver
 An explicit proxy route SHALL be honored by both the source request and the solver, so the clearance is earned through the same egress as the pass-applied request. The solver SHALL receive the route without URL credentials and with an explicit port; credentials SHALL be sent separately and rejected before contacting the solver if they cannot be represented unchanged. Solver redirects SHALL NOT be followed. Clearances SHALL be cached per host and proxy route.
