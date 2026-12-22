@@ -1306,6 +1306,15 @@
               "headed"
             ],
             "description": "Browser only: Chromium mode for this operation. Omission preserves the service setting; explicit null, empty strings and other values are rejected. Headed Linux operations use a private Xvfb display and fail if it cannot start, without headless fallback."
+          },
+          "forbidden_retries": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9,
+            "description": "Additional ordinary 403 retries for this operation (0..9); 4 permits at most five attempts. Omission or null uses serve.forbidden_retries (default 2); 0 disables recovery. Preserves all existing route, safety, challenge, retry-policy and deadline exclusions."
           }
         },
         "additionalProperties": false,

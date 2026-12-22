@@ -24,7 +24,8 @@ const (
 )
 
 type Operation struct {
-	HTMLMaxNodes int `json:"html_max_nodes,omitempty"`
+	ForbiddenRetries *int `json:"forbidden_retries,omitempty"`
+	HTMLMaxNodes     int  `json:"html_max_nodes,omitempty"`
 	// singleRequest preserves the accepted wire form on an execution copy.
 	singleRequest bool
 	directRoute   bool // Explicit empty proxy bypasses automatic endpoint selection.
@@ -172,6 +173,9 @@ func (o Operation) validate() error {
 }
 
 func (o *Operation) validatePrepared() error {
+	if o.ForbiddenRetries != nil && (*o.ForbiddenRetries < 0 || *o.ForbiddenRetries > 9) {
+		return fmt.Errorf("forbidden_retries must be 0..9")
+	}
 	if o.Mode == "" {
 		o.Mode = "plain"
 	}

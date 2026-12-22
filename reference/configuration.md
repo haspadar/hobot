@@ -68,3 +68,5 @@ HOBOT_HOST_CONCURRENCY=8 docker compose up --build -d
 ```
 
 `serve.forbidden_retries` is an integer 0..9 (default 2), counting additional ordinary 403 retries through unused allowed endpoints. Zero disables it. It appears in `serve --print-config`; see [routing exclusions](proxies.md#default-forbidden-recovery).
+
+The optional operation field `forbidden_retries` in `POST /fetch` overrides `serve.forbidden_retries` for that operation only: integer 0..9 additional ordinary 403 retries, so 4 permits at most five attempts. Omission or null preserves the server setting; 0 disables recovery. All route restrictions, safety exclusions and original deadlines still apply.
