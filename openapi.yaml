@@ -289,7 +289,7 @@
             }
           },
           "503": {
-            "description": "Operation, browser, host or solver concurrency exhausted, or host circuit open",
+            "description": "No free compatible proxy for automatic routing, operation, browser, host or solver concurrency exhausted, or host circuit open",
             "content": {
               "application/json": {
                 "schema": {
@@ -1203,7 +1203,7 @@
           },
           "proxy": {
             "type": "string",
-            "description": "Configured proxy or pool name; empty uses the default route. Pool selection is server controlled. Browser routes cannot use URL credentials."
+            "description": "Omit to rotate across free compatible configured endpoints. An empty string or no configured endpoints uses the normal transport. A name selects that endpoint or round-robin pool. Browser routes cannot use URL credentials."
           },
           "tls_fingerprint": {
             "type": "string",

@@ -20,6 +20,7 @@ type FetchHandler struct {
 	proxies        map[string]Fetcher
 	browserProxies map[string]Fetcher
 	pools          map[string]*proxyPool
+	rotation       *proxyRotation
 	slots          chan struct{}
 
 	routes       proxyRoutes
@@ -81,6 +82,18 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), operation.timeout())
 	defer cancel()
+	release, err := h.reserveProxy(&operation)
+	if errors.Is(err, errNoFreeProxy) {
+		writeError(w, http.StatusServiceUnavailable, errNoFreeProxy.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, publicValidationMessage(err))
+		return
+	}
+	if release != nil {
+		defer release()
+	}
 	fetcher, err := h.operationFetcher(operation)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, publicValidationMessage(err))

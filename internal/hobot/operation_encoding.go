@@ -10,11 +10,18 @@ func (o Operation) MarshalJSON() ([]byte, error) {
 	if o.OverallTimeoutMS > 0 && !o.timeoutSet {
 		o.TimeoutMS = 0
 	}
-	if o.idleTimeoutSet && o.IdleTimeoutMS == 0 {
-		return json.Marshal(struct {
-			operationJSON
-			IdleTimeoutMS int `json:"idle_timeout_ms"`
-		}{operationJSON(o), 0})
+	// Preserve explicit empty values when replaying a direct operation.
+	var proxy *string
+	if o.directRoute || o.Proxy != "" {
+		proxy = &o.Proxy
 	}
-	return json.Marshal(operationJSON(o))
+	var idle *int
+	if o.idleTimeoutSet || o.IdleTimeoutMS != 0 {
+		idle = &o.IdleTimeoutMS
+	}
+	return json.Marshal(struct {
+		operationJSON
+		Proxy         *string `json:"proxy,omitempty"`
+		IdleTimeoutMS *int    `json:"idle_timeout_ms,omitempty"`
+	}{operationJSON(o), proxy, idle})
 }

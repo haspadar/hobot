@@ -28,10 +28,20 @@ func (h *FetchHandler) validateCapabilities(o Operation) error {
 	return nil
 }
 
-func (h *FetchHandler) operationFetcher(operation Operation) (Fetcher, error) {
-	if err := h.validateCapabilities(operation); err != nil {
+func (h *FetchHandler) reserveProxy(operation *Operation) (func(), error) {
+	if err := h.validateCapabilities(*operation); err != nil {
 		return nil, err
 	}
+	if pool := h.pools[operation.Proxy]; pool != nil {
+		if operation.Mode == "browser" && !pool.browserCompatible {
+			return nil, errors.New("browser proxy pool contains an endpoint with URL credentials")
+		}
+		operation.Proxy = pool.choose()
+	}
+	return h.rotation.reserve(operation)
+}
+
+func (h *FetchHandler) operationFetcher(operation Operation) (Fetcher, error) {
 	if operation.Proxy == "" && operation.TLSFingerprint == "" {
 		if operation.Mode == "browser" {
 			return h.Browser, nil
@@ -39,16 +49,8 @@ func (h *FetchHandler) operationFetcher(operation Operation) (Fetcher, error) {
 		return h.Plain, nil
 	}
 	name := operation.Proxy
-	if operation.Proxy != "" {
-		if pool := h.pools[name]; pool != nil {
-			if operation.Mode == "browser" && !pool.browserCompatible {
-				return nil, errors.New("browser proxy pool contains an endpoint with URL credentials")
-			}
-			name = pool.choose()
-		}
-		if h.proxies[name] == nil {
-			return nil, errors.New("unknown proxy or pool")
-		}
+	if name != "" && h.proxies[name] == nil {
+		return nil, errors.New("unknown proxy or pool")
 	}
 	if operation.Mode == "browser" {
 		if fetcher := h.browserProxies[name]; fetcher != nil {
@@ -110,6 +112,7 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 		solver:       pass,
 		solvers:      named,
 	}
+	handler.rotation = newProxyRotation(routes)
 	handler.pools = routes.pools
 	handler.proxies = make(map[string]Fetcher, len(routes.endpoints))
 	handler.browserProxies = make(map[string]Fetcher, len(routes.endpoints))

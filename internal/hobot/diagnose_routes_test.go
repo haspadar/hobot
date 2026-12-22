@@ -22,7 +22,7 @@ func TestDiagnoseRouteSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := diagnosticCandidates(routes)
+	got := distinctProxyNames(routes)
 	if !reflect.DeepEqual(got, []string{"a", "z"}) {
 		t.Fatalf("routes=%v error=%v", got, err)
 	}

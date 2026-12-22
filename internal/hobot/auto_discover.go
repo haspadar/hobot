@@ -212,7 +212,7 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 
 // discoveryOperation builds the transport and Operation for one ladder rung.
 func discoveryOperation(method, route, target string) (transport string, operation Operation) {
-	operation = Operation{Mode: "plain", Proxy: route, Request: &Request{URL: target}}
+	operation = Operation{Mode: "plain", Proxy: route, directRoute: route == "", Request: &Request{URL: target}}
 	transport = "plain"
 	switch method {
 	case "tls_fingerprint":

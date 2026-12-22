@@ -18,9 +18,25 @@ can fetch through different endpoints at the same time. An operation keeps
 its endpoint for the full request chain, redirects and automatic retry.
 Chromium applies the endpoint to the isolated browser context, including
 subresources.
-An omitted `proxy` field uses the usual transport behavior. Unknown routes
-return HTTP 400. Chromium rejects endpoints with URL credentials and pools
-containing them.
+
+When `POST /fetch` omits `proxy`, the service rotates across all configured
+`proxies`, in sorted alias order. No named pool is required. Only configure
+endpoints trusted for this traffic. Identical endpoint URLs share one slot.
+Each service instance tracks its own active operations across all callers.
+Automatic selection skips endpoints in use, including those selected explicitly
+or through a pool. Named routes and pools still allow concurrent use.
+
+For Chromium the selector also skips endpoints with URL credentials.
+If no compatible endpoint is free, the service returns HTTP 503 without
+sending a request. Availability means idle in this service. There is no
+connectivity probe or switch to another endpoint after a refusal.
+The endpoint is released when the operation ends, including failure or cancellation.
+
+To retain the previous transport behavior, send `"proxy": ""`. This is also
+the default with no endpoints configured. Ordinary HTTP then honors environment
+proxy settings. Direct operations exported by discovery include the empty string.
+Unknown names return HTTP 400. Chromium rejects explicit endpoints with URL
+credentials and named pools containing them.
 
 Endpoint schemes are `http`, `https`, `socks5` and `socks5h`. Credentials may
 be included as URL user information. Keep the configuration file private.
@@ -91,12 +107,12 @@ Discovery tests all configured solvers over HTTP first (`method: "cloudflare"`),
 An explicit discovery `--flare-solverr` uses the matching configured alias, or `flag` when no alias matches. Before replaying `flag`, register that alias with the same endpoint in the receiving service configuration. The request never supplies an endpoint URL and never falls back to another solver.
 
 Solver-protected source requests and their redirects connect directly, ignoring
-`HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, in both serve and discovery, unless an
-explicit proxy route is selected. Ordinary plain requests retain their usual
-environment proxy behavior. Managed solver containers also connect directly;
+`HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, in both serve and discovery, unless a
+proxy is selected explicitly or automatically. Ordinary plain requests without a
+selected endpoint retain their usual environment proxy behavior. Managed solver containers also connect directly;
 Hobot does not forward environment proxies to their browsers. External solvers
 must use the same public egress IP as Hobot's source connection for the pass to
 apply: a remote solver with a different exit IP cannot supply an IP-bound
-clearance usable by this service. When an explicit proxy route is selected, that
+clearance usable by this service. When a proxy route is selected, that
 route replaces the direct egress for both the solver and the pass-applied source
 request, so the exit IPs match by construction.

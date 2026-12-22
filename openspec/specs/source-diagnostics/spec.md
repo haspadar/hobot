@@ -675,7 +675,7 @@ URL discovery SHALL permit browser OPTIONS requests, including CORS preflights. 
 
 ### Requirement: Ordinary HTTP discovery follows service proxy selection
 
-For a plain HTTP operation without a named proxy, solver or TLS profile, discovery SHALL use the same environment proxy selection as the ordinary service transport, including redirects. The direct route label SHALL indicate the absence of a named proxy. Named proxies SHALL take precedence over environment settings.
+For a plain HTTP operation without a named proxy, solver or TLS profile, discovery SHALL use the same environment proxy selection as the ordinary service transport, including redirects. The direct route label SHALL indicate the absence of a named proxy. Exported direct operations SHALL include an explicit empty proxy string so replay bypasses automatic rotation. Named proxies SHALL take precedence over environment settings.
 
 #### Scenario: An environment proxy refuses a request
 

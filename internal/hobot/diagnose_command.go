@@ -146,7 +146,7 @@ func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnos
 	run.observer = presentation.observer
 	report := run.discover(ctx, rawURL, checks, c.RequestDefaults)
 	if c.Diagnose.ProxyLimit != nil {
-		report.proxyCount = len(diagnosticCandidates(routes))
+		report.proxyCount = len(distinctProxyNames(routes))
 	}
 	if err := presentation.finish(report, ctx); err != nil {
 		return err
