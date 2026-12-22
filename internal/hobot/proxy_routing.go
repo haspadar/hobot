@@ -10,6 +10,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"sync/atomic"
 )
@@ -36,6 +37,24 @@ func (p *proxyPool) choose() string {
 type proxyRoutes struct {
 	endpoints map[string]*url.URL
 	pools     map[string]*proxyPool
+}
+
+func distinctProxyNames(routes proxyRoutes) []string {
+	names := make([]string, 0, len(routes.endpoints))
+	for name := range routes.endpoints {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	seen := make(map[string]bool)
+	unique := names[:0]
+	for _, name := range names {
+		key := routes.endpoints[name].String()
+		if !seen[key] {
+			unique = append(unique, name)
+			seen[key] = true
+		}
+	}
+	return unique
 }
 
 func loadProxyConfig(path string) (proxyConfig, error) {

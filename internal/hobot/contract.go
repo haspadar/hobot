@@ -27,6 +27,7 @@ type Operation struct {
 	HTMLMaxNodes int `json:"html_max_nodes,omitempty"`
 	// singleRequest preserves the accepted wire form on an execution copy.
 	singleRequest bool
+	directRoute   bool // Explicit empty proxy bypasses automatic endpoint selection.
 
 	DelayBeforeMS    int          `json:"delay_before_ms,omitempty"`
 	RetryPolicy      *RetryPolicy `json:"retry_policy,omitempty"`

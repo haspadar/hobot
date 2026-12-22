@@ -70,6 +70,7 @@ func (o *Operation) UnmarshalJSON(data []byte) error {
 	if err := decoder.Decode((*operationJSON)(o)); err != nil {
 		return err
 	}
+	o.directRoute = bytes.Equal(bytes.TrimSpace(fields["proxy"]), []byte(`""`))
 	_, o.timeoutSet = fields["timeout_ms"]
 	idle, present := fields["idle_timeout_ms"]
 	o.idleTimeoutSet = present && !bytes.Equal(bytes.TrimSpace(idle), []byte("null"))

@@ -8,6 +8,12 @@ The operator defines proxy and pool names in the [server configuration](../../re
 curl --json @examples/proxy-routing/request.json http://127.0.0.1:3030/fetch
 ```
 
+To rotate across all free configured endpoints without selecting a pool, omit the `proxy` field. With the example configuration, sequential operations start at `east`, then use `west`, then return to `east`. Busy endpoints are skipped. Send `"proxy": ""` for the native transport.
+
+```sh
+curl --json '{"request":{"url":"https://example.org/"}}' http://127.0.0.1:3030/fetch
+```
+
 To run two jobs through specific endpoints, send separate concurrent `POST /fetch` requests with `"proxy": "east"` and `"proxy": "west"`. Use the pool name in both requests to let the service select their endpoints in round-robin order across all callers. See the [plain request](plain-request.json) for a named endpoint. The same field works with a chain defined in `requests`. Each operation keeps its assigned exit for its entire lifetime. In plain mode this covers the HTTP chain, redirects and automatic retry. In browser mode it covers navigation, page requests and subresources.
 
 Use concurrent HTTP calls for independent operations. Items in `requests` run sequentially as one plain operation. The server applies its per-host limit and pacing, plus any configured global limit. To overlap browser operations, set `browser_concurrency` in the configuration or pass `--browser-concurrency` at startup. The browser limit defaults to one. A full limit returns service HTTP 503 with an `error` field.

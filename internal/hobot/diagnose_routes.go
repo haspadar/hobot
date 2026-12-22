@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/url"
-	"sort"
 )
 
 var errDiagnosticProxyUnavailable = errors.New("diagnostic proxy connection unavailable")
@@ -25,24 +24,6 @@ func diagnosticProxyDial(endpoint *url.URL) func(context.Context, string, string
 	}
 }
 
-func diagnosticCandidates(routes proxyRoutes) []string {
-	names := make([]string, 0, len(routes.endpoints))
-	for name := range routes.endpoints {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	seen := make(map[string]bool)
-	unique := names[:0]
-	for _, name := range names {
-		key := routes.endpoints[name].String()
-		if !seen[key] {
-			unique = append(unique, name)
-			seen[key] = true
-		}
-	}
-	return unique
-}
-
 func (r diagnosticRun) availableRoutes(ctx context.Context) (selected, unavailable []string) {
 	policy := r.discoveryPolicy
 	if policy.ProxyLimit == nil {
@@ -50,7 +31,7 @@ func (r diagnosticRun) availableRoutes(ctx context.Context) (selected, unavailab
 		r.observe(discoveryProbesFinished{})
 		return []string{""}, nil
 	}
-	names := diagnosticCandidates(r.routes)
+	names := distinctProxyNames(r.routes)
 	r.observe(discoveryProbesStarted{total: len(names)})
 	defer func() {
 		e := discoveryProbesFinished{total: len(names)}

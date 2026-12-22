@@ -16,7 +16,7 @@ Send one JSON document with `Content-Type: application/json` to `POST /fetch`. U
 | `steps` | Browser `click` or `wait_for` actions with a CSS `selector`, or `wait` with `duration_ms`; `click` may include `wait_for_response` |
 | `result` | One result: `html` (default), visible `text`, or a captured `response_body` |
 | `results` | Named selections. Both modes support `json_value` and `html_value`; browser mode also supports HTML, text and captured bodies |
-| `proxy` | Optional name of a configured proxy or rotating pool for the whole operation |
+| `proxy` | Omit for [automatic rotation](proxies.md#proxy-routes-and-concurrency), set a proxy or pool name, or use `""` for the native transport |
 | `tls_fingerprint` | Optional browser profile name from the tls-client catalog (e.g. `chrome_154`, `firefox_148`, `safari_27_2`) that emulates that browser's TLS ClientHello (JA3/JA4) and HTTP/2 fingerprint for plain mode |
 | `body_encoding` | Optional `base64` for a single-result plain operation or a [single browser GET](browser.md#binary-browser-responses); encodes response bytes in `body` and adds the same field to encoded responses |
 | `timeout_ms` | Operation timeout in milliseconds; uses the effective request default (shipped 10000) and accepts 1–300000 |
