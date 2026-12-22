@@ -13,9 +13,10 @@ import (
 )
 
 type FetchHandler struct {
-	defaults *requestDefaults
-	Plain    Fetcher
-	Browser  Fetcher
+	forbiddenRetries int
+	defaults         *requestDefaults
+	Plain            Fetcher
+	Browser          Fetcher
 
 	proxies        map[string]Fetcher
 	browserProxies map[string]Fetcher
@@ -82,6 +83,7 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), operation.timeout())
 	defer cancel()
+	route := operation.Proxy
 	release, err := h.reserveProxy(&operation)
 	if errors.Is(err, errNoFreeProxy) {
 		writeError(w, http.StatusServiceUnavailable, errNoFreeProxy.Error())
@@ -99,7 +101,7 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, publicValidationMessage(err))
 		return
 	}
-	result, err := fetcher.Fetch(ctx, operation)
+	result, err := h.fetchForbidden(ctx, operation, route, fetcher)
 	if err != nil && (result.BodyError == nil || ctx.Err() != nil) {
 		writeError(w, fetchErrorStatus(ctx, err), safeFetchError(err).Error())
 		return

@@ -155,14 +155,11 @@ func startHeldProxy(t *testing.T, h *FetchHandler, held heldProxy, route string)
 	return stop
 }
 
-func TestAutomaticProxyReturnsRefusalWithoutSwitching(t *testing.T) {
+func TestAutomaticProxyRecoversRefusal(t *testing.T) {
 	denied := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }))
 	defer denied.Close()
 	h := rotationHandler(t, proxyConfig{Proxies: map[string]string{"a": denied.URL, "b": rotationEndpoint(t, "second")}})
 	const op = `{"request":{"url":"http://source.invalid/"}}`
-	if got := decodeResult(t, postOperation(t, h, op)); got.Status != 403 {
-		t.Fatal(got)
-	}
 	if got := decodeResult(t, postOperation(t, h, op)); got.Body != "second" {
 		t.Fatal(got)
 	}

@@ -1257,7 +1257,7 @@
           },
           "retry": {
             "type": "boolean",
-            "description": "Plain only. false disables the legacy automatic retry; true or omission allows at most one retry after 250 ms for an eligible single bodyless GET/HEAD temporary failure. Does not make POST or a sequence replayable. Mutually exclusive with retry_policy."
+            "description": "Plain only. false disables automatic retries, including alternate-endpoint 403 recovery; true or omission allows at most one retry after 250 ms for an eligible single bodyless GET/HEAD temporary failure. Does not make POST or a sequence replayable. Mutually exclusive with retry_policy. Without retry_policy, ordinary 403 may retry through a free unused allowed endpoint (serve.forbidden_retries, default 2 additional attempts, 0 disables), only for a safe single bodyless GET/HEAD. Pinned and direct routes never change; pools remain within their members. Solver, challenge and Retry-After responses are excluded. Initial browser GET also supports this default before steps, including base64; browser retry boolean remains unsupported."
           },
           "retry_policy": {
             "$ref": "#/components/schemas/RetryPolicy"

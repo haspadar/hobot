@@ -51,6 +51,7 @@ type configuration struct {
 	Pools           map[string][]string   `json:"pools"`
 }
 type serveConfiguration struct {
+	ForbiddenRetries     int            `json:"forbidden_retries"`
 	Addr                 string         `json:"addr"`
 	AllowWildcard        bool           `json:"allow_wildcard"`
 	Headed               bool           `json:"headed"`
@@ -122,7 +123,7 @@ func loadConfiguration(path string) (configuration, error) {
 }
 
 func (c configuration) proxyConfig() proxyConfig {
-	return proxyConfig{BrowserConcurrency: &c.Serve.BrowserConcurrency, MaxConcurrency: c.Serve.MaxConcurrency, Proxies: c.Proxies, Pools: c.Pools, requestDefaults: &c.RequestDefaults, browserBase64Limit: c.Serve.BrowserBase64Limit}
+	return proxyConfig{BrowserConcurrency: &c.Serve.BrowserConcurrency, MaxConcurrency: c.Serve.MaxConcurrency, Proxies: c.Proxies, Pools: c.Pools, requestDefaults: &c.RequestDefaults, browserBase64Limit: c.Serve.BrowserBase64Limit, forbiddenRetries: &c.Serve.ForbiddenRetries}
 }
 func (c configuration) validate() error {
 	seenSolvers := make(map[string]bool)
@@ -134,6 +135,9 @@ func (c configuration) validate() error {
 	}
 
 	s := c.Serve
+	if s.ForbiddenRetries < 0 || s.ForbiddenRetries > 9 {
+		return errors.New("forbidden-retries must be 0..9")
+	}
 	if s.HostConcurrency < 1 {
 		return errors.New("host-concurrency must be a positive integer")
 	}

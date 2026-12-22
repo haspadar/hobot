@@ -135,6 +135,7 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 				}
 				paused = active
 				result = pausedBrowserResponse(response)
+				result.initialForbidden = result.Status == http.StatusForbidden
 				if response.ResponseErrorReason != "" {
 					return Result{}, fmt.Errorf("browser GET failed: %s", response.ResponseErrorReason)
 				}

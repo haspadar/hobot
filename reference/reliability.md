@@ -142,7 +142,7 @@ errors and timeouts remain terminal unless `errors` explicitly selects their cla
 subject to the pre-response safety rules below. Clicks, later navigations, captured responses,
 steps and extraction never cause replay. Exhaustion returns the last initial
 document's status, headers and HTML without executing steps. Omission preserves
-one navigation, and the boolean `retry` remains plain-only.
+one navigation except for [default ordinary 403 recovery](proxies.md#default-forbidden-recovery), and the boolean `retry` remains plain-only.
 
 `attempt_timeout_ms` caps each initial navigation, including its selected readiness event; it
 does not cap later steps or extraction. `overall_timeout_ms` covers startup,
@@ -210,3 +210,5 @@ The shared clearance cache retains at most 1024 completed hosts, matching the ho
 At most 16 different cold hosts may solve concurrently, including work whose callers have all left. There is no background queue: a new host receives `solver concurrency limit reached` (API HTTP 503). Waiters for an already solving host still coalesce at capacity. Each caller cancels only its own wait; shared work retains its independent five-minute deadline. Completion, failure or expiry releases its slot. A host may need another solve after expiry, eviction or rejection by the upstream
 
 The conservative cold-work limit bounds detached solver load independently of unlimited global API admission and per-host concurrency. The cardinality ceiling prevents retained state from exceeding the existing host-policy scale; the byte ceiling also covers unusually large valid solver replies. Thirty minutes trades idle retention for re-solving without asserting a source cookie lifetime. A local synthetic measurement on 2026-12-15 with 2048 cold hosts followed by 1024 retained-host hits and 1024-byte cookies plus 128-byte User-Agents retained 1024 entries and 1192960 logical string bytes, and made no new solves for those retained hits. This measures local cache mechanics, not browser solver throughput or production memory; operators should measure representative workloads before changing these fixed safety limits
+
+Default `/fetch` ordinary 403 recovery uses `serve.forbidden_retries` (default 2); see [routes and exclusions](proxies.md#default-forbidden-recovery). Explicit retry policies retain their existing terminal 403 behavior and fixed route.

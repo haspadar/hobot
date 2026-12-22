@@ -16,6 +16,7 @@ import (
 )
 
 type proxyConfig struct {
+	forbiddenRetries   *int
 	browserBase64Limit int
 	requestDefaults    *requestDefaults
 	BrowserConcurrency *int                `json:"browser_concurrency"`

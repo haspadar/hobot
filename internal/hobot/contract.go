@@ -120,14 +120,15 @@ type BodyError struct {
 }
 
 type Result struct {
-	Status       int                        `json:"status"`
-	Headers      http.Header                `json:"headers"`
-	Body         string                     `json:"body"`
-	BodyEncoding string                     `json:"body_encoding,omitempty"`
-	BodyError    *BodyError                 `json:"body_error,omitempty"`
-	Results      map[string]json.RawMessage `json:"results,omitempty"`
-	upstreamURL  string
-	recovery     map[string]fetchOutcome
+	initialForbidden bool
+	Status           int                        `json:"status"`
+	Headers          http.Header                `json:"headers"`
+	Body             string                     `json:"body"`
+	BodyEncoding     string                     `json:"body_encoding,omitempty"`
+	BodyError        *BodyError                 `json:"body_error,omitempty"`
+	Results          map[string]json.RawMessage `json:"results,omitempty"`
+	upstreamURL      string
+	recovery         map[string]fetchOutcome
 }
 type Fetcher interface {
 	Fetch(context.Context, Operation) (Result, error)
