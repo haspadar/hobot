@@ -206,27 +206,6 @@ func discoveryTone(tone discoveryui.Tone) string {
 	}
 }
 
-// Only method selectors travel to another client. The private report keeps
-// the diagnostic route, captured headers and timing settings.
-type discoveryClientRequest struct {
-	Mode           string  `json:"mode,omitempty"`
-	BrowserMode    string  `json:"browser_mode,omitempty"`
-	TLSFingerprint string  `json:"tls_fingerprint,omitempty"`
-	Request        Request `json:"request"`
-}
-
-func clientRequestForDiscovery(o Operation) discoveryClientRequest {
-	client := discoveryClientRequest{
-		TLSFingerprint: o.TLSFingerprint,
-		Request:        Request{URL: o.Request.URL, Solver: o.Request.Solver},
-	}
-	if o.Mode == "browser" {
-		client.Mode = o.Mode
-		client.BrowserMode = o.BrowserMode
-	}
-	return client
-}
-
 func (t *discoveryTree) printResults(out io.Writer, report discoveryReport) error {
 	var text strings.Builder
 	terminal := discoveryTerminal{color: os.Getenv("NO_COLOR") == ""}
@@ -247,7 +226,7 @@ func (t *discoveryTree) printResults(out io.Writer, report discoveryReport) erro
 		} else {
 			report.Operation = &selected
 		}
-		payload, err := json.MarshalIndent(clientRequestForDiscovery(selected), "", "  ")
+		payload, err := json.MarshalIndent(selected, "", "  ")
 		if err != nil {
 			return err
 		}
