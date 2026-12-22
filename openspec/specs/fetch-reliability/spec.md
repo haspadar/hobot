@@ -240,3 +240,7 @@ The /fetch service SHALL accept serve.forbidden_retries as an integer from 0 thr
 #### Scenario: Preserve bounded execution
 - **WHEN** this requirement applies
 - **THEN** Zero SHALL disable forbidden retries. A single bodyless plain GET/HEAD or initial browser GET MAY retry ordinary 403 before steps and extraction, within the original operation deadline. Explicit retry:false, any retry_policy, solver selection, legacy Cloudflare, request chains, writes, challenges and Cf-Mitigated SHALL exclude this behavior. Every additional attempt SHALL reserve a free compatible endpoint with a previously unused URL from automatic selection or the original named pool. Explicit endpoint and direct routes SHALL remain pinned. No direct fallback SHALL occur. Admission, pacing, cancellation and concurrency SHALL remain enforced. Exhausted alternatives SHALL return the last 403 unchanged.
+
+#### Scenario: Metadata-only browser byte refusals
+- **WHEN** browser base64 receives 403 without challenge headers
+- **THEN** recovery requires a known bounded Content-Length and bounded streamed classification without recognized challenge markers; unknown, oversized, malformed or unreadable bodies prevent replay and returned refusal data remains metadata-only

@@ -197,7 +197,10 @@ func TestForbiddenBrowserBytesChallenge(t *testing.T) {
 			deny := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(403)
 				if body == "ordinary chunked refusal" {
-					w.(http.Flusher).Flush()
+					if err := http.NewResponseController(w).Flush(); err != nil {
+						t.Error(err)
+						return
+					}
 				}
 				_, _ = w.Write([]byte(body))
 			}))

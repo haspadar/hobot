@@ -21,6 +21,11 @@ The /fetch service SHALL accept serve.forbidden_retries as an integer from 0 thr
 
 ## MODIFIED Requirements
 
+
+#### Scenario: Metadata-only browser byte refusals
+- **WHEN** browser base64 receives 403 without challenge headers
+- **THEN** recovery requires a known bounded Content-Length and bounded streamed classification without recognized challenge markers; unknown, oversized, malformed or unreadable bodies prevent replay and returned refusal data remains metadata-only
+
 ### Requirement: Bounded retries preserve operation ownership
 Explicit retry policies SHALL retain one route and overall retry budget.
 
