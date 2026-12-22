@@ -18,7 +18,15 @@ func TestForbiddenAlternateRoutes(t *testing.T) {
 		name, fields string
 		limit, want  int
 	}{
-		{"automatic", "", 2, 3}, {"base64", `,"body_encoding":"base64"`, 2, 3}, {"one retry", "", 1, 2}, {"disabled", "", 0, 1},
+		{"automatic", "", 2, 3},
+		{"override", `,"forbidden_retries":4`, 2, 5},
+		{"override zero", `,"forbidden_retries":0`, 2, 1},
+		{"override server zero", `,"forbidden_retries":4`, 0, 5},
+		{"null", `,"forbidden_retries":null`, 1, 2},
+		{"override pinned", `,"forbidden_retries":4,"proxy":"a"`, 2, 1},
+		{"override pool", `,"forbidden_retries":4,"proxy":"group"`, 2, 2},
+		{"override retry false", `,"forbidden_retries":4,"retry":false`, 2, 1},
+		{"override policy", `,"forbidden_retries":4,"retry_policy":{"attempts":3,"backoff_ms":1}`, 2, 1}, {"base64", `,"body_encoding":"base64"`, 2, 3}, {"one retry", "", 1, 2}, {"disabled", "", 0, 1},
 		{"pinned", `,"proxy":"a"`, 2, 1}, {"pool", `,"proxy":"group"`, 2, 2},
 		{"retry false", `,"retry":false`, 2, 1},
 		{"policy", `,"retry_policy":{"attempts":3,"backoff_ms":1}`, 2, 1},
@@ -26,7 +34,7 @@ func TestForbiddenAlternateRoutes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
 			endpoints := map[string]string{}
-			for _, name := range []string{"a", "b", "c"} {
+			for _, name := range []string{"a", "b", "c", "d", "e"} {
 				proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					calls.Add(1)
 					w.Header().Set("X-Fixture", "refused")
@@ -312,5 +320,17 @@ func TestForbiddenPlainBytesChallenge(t *testing.T) {
 	got := decodeResult(t, postOperation(t, h, `{"body_encoding":"base64","request":{"url":"http://fixture.invalid/page"}}`))
 	if got.Status != 403 {
 		t.Fatalf("result=%+v", got)
+	}
+}
+
+func TestForbiddenOperationValidation(t *testing.T) {
+	for _, value := range []string{"-1", "10", "1.5", "true", `"4"`} {
+		t.Run(value, func(t *testing.T) {
+			h := rotationHandler(t, proxyConfig{})
+			got := postOperation(t, h, `{"request":{"url":"http://fixture.invalid/page"},"forbidden_retries":`+value+`}`)
+			if got.Code != 400 {
+				t.Fatalf("status=%d body=%s", got.Code, got.Body.String())
+			}
+		})
 	}
 }
