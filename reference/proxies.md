@@ -15,7 +15,7 @@ Set `"proxy": "east"` in a `plain` or `browser` operation to use a named endpoin
 `"proxy": "outbound"` to cycle through a pool. Each concurrent `POST /fetch`
 is an independent operation. For example, two callers selecting `outbound`
 can fetch through different endpoints at the same time. An operation keeps
-its endpoint for the full request chain, redirects and automatic retry.
+its endpoint for request chains, redirects and explicit retry policies. Default ordinary 403 recovery may select another unused endpoint in the same pool.
 Chromium applies the endpoint to the isolated browser context, including
 subresources.
 
@@ -29,7 +29,7 @@ or through a pool. Named routes and pools still allow concurrent use.
 For Chromium the selector also skips endpoints with URL credentials.
 If no compatible endpoint is free, the service returns HTTP 503 without
 sending a request. Availability means idle in this service. There is no
-connectivity probe or switch to another endpoint after a refusal.
+connectivity probe. Ordinary 403 recovery is described below.
 The endpoint is released when the operation ends, including failure or cancellation.
 
 To retain the previous transport behavior, send `"proxy": ""`. This is also
@@ -116,3 +116,9 @@ apply: a remote solver with a different exit IP cannot supply an IP-bound
 clearance usable by this service. When a proxy route is selected, that
 route replaces the direct egress for both the solver and the pass-applied source
 request, so the exit IPs match by construction.
+
+## Default forbidden recovery
+
+`serve.forbidden_retries` accepts 0..9 additional retries, default 2; 0 disables recovery. For a single bodyless plain GET/HEAD or initial browser GET, an ordinary 403 may retry after 250ms through a free compatible endpoint whose URL has not been used by this operation. Automatic routing uses configured endpoints; a named pool stays within that pool. Explicit endpoint names and explicit empty routes remain pinned. There is no direct fallback. Exhaustion returns the last 403; without an alternative there is no extra wait.
+
+`retry:false`, any explicit `retry_policy`, POST, request chains, solver selection, legacy Cloudflare, recognized challenges (including decoded plain/base64 refusals up to 4 MiB; larger or malformed encoded refusals prevent replay), any Cf-Mitigated or Retry-After header prevent recovery. Browser recovery starts a fresh context before steps and extraction; steps never replay. Base64 initial GET is supported when the refused body has a known Content-Length within 4 MiB and the configured byte limit, and bounded streaming can classify it as an ordinary refusal. Unknown, oversized or unreadable refusal bodies prevent retry; returned refusal data remains metadata-only. Alternate attempts obey host pacing, capacity, circuit state, global/browser concurrency and the original deadline. A started attempt's failure remains a service error. Other statuses do not gain retries on alternate routes.

@@ -66,3 +66,5 @@ To set an explicit per-host operation limit (20 by default):
 ```sh
 HOBOT_HOST_CONCURRENCY=8 docker compose up --build -d
 ```
+
+`serve.forbidden_retries` is an integer 0..9 (default 2), counting additional ordinary 403 retries through unused allowed endpoints. Zero disables it. It appears in `serve --print-config`; see [routing exclusions](proxies.md#default-forbidden-recovery).

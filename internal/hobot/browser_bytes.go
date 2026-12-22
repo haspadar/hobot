@@ -12,6 +12,7 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/fetch"
+	cdpio "github.com/chromedp/cdproto/io"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
@@ -135,6 +136,11 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 				}
 				paused = active
 				result = pausedBrowserResponse(response)
+				classify, _ := ctx.Value(forbiddenBodyKey{}).(func() bool)
+				if result.Status == http.StatusForbidden && !headerPresent(result.Headers, "Cf-Mitigated") &&
+					!headerPresent(result.Headers, "Retry-After") && sameUpstreamHost(Request{URL: url}, result, nil) && classify != nil && classify() {
+					result.initialForbidden = ordinaryByteRefusal(ctx, active, result, min(limit, maxOutput))
+				}
 				if response.ResponseErrorReason != "" {
 					return Result{}, fmt.Errorf("browser GET failed: %s", response.ResponseErrorReason)
 				}
@@ -253,4 +259,45 @@ func browserByteEventSink(events chan<- any, cancel context.CancelCauseFunc) fun
 			}
 		}
 	}
+}
+
+// Refusal output remains metadata-only. Unknown or oversized bodies cannot
+// establish ordinary refusal safety and therefore never enable route replay.
+func ordinaryByteRefusal(ctx context.Context, id fetch.RequestID, result Result, limit int) (ordinary bool) {
+	length, err := strconv.ParseInt(result.Headers.Get("Content-Length"), 10, 64)
+	if err != nil || length < 0 || length > int64(limit) || headerPresent(result.Headers, "Transfer-Encoding") {
+		return false
+	}
+	if length == 0 {
+		return true
+	}
+	stream, err := chromedp.Call(ctx, fetch.TakeResponseBodyAsStream, fetch.TakeResponseBodyAsStreamParams{RequestID: id})
+	if err != nil {
+		return false
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		if _, closeErr := chromedp.Call(cleanup, cdpio.Close, cdpio.CloseParams{Handle: stream.Stream}); closeErr != nil {
+			ordinary = false
+		}
+	}()
+	var body []byte
+	for len(body) <= limit {
+		chunk, readErr := chromedp.Call(ctx, cdpio.Read, cdpio.ReadParams{Handle: stream.Stream, Size: int64(min(64<<10, limit+1-len(body)))})
+		if readErr != nil {
+			return false
+		}
+		body = append(body, chunk.Data...)
+		if len(body) > limit {
+			return false
+		}
+		if chunk.EOF {
+			return int64(len(body)) == length && !challengeBody(string(body))
+		}
+		if len(chunk.Data) == 0 {
+			return false
+		}
+	}
+	return false
 }

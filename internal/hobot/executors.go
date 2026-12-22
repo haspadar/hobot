@@ -112,6 +112,10 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 		solver:       pass,
 		solvers:      named,
 	}
+	handler.forbiddenRetries = shippedConfiguration().Serve.ForbiddenRetries
+	if config.forbiddenRetries != nil {
+		handler.forbiddenRetries = *config.forbiddenRetries
+	}
 	handler.rotation = newProxyRotation(routes)
 	handler.pools = routes.pools
 	handler.proxies = make(map[string]Fetcher, len(routes.endpoints))

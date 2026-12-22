@@ -33,3 +33,5 @@ For independent concurrent downloads, send a separate operation per item with `r
 ```
 
 The client may send these API calls concurrently; each is one upstream attempt. Alternatively set `retry_policy:{"attempts":1,"backoff_ms":500}` without `retry`. Do not put batch items in `requests`: that field is a sequential chain. Check the API HTTP code separately from the result's upstream status. See [retry control](../../examples/retry-control/).
+
+An ordinary 403 on one safe GET/HEAD may use another free endpoint automatically (two additional attempts by default). A selected pool stays within its members; a named endpoint stays pinned. Set `serve.forbidden_retries` to 0 in a `--config` override to disable this behavior. Explicit `retry:false` or `retry_policy` suppresses this fallback. See [the full exclusions](../../reference/proxies.md#default-forbidden-recovery).

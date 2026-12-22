@@ -30,7 +30,7 @@ is tied to the main document loader. It does not wait for all asynchronous data
 or change how steps and extraction wait; add an explicit `wait_for` when needed.
 HTML/text retain current document status and headers; a later scenario navigation
 still supplies its own document metadata. A captured response retains its own
-metadata. Source 401/403 or Cf-Mitigated remain terminal before steps
+metadata. Source 401/403 or Cf-Mitigated stop before steps; ordinary 403 may first use [default alternate endpoint recovery](proxies.md#default-forbidden-recovery)
 
 The existing `timeout_ms` or policy `overall_timeout_ms` still bounds the whole
 operation. With `retry_policy`, `attempt_timeout_ms` bounds initial navigation

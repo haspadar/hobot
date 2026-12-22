@@ -163,6 +163,7 @@ func browse(ctx context.Context, operation Operation, base64Limit int) (Result, 
 		return result, nil
 	}
 	if result.Status >= http.StatusBadRequest || len(result.Headers.Values("Cf-Mitigated")) != 0 {
+		result.initialForbidden = result.Status == http.StatusForbidden
 		return readPage(ctx, result, ResultSelection{})
 	}
 

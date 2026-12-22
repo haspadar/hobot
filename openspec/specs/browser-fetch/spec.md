@@ -86,8 +86,7 @@ A browser operation with a supplied User-Agent SHALL apply it to network request
 - **THEN** the API rejects the operation before navigation
 
 ### Requirement: Browser proxy routes
-
-A browser operation SHALL be able to select a configured endpoint or pool with `proxy`. Its isolated browser context SHALL use the chosen endpoint for the full operation, including navigation, redirects, and subresources. Routes requiring URL credentials SHALL be rejected for browser operations.
+A browser operation SHALL be able to select a configured endpoint or pool with `proxy`. Each isolated browser context SHALL use its chosen endpoint for navigation, redirects and subresources. Default ordinary 403 recovery MAY create a fresh context on an unused allowed endpoint before any actions. Routes requiring URL credentials SHALL be rejected for browser operations.
 
 #### Scenario: Concurrent operations in one Chromium process
 
@@ -95,7 +94,7 @@ A browser operation SHALL be able to select a configured endpoint or pool with `
 - **THEN** separate browser contexts in the shared process use their respective endpoints simultaneously
 
 ### Requirement: Opt-in initial navigation retries
-Browser operations SHALL accept retry_policy with unchanged bounds and defaults for completed initial GET responses before steps only. A missing policy SHALL preserve one navigation. Navigation errors and timeouts SHALL remain terminal. Successful navigation SHALL permanently end replay eligibility.
+Browser operations SHALL accept retry_policy with unchanged bounds and defaults for completed initial GET responses before steps only. A missing policy SHALL preserve one navigation except for bounded default ordinary 403 retries through unused allowed endpoints. Navigation errors and timeouts SHALL remain terminal. Successful navigation SHALL permanently end replay eligibility.
 
 #### Scenario: Recover before actions
 - **WHEN** a safe initial URL returns 503 then 200 under an explicit policy permitting 503
@@ -118,7 +117,7 @@ Browser operations SHALL accept retry_policy with unchanged bounds and defaults 
 - **THEN** the operation fails without another navigation or scenario actions
 
 ### Requirement: Browser retry resource ownership
-The same browser context, proxy, host lease and overall deadline SHALL cover all attempts and steps. Each additional navigation SHALL pass the shared host pacer. attempt_timeout_ms SHALL cap each navigation attempt, not steps or extraction. A same-document retry fallback SHALL verify the requested URL and initiate reload atomically with respect to page history changes; a changed URL SHALL fail without contacting the changed route.
+Explicit retry policies SHALL use the same browser context, proxy and host lease for all attempts and steps.
 
 #### Scenario: Navigation-only attempt timer
 - **WHEN** initial navigation succeeds within attempt_timeout_ms and steps take longer than that timer
@@ -127,6 +126,10 @@ The same browser context, proxy, host lease and overall deadline SHALL cover all
 #### Scenario: History changes during retry fallback
 - **WHEN** a fragment retry returns no HTTP response and a hashchange handler replaces the current path before fallback reload
 - **THEN** the operation fails without reloading that path, for both load and domcontentloaded readiness
+
+#### Scenario: Preserve bounded execution
+- **WHEN** this requirement applies
+- **THEN** Default ordinary 403 retries MAY use fresh contexts and route leases, preserving the overall deadline. Each additional navigation SHALL pass the shared host pacer. attempt_timeout_ms SHALL cap each navigation attempt, not steps or extraction. A same-document retry fallback SHALL verify the requested URL and initiate reload atomically with respect to page history changes; a changed URL SHALL fail without contacting the changed route.
 
 ### Requirement: Initial navigation readiness
 Browser Operation SHALL accept wait_until with values load and domcontentloaded. Omission SHALL retain load. Other values and use outside browser mode SHALL be rejected. The option SHALL select only the initial GET navigation readiness and SHALL NOT alter step or extraction semantics.
