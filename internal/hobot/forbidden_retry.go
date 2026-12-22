@@ -12,22 +12,48 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 	if delayErr := consumePlainDelay(ctx, &o); delayErr != nil {
 		return Result{}, delayErr
 	}
+	eligible := h.forbiddenEligible(o, route)
+	used := make(map[*proxySlot]bool)
+	remaining := h.forbiddenRetries
+	var pendingName string
+	var pendingRelease func()
+	defer func() {
+		if pendingRelease != nil {
+			pendingRelease()
+		}
+	}()
+	if eligible {
+		used[h.rotation.byName[o.Proxy]] = true
+		if o.Mode == "browser" && o.BodyEncoding == "base64" {
+			ctx = context.WithValue(ctx, forbiddenBodyKey{}, func() bool {
+				if remaining == 0 {
+					return false
+				}
+				if pendingRelease == nil {
+					pendingName, pendingRelease = h.reserveForbidden(o.Mode, route, used)
+				}
+				return pendingRelease != nil
+			})
+		}
+	}
 	result, err := first.Fetch(ctx, o)
-	if h.forbiddenRetries == 0 || h.rotation == nil || o.directRoute ||
-		o.RetryPolicy != nil || (o.Retry.set && !o.Retry.value) ||
-		(!safeRetryOperation(o) && !safeBrowserRetryOperation(o)) ||
-		o.Requests[0].Cloudflare || o.Requests[0].Solver != "" ||
-		(route != "" && h.pools[route] == nil) {
+	if ctx.Err() != nil {
+		return Result{}, ctx.Err()
+	}
+	if !eligible {
 		return result, err
 	}
-	used := map[*proxySlot]bool{h.rotation.byName[o.Proxy]: true}
 	for range h.forbiddenRetries {
 		facts := responseFactsFor(result, err)
 		if err != nil || ctx.Err() != nil || result.Status != http.StatusForbidden || facts.challenge || facts.retryAfter || challengeBody(result.Body) ||
 			!sameUpstreamHost(o.Requests[0], result, err) || (o.Mode == "browser" && !result.initialForbidden) {
 			return result, err
 		}
-		name, release := h.reserveForbidden(o.Mode, route, used)
+		name, release := pendingName, pendingRelease
+		pendingName, pendingRelease = "", nil
+		if release == nil {
+			name, release = h.reserveForbidden(o.Mode, route, used)
+		}
 		if release == nil {
 			return result, err
 		}
@@ -50,8 +76,12 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 			release()
 			return result, err
 		}
+		remaining--
 		nextResult, nextErr := next.Fetch(ctx, o)
 		release()
+		if ctx.Err() != nil {
+			return Result{}, ctx.Err()
+		}
 		result, err = nextResult, nextErr
 	}
 	return result, err
@@ -84,4 +114,14 @@ func (h *FetchHandler) reserveForbidden(mode, route string, used map[*proxySlot]
 		return name, func() { r.mu.Lock(); slot.active--; r.mu.Unlock() }
 	}
 	return "", nil
+}
+
+type forbiddenBodyKey struct{}
+
+func (h *FetchHandler) forbiddenEligible(o Operation, route string) bool {
+	return h.forbiddenRetries > 0 && h.rotation != nil && !o.directRoute &&
+		o.RetryPolicy == nil && (!o.Retry.set || o.Retry.value) &&
+		(safeRetryOperation(o) || safeBrowserRetryOperation(o)) &&
+		!o.Requests[0].Cloudflare && o.Requests[0].Solver == "" &&
+		(route == "" || h.pools[route] != nil)
 }

@@ -136,7 +136,9 @@ func browseBytes(ctx context.Context, url string, limit int) (result Result, err
 				}
 				paused = active
 				result = pausedBrowserResponse(response)
-				if result.Status == http.StatusForbidden && !headerPresent(result.Headers, "Cf-Mitigated") {
+				classify, _ := ctx.Value(forbiddenBodyKey{}).(func() bool)
+				if result.Status == http.StatusForbidden && !headerPresent(result.Headers, "Cf-Mitigated") &&
+					!headerPresent(result.Headers, "Retry-After") && sameUpstreamHost(Request{URL: url}, result, nil) && classify != nil && classify() {
 					result.initialForbidden = ordinaryByteRefusal(ctx, active, result, min(limit, maxOutput))
 				}
 				if response.ResponseErrorReason != "" {

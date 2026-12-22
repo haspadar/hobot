@@ -3,6 +3,7 @@ package hobot
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -217,6 +218,85 @@ func TestForbiddenBrowserBytesChallenge(t *testing.T) {
 			got := decodeResult(t, postOperation(t, h, `{"mode":"browser","body_encoding":"base64","timeout_ms":30000,"request":{"url":"http://fixture.invalid/page"}}`))
 			if got.Status != 403 || got.Body != "" || alternatives.Load() != 0 {
 				t.Fatalf("result=%+v alternatives=%d", got, alternatives.Load())
+			}
+		})
+	}
+}
+
+func TestForbiddenBrowserBytesWithoutRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra string
+		retries     int
+	}{
+		{"no alternative", "", 2}, {"pinned", `,"proxy":"a"`, 2}, {"disabled", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			browser := NewBrowserFetcher(browserExecutable(t), false)
+			defer browser.Close()
+			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(403)
+				_, _ = w.Write([]byte("denied"))
+			}))
+			defer proxy.Close()
+			h := rotationHandler(t, proxyConfig{Proxies: map[string]string{"a": proxy.URL}, forbiddenRetries: &tc.retries})
+			h.browserProxies["a"] = browserProxyFetcher{browser: browser, proxy: proxy.URL}
+			got := decodeResult(t, postOperation(t, h, `{"mode":"browser","body_encoding":"base64","timeout_ms":10000,"request":{"url":"http://fixture.invalid/page"}`+tc.extra+`}`))
+			if got.Status != 403 || got.Body != "" {
+				t.Fatalf("result=%+v", got)
+			}
+		})
+	}
+}
+
+type refusalAdmissionFetcher struct {
+	rotation       *proxyRotation
+	cancel         context.CancelFunc
+	admitted, busy bool
+}
+
+func (f *refusalAdmissionFetcher) Fetch(ctx context.Context, _ Operation) (Result, error) {
+	admission, _ := ctx.Value(forbiddenBodyKey{}).(func() bool)
+	f.admitted = admission != nil && admission()
+	other := Operation{Mode: "browser"}
+	release, err := f.rotation.reserve(&other)
+	f.busy = errors.Is(err, errNoFreeProxy)
+	if release != nil {
+		release()
+	}
+	if f.cancel != nil {
+		f.cancel()
+		return Result{}, context.Canceled
+	}
+	return Result{Status: 403}, nil
+}
+
+func TestForbiddenByteAdmissionReleasesAlternative(t *testing.T) {
+	for _, canceled := range []bool{false, true} {
+		t.Run(fmt.Sprint(canceled), func(t *testing.T) {
+			h := rotationHandler(t, proxyConfig{Proxies: map[string]string{"a": rotationEndpoint(t, "unused"), "b": rotationEndpoint(t, "unused")}})
+			op, err := decodeOperation(strings.NewReader(`{"mode":"browser","body_encoding":"base64","request":{"url":"http://fixture.invalid/page"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			release, err := h.reserveProxy(&op)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			first := &refusalAdmissionFetcher{rotation: h.rotation}
+			if canceled {
+				first.cancel = cancel
+			}
+			_, _ = h.fetchForbidden(ctx, op, "", first)
+			other := Operation{Mode: "browser"}
+			again, err := h.rotation.reserve(&other)
+			if again != nil {
+				defer again()
+			}
+			if !first.admitted || !first.busy || err != nil {
+				t.Fatalf("admitted=%v busy=%v err=%v", first.admitted, first.busy, err)
 			}
 		})
 	}

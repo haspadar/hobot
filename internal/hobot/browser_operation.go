@@ -49,6 +49,9 @@ func newBrowserOperation(caller, browser context.Context, proxy string) *browser
 	if lease, ok := caller.Value(retryLeaseKey{}).(hostLease); ok {
 		work = context.WithValue(work, retryLeaseKey{}, lease)
 	}
+	if admission, ok := caller.Value(forbiddenBodyKey{}).(func() bool); ok {
+		work = context.WithValue(work, forbiddenBodyKey{}, admission)
+	}
 	work = diagnosticBrowserContext(work, caller)
 	operation.ctx = context.WithValue(work, browserOperationKey{}, operation)
 	return operation
