@@ -124,6 +124,28 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C, reta
 - **AND** the private report SHALL keep the portable safe client operation or a separate operation_template with an invalid URL placeholder for a redacted match
 - **AND** machine output and per-attempt copy actions SHALL remain unchanged
 
+### Requirement: Independent solver and source time allowances
+Cloudflare discovery SHALL bound each solver call to 20 seconds and reserve configured attempts, backoffs and the source request timeout under the shared budget and cancellation. The source SHALL receive its request timeout after solving. Replay SHALL export the combined allowance capped at 300000ms only when different from the inherited request timeout; otherwise service defaults apply. Ordinary methods and control fixture deadlines SHALL remain unchanged.
+
+#### Scenario: Solver takes longer than the request timeout
+- **WHEN** a loopback solver succeeds after the request timeout but within its own limit
+- **THEN** discovery can fetch the source with its full request allowance and export a replayable success
+
+#### Scenario: Shared budget expires during solving
+- **WHEN** the shared budget expires or the caller cancels during solver work
+- **THEN** discovery stops solver work and retains the existing stopping reason
+
+#### Scenario: Discovery limits each solver call
+- **WHEN** discovery starts a solver attempt
+- **THEN** the client deadline and the requested solver timeout are 20 seconds or less
+- **AND** the service retains its configured timeout for independently submitted operations
+
+#### Scenario: Solver retries require explicit configuration
+- **WHEN** a solver returns a temporary failure during discovery
+- **THEN** the row ends after one call by default, both directly and through a proxy
+- **AND** diagnose.solver_attempts accepts one to three calls per row independently of service retries
+
+
 ## ADDED Requirements
 
 ### Requirement: Portable discovery operations

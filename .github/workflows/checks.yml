@@ -41,12 +41,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/browser-bin"
           ln -s "$chrome" "$RUNNER_TEMP/browser-bin/google-chrome"
           echo "$RUNNER_TEMP/browser-bin" >> "$GITHUB_PATH"
-      - name: Verify headless Chromium without a display
+      - name: Verify native Chromium identities and capture fallback
         env:
           HOBOT_REQUIRE_CHROME: "1"
         run: |
           time google-chrome --version
-          if ! go test -mod=readonly -count=1 -v ./internal/hobot -run '^TestDiscoveryHeadlessCaptureAndPageIdentity$'; then
+          if ! go test -mod=readonly -count=1 -v ./internal/hobot -run '^(TestDiscoveryCaptureAndNativeBrowserIdentities|TestDiscoveryBrowserStagesKeepNativeHeaders|TestExplicitHeadedCaptureDoesNotFallBack)$'; then
             # Diagnose the installed browser independently of the DevTools pipe.
             timeout 20s google-chrome --headless --no-first-run --no-default-browser-check \
               --user-data-dir="$RUNNER_TEMP/chrome-probe" --dump-dom about:blank
