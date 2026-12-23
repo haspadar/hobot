@@ -51,7 +51,7 @@ The discover CLI SHALL accept URL-only discovery and reject the old command and 
 #### Scenario: Browser headers are enough
 
 - **WHEN** at least one route is eligible
-- **THEN** discovery SHALL intercept and abort a Chromium navigation in the selected mode (headless by default, headed with --headed) before the first source request and reuse its User-Agent and any available Accept and Accept-Language values on plain and fingerprint attempts
+- **THEN** discovery SHALL intercept and abort a Chromium navigation using real headed Chromium when available, with ordinary headless fallback and headed-only capture with --headed before the first source request and reuse its User-Agent and any available Accept and Accept-Language values on plain and fingerprint attempts
 - **AND** if capture fails or the user agent is absent or the Go default, discovery SHALL report headers_unavailable with zero source attempts
 
 #### Scenario: Fingerprint is enough
@@ -505,7 +505,7 @@ At 24 columns the interactive report SHALL retain the HTTP status for each compl
 - **THEN** success and refusal HTTP statuses remain visible and the footer retains a stop hint
 
 ### Requirement: Explicit diagnostic browser mode
-Default container discovery SHALL capture headers headlessly and independently try headless Chromium and headed Chromium on private Xvfb for each eligible route. Browser operations SHALL carry browser_mode set to headless or headed. The API SHALL use that mode for that operation only, reject it outside browser mode, and preserve the service default if omitted. Existing budget, cancellation and unsafe method stops SHALL apply
+Ordinary discovery SHALL prefer real headed header capture, using private Xvfb on Linux when needed, with headless fallback within its deadline. Explicit --headed SHALL remain headed-only. Capture SHALL abort before source transmission. Browser stages SHALL keep native headers. Default container discovery SHALL independently try both modes per eligible route, exporting browser_mode. API mode validation, service defaults, budgets, cancellation and unsafe stops SHALL remain unchanged.
 
 #### Scenario: Default discovery without a display
 - **WHEN** a default container run reaches both browser stages
@@ -558,7 +558,7 @@ Live interactive discovery rows SHALL show aligned method and route columns. Met
 - **AND** wider terminals retain routes, elapsed time and copy hints as space permits
 
 ### Requirement: Safe route labels
-Collapsed interactive rows SHALL omit proxy aliases and endpoints. Solver labels SHALL use bounded safe names with distinct numbered fallbacks. The collapsed proxy summary SHALL contain counts only. Requests, JSON, redirected output, copy actions, colors and native interaction SHALL remain unchanged.
+Collapsed interactive rows SHALL omit proxy aliases and endpoints. Solver labels SHALL use bounded safe names with distinct numbered fallbacks. The collapsed proxy summary SHALL contain counts only. Label formatting SHALL NOT alter request or portable-export semantics, colors or native interaction.
 
 #### Scenario: Solver identity
 - **WHEN** the configured solver name is FlareSolverr or Byparr
@@ -566,7 +566,7 @@ Collapsed interactive rows SHALL omit proxy aliases and endpoints. Solver labels
 - **AND** other names receive stable numbered labels without exposing endpoints
 
 ### Requirement: Independent solver and source time allowances
-Cloudflare discovery SHALL limit each solver call to 20 seconds and reserve the configured diagnostic attempts and intervening backoffs plus the request timeout, while retaining the shared budget and cancellation. The source SHALL receive its request timeout after solving. Ordinary methods, control fixtures and report fields SHALL remain unchanged. Replay SHALL use the combined timeout capped at 300000ms as a total budget shared by solver and source.
+Cloudflare discovery SHALL bound each solver call to 20 seconds and reserve configured attempts, backoffs and the source request timeout under the shared budget and cancellation. The source SHALL receive its request timeout after solving. Replay SHALL export the combined allowance capped at 300000ms only when different from the inherited request timeout; otherwise service defaults apply. Ordinary methods and control fixture deadlines SHALL remain unchanged.
 
 #### Scenario: Solver takes longer than the request timeout
 - **WHEN** a loopback solver succeeds after the request timeout but within its own limit
@@ -658,9 +658,9 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C, reta
 #### Scenario: Copy the selected API operation
 - **WHEN** an eligible match is printed after the terminal is restored
 - **THEN** its JSON SHALL use two-space indentation and terminal syntax colors without line prefixes, remain selectable in scrollback, and contain no color escapes when NO_COLOR is set
-- **AND** the final JSON SHALL equal the selected safe API operation or its redacted template, retaining the proxy alias, captured headers, timeout, retry and method settings when present, without exposing proxy endpoints or credentials
-- **AND** the private report SHALL keep the full safe tested operation or a separate operation_template with an invalid URL placeholder for a redacted match
-- **AND** machine output and per-attempt copy actions SHALL remain unchanged
+- **AND** the final JSON SHALL equal the selected safe API operation or its redacted template, retaining the proxy alias, useful captured headers, browser mode, method and required solver timeout deviations while omitting inherited request_defaults and diagnostic retry suppression, without exposing proxy endpoints or credentials
+- **AND** the private report SHALL keep the portable safe client operation or a separate operation_template with an invalid URL placeholder for a redacted match
+- **AND** machine output and per-attempt copy actions SHALL use the same portable operation contract
 
 ### Requirement: Browser OPTIONS in URL discovery
 URL discovery SHALL permit browser OPTIONS requests, including CORS preflights. It SHALL independently check each following request without expanding the initial GET or non-browser method policy.
@@ -686,3 +686,19 @@ For a plain HTTP operation without a named proxy, solver or TLS profile, discove
 
 - **WHEN** NO_PROXY excludes the source from proxying
 - **THEN** ordinary plain discovery and replay in the same environment both contact the source directly
+
+### Requirement: Portable discovery operations
+All new discovery exports SHALL omit inherited request_defaults and diagnostic retry:false across stdout, clipboard, curl, report operations and templates. Required deviations, routes, modes, methods and safe headers SHALL remain. Clients SHALL inherit normal service defaults and retries. Diagnostic execution, ordinary fetch serialization of explicit values, redaction and pre-existing report files SHALL remain unchanged.
+
+#### Scenario: Configured diagnostic defaults
+- **WHEN** discovery succeeds with custom request_defaults
+- **THEN** every exported client operation omits timeout_ms and idle_timeout_ms inherited from those defaults and diagnostic retry:false
+- **AND** JSON decoding and remarshal does not reintroduce omitted fields
+
+#### Scenario: Solver allowance
+- **WHEN** a solver success requires a combined allowance different from the inherited request timeout
+- **THEN** its portable operation retains that timeout deviation while omitting idle timeout and diagnostic retry suppression
+
+#### Scenario: Existing explicit user operation
+- **WHEN** a client serializes an ordinary operation with explicit retry:false or explicit timing values
+- **THEN** those values remain unchanged

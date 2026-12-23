@@ -364,7 +364,7 @@ def main():
             assert payload["request"]["url"] == source + "/early", payload
             assert report_path.stat().st_mode & 0o077 == 0
             tested = json.loads(report_path.read_text())["report"]["operation"]
-            assert tested["mode"] == "plain" and tested["timeout_ms"] == 10000, tested
+            assert tested["mode"] == "plain" and not {"timeout_ms", "idle_timeout_ms", "retry"}.intersection(tested), tested
             assert payload == tested, (payload, tested)
             assert payload["request"]["headers"]["User-Agent"], payload
             Fixture.sequence = 0

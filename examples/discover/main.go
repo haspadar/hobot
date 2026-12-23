@@ -41,7 +41,7 @@ func run() error {
 		args = append(args, "--json")
 	}
 	command := exec.Command(*binary, args...)
-	command.Env = append(os.Environ(), "HOME="+directory, "XDG_CONFIG_HOME="+directory, "AppData="+directory)
+	command.Env = append(os.Environ(), "HOME="+directory, "XDG_CONFIG_HOME="+directory, "AppData="+directory, "TMPDIR="+directory, "HOBOT_REPORT_DIR="+directory)
 	command.Stdin = os.Stdin
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr

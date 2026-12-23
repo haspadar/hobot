@@ -109,7 +109,11 @@ func TestDiscoveryReplayTimeoutBoundaries(t *testing.T) {
 			if report.Operation == nil {
 				t.Fatalf("report=%+v", report)
 			}
-			if report.Operation.TimeoutMS != min(300000, timeout+20000) {
+			want := min(300000, timeout+20000)
+			if want == timeout {
+				want = 0
+			}
+			if report.Operation.TimeoutMS != want {
 				t.Fatalf("timeout=%d", report.Operation.TimeoutMS)
 			}
 			if _, err := prepareOperation(*report.Operation); err != nil {

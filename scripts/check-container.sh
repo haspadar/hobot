@@ -97,7 +97,10 @@ jq -e '.method == "plain" and (.attempts | map(.method) ==
     (.attempts[4:6] | map(.operation.request.solver) == ["flaresolverr","byparr"]) and
     (.attempts[4:6] | all(.operation.tls_fingerprint == "chrome_154")) and
     (.attempts[6:] | map(.operation.browser_mode) == ["headless","headed"]) and
-    (.operation.request.headers["User-Agent"] | contains("HeadlessChrome/"))' "$fixture/report.json"
+    (.operation.request.headers["User-Agent"] | contains("Chrome/") and (contains("HeadlessChrome/") | not)) and
+    (.attempts[6:] | all(.operation.request.headers == null)) and
+    (.attempts | all(.operation | has("retry") or has("idle_timeout_ms") | not)) and
+    (.operation | has("timeout_ms") | not)' "$fixture/report.json"
 for mode in headless headed; do
     jq -ce --arg mode "$mode" '.attempts[].operation | select(.browser_mode == $mode) |
         .result = {"type":"text","selector":"#identity"}' "$fixture/report.json" |
