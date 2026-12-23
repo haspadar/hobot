@@ -67,10 +67,12 @@ func (t *diagnosticTrace) challenge(body string) bool {
 	defer t.mu.Unlock()
 	return t.refused
 }
-func (t *diagnosticTrace) stopped() bool {
+
+// unsafeMethodBlocked governs request admission; refusal is classification only.
+func (t *diagnosticTrace) unsafeMethodBlocked() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.refused || t.unsafe
+	return t.unsafe
 }
 
 type diagnosticTransport struct {
@@ -82,8 +84,8 @@ func (t diagnosticTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if !safeDiagnosticMethod(req.Method) {
 		return nil, errDiagnosticUnsafe
 	}
-	if t.trace.stopped() {
-		return nil, errDiagnosticRefusal
+	if t.trace.unsafeMethodBlocked() {
+		return nil, errDiagnosticUnsafe
 	}
 	diagnosticPhase(req.Context(), "network")
 	response, err := t.next.RoundTrip(req)
