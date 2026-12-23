@@ -101,7 +101,7 @@ func TestTimerAndCompletedRowsShareColumns(t *testing.T) {
 	v, screen := startTestView(t)
 	for _, width := range []int{60, 80, 100, 240} {
 		screen.SetSize(width, 20)
-		block := Block{ID: "active", Ordinal: 1, Method: "HTTP + Solver", Route: "proxy 1 + FlareSolverr", Started: time.Now().Add(-2 * time.Second), SolverAttempt: 2, SolverTotal: 3, JSON: `{"mode":"plain"}`}
+		block := Block{ID: "active", Ordinal: 1, Method: "HTTP + Solver", Route: "proxy 1 + FlareSolverr", Started: time.Now().Add(-2 * time.Second), SolverAttempt: 2, SolverTotal: 3}
 		m := Model{Total: 24, Attempts: []Block{block}}
 		v.Update(m)
 		v.app.QueueUpdateDraw(func() { v.width = width })
@@ -115,6 +115,7 @@ func TestTimerAndCompletedRowsShareColumns(t *testing.T) {
 			}
 		})
 		block.Started = time.Time{}
+		block.JSON = `{"mode":"plain"}`
 		block.Verdict = "200 Matched"
 		block.Elapsed = 3 * time.Second
 		m.Attempts = []Block{block}
