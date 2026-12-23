@@ -372,7 +372,7 @@ func AttemptLabel(b Block, total, width int) string {
 			}
 			return strings.TrimRight(attemptCell(method, available-uniseg.StringWidth(suffix)-1), " ") + " " + suffix
 		}
-		if b.SolverTotal > 0 {
+		if b.SolverTotal > 0 && width >= 56 {
 			progress = "try " + progress
 		}
 		b.Verdict = progress

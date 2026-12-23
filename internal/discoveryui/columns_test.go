@@ -88,6 +88,15 @@ func TestAttemptTruncationPreservesGraphemes(t *testing.T) {
 	}
 }
 
+func TestNarrowSolverKeepsProgressAndTimer(t *testing.T) {
+	for _, width := range []int{24, 32, 40, 50, 55} {
+		label := AttemptLabel(Block{Method: "HTTP + Solver", Route: "proxy 1 + FlareSolverr", Started: time.Now(), SolverAttempt: 2, SolverTotal: 3, Elapsed: 8 * time.Second}, 24, width)
+		if !strings.Contains(label, "2/3") || !strings.HasSuffix(label, "8.0s") || uniseg.StringWidth(label) > width-6 {
+			t.Errorf("progress lost at %d: %q", width, label)
+		}
+	}
+}
+
 func TestTimerAndCompletedRowsShareColumns(t *testing.T) {
 	v, screen := startTestView(t)
 	for _, width := range []int{60, 80, 100, 240} {
