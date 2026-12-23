@@ -49,8 +49,17 @@ func virtualDisplay(ctx context.Context) ([]string, func(), error) {
 }
 
 func (r *diagnosticRun) captureBrowserHeaders(ctx context.Context, target string) (map[string]string, error) {
-	// Headless Chromium never acquires a display or falls back to headed.
 	if !r.headed {
+		// Capture identity independently of the browser ladder. Never use these
+		// headed headers to override a headless navigation (or vice versa).
+		capture := diagnosticRun{headed: true}
+		headers, err := capture.captureBrowserHeaders(ctx, target)
+		if capture.closeDisplay != nil {
+			capture.closeDisplay()
+		}
+		if err == nil || ctx.Err() != nil {
+			return headers, err
+		}
 		browser := diagnosticChromium("", false)
 		defer browser.Close()
 		return browser.captureDocumentHeaders(ctx, target)

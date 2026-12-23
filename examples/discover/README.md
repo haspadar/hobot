@@ -7,7 +7,7 @@ go run ./examples/discover -hobot /tmp/hobot -json
 go run ./examples/discover -hobot /tmp/hobot
 ```
 
-The recipe starts a read-only loopback fixture and runs discovery with an isolated user configuration and solvers disabled, so it contacts only that fixture. Add `-javascript` to require browser rendering for the content check. Chromium is required; discovery defaults to headless without a display or Xvfb
+The recipe starts a read-only loopback fixture and runs discovery with an isolated user configuration and solvers disabled, so it contacts only that fixture. Add `-javascript` to require browser rendering for the content check. Chromium is required; header capture falls back to headless without a working display or Xvfb
 
 ## Guide for agents
 
@@ -17,13 +17,15 @@ hobot discover https://example.com/ --contains 'Example Domain' --json
 
 Use `hobot discover <url> [options]`; options can precede or follow the URL. The legacy `--url <url>` and `--url=<url>` forms remain supported. Missing targets, extra addresses and mixing forms are rejected without printing supplied values. `--help` and `--print-config` do not require a URL
 
-Discovery captures ordinary headers from a Chromium navigation in the selected mode (headless by default) aborted before contacting the source. It then tries every eligible route for plain, TLS fingerprint, each configured Cloudflare solver in order, and browser. It continues after success, refusal, mismatch and transport failure. Unreachable routes are skipped after a connection failure. Solvers run on eligible proxy routes and direct; browser excludes credentialed proxies. No successful method shortens the search, including when every proxy probe failed and direct_last permits direct
+Discovery prefers real headed Chromium headers, using private Xvfb on Linux when needed, and falls back to native headless capture if unavailable. Capture aborts before contacting the source. It then tries every eligible route for plain, TLS fingerprint, each configured Cloudflare solver in order, and browser. It continues after success, refusal, mismatch and transport failure. Unreachable routes are skipped after a connection failure. Solvers run on eligible proxy routes and direct; browser excludes credentialed proxies. No successful method shortens the search, including when every proxy probe failed and direct_last permits direct
 
 Success requires nonempty matching 2xx content without a challenge. During discovery, press `s` or click Skip to skip the current row and its retries. Expand a safe matching HTTP 200 row to inspect JSON or press `j` to copy it. On completion or Ctrl+C the terminal shows the preferred API operation when available and the latest report path. Proxied matches take precedence over direct matches. See [interactive discovery](../../reference/cli.md) for the selection order and report storage.
 
 Redirected default output retains only proxy count, matching methods and stop reason. Add `-v` for the previous ordered attempt progress, safe routes, source status and outcomes, or `-vv` for full safe details and runnable serve curl commands. Redirected output contains no terminal controls and redirected stdin is never captured. JSON always lists every started attempt in order and each successful replayable attempt's Operation and command (`operation` and `command` on the attempt), even with `-v` or `-vv`, without writing local records. The top-level method and operation describe the first success for compatibility. Failed attempts have no command. A completed run exits zero if any method succeeded; budget, cancellation or an unsafe method stop remains nonzero even after an earlier success. Text reports actual failure counts, so three timeouts without responses say `3 attempts timed out` rather than claiming a content mismatch; the JSON `no_match` stop code remains stable
 
 JSON and `-vv` curl commands post to `http://127.0.0.1:3030/fetch` and require `hobot serve` with compatible named proxies and solver configuration. A solver success exports a plain Operation with `request.solver` set to the selected configured alias. JSON and curl preserve that choice; the receiving service must configure that alias, and rejects unknown names.
+
+All client exports omit inherited `timeout_ms` and `idle_timeout_ms` (including `request_defaults` from a file) and diagnostic `retry: false`, so replay uses normal service defaults and retries. Solver exports retain a combined timeout only when it differs from the inherited request timeout. Direct operations retain `proxy: ""`; named routes, safe headers, methods and browser modes remain. Ordinary user-supplied values and old reports are unchanged
 
 Reports omit bodies, cookies, raw errors and URL query/fragment values. A redacted URL cannot be copied. Avoid secrets in URLs or ordinary headers: name filtering cannot detect arbitrary secrets
 
@@ -64,3 +66,5 @@ Use inline `proxies` or an absolute `diagnose.proxy_config` legacy proxy file, n
 For deliberate headed diagnostics, use `hobot discover <url> --headed`. Both header capture and browser attempts then use headed Chromium; Linux needs a display or Xvfb. Headless preserves its real User-Agent and page JavaScript identity and may receive different content or refusals. Serve has an independent headed setting
 
 Interactive attempt rows separate the method (HTTP, TLS profile, Solver or Chromium) from the route (direct, proxy number, safe solver name, or a proxy-plus-solver pair). Proxy numbers stay stable throughout the run, including skipped routes. Expand an attempt or Proxies to see its proxy alias; endpoints never appear in rows. Solver rows use FlareSolverr or Byparr, with numbered fallbacks for other names. Expanded details explain the method and Cloudflare solver role. Narrow terminals prioritize status and method; routes, elapsed time and c/j hints appear as space permits. The same columns remain after closing the interactive report. JSON and redirected output retain their existing contract
+
+Header capture is independent of browser stages: headless and headed navigations keep their own native network and JavaScript identities. Captured headers are reused only by plain transports, never across browser modes

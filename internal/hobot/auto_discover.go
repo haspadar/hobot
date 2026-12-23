@@ -136,7 +136,7 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 			seen[candidateKey] = true
 			transport, operation := discoveryOperation(stage.method, route, target)
 			defaults.apply(&operation)
-			if transport != "flaresolverr" && (stage.method != "browser_headed" || r.headed) {
+			if operation.Mode == "plain" && transport != "flaresolverr" {
 				operation.Request.Headers = headers
 			}
 			if operation.Mode == "plain" {
@@ -372,9 +372,12 @@ func (r diagnosticRun) discoverStage(ctx context.Context, method, transport stri
 	if transport == "flaresolverr" {
 		return discoveryReport{Method: method}
 	}
-	public := diagnosticPublicOperation(operation)
+	public := discoveryPublicOperation(operation)
 	if transport == "cloudflare" {
-		public.TimeoutMS = min(300000, int(r.discoveryAttemptTimeout(transport, operation)/time.Millisecond))
+		timeout := min(300000, int(r.discoveryAttemptTimeout(transport, operation)/time.Millisecond))
+		if timeout != operation.TimeoutMS {
+			public.TimeoutMS = timeout
+		}
 	}
 	item.Operation = &public
 	redacted := public.Request.URL != operation.Request.URL

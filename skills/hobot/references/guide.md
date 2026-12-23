@@ -31,6 +31,10 @@ URL discovery keeps the initial request GET and allows page-initiated POST reque
 
 ## Browser modes
 
-Default Linux Docker discovery captures headers headlessly, then independently tests headless (`method: "browser"`) and headed (`method: "browser_headed"`) Chromium on every eligible route after HTTP, TLS and both solver groups. Each headed Linux attempt uses a separate private Xvfb; display startup failure fails the attempt without headless fallback. Native discovery outside Linux defaults to headless only. Explicit `--headed` preserves headed capture and headed-only testing
+Ordinary discovery prefers actual headed Chromium header capture (private Xvfb on Linux), with native headless fallback if unavailable. Capture aborts before source transmission. Default Linux Docker discovery independently tests headless (`method: "browser"`) and headed (`method: "browser_headed"`) Chromium on every eligible route after HTTP, TLS and both solver groups. Each headed Linux attempt uses a separate private Xvfb; display startup failure fails the attempt without headless fallback. Native browser stages outside Linux default to headless only. Explicit `--headed` preserves headed capture and headed-only testing
 
 Keep the exported `browser_mode` in replay operations. It accepts only `headless` and `headed`, requires `mode: "browser"` and affects only that operation. Omission preserves the service setting; null, empty strings and unknown values are errors. Otherwise equal routes prefer headless over headed
+
+Header capture is independent of browser stages: headless and headed navigations keep their own native network and JavaScript identities. Captured headers are reused only by plain transports, never across browser modes
+
+Client JSON, clipboard, curl, report operations and templates omit inherited request defaults and diagnostic `retry: false`, so replay inherits ordinary service retries and timeouts. Keep required solver timeout deviations and explicit direct or named proxy routes
