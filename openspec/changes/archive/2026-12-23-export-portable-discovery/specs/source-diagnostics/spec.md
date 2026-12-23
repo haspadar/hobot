@@ -122,7 +122,7 @@ Foreground discovery SHALL return automatically after completion or Ctrl+C, reta
 - **THEN** its JSON SHALL use two-space indentation and terminal syntax colors without line prefixes, remain selectable in scrollback, and contain no color escapes when NO_COLOR is set
 - **AND** the final JSON SHALL equal the selected safe API operation or its redacted template, retaining the proxy alias, useful captured headers, browser mode, method and required solver timeout deviations while omitting inherited request_defaults and diagnostic retry suppression, without exposing proxy endpoints or credentials
 - **AND** the private report SHALL keep the portable safe client operation or a separate operation_template with an invalid URL placeholder for a redacted match
-- **AND** machine output and per-attempt copy actions SHALL remain unchanged
+- **AND** machine output and per-attempt copy actions SHALL use the same portable operation contract
 
 ### Requirement: Independent solver and source time allowances
 Cloudflare discovery SHALL bound each solver call to 20 seconds and reserve configured attempts, backoffs and the source request timeout under the shared budget and cancellation. The source SHALL receive its request timeout after solving. Replay SHALL export the combined allowance capped at 300000ms only when different from the inherited request timeout; otherwise service defaults apply. Ordinary methods and control fixture deadlines SHALL remain unchanged.
@@ -144,6 +144,15 @@ Cloudflare discovery SHALL bound each solver call to 20 seconds and reserve conf
 - **WHEN** a solver returns a temporary failure during discovery
 - **THEN** the row ends after one call by default, both directly and through a proxy
 - **AND** diagnose.solver_attempts accepts one to three calls per row independently of service retries
+
+
+### Requirement: Safe route labels
+Collapsed interactive rows SHALL omit proxy aliases and endpoints. Solver labels SHALL use bounded safe names with distinct numbered fallbacks. The collapsed proxy summary SHALL contain counts only. Label formatting SHALL NOT alter request or portable-export semantics, colors or native interaction.
+
+#### Scenario: Solver identity
+- **WHEN** the configured solver name is FlareSolverr or Byparr
+- **THEN** the row shows that safe name beside Solver
+- **AND** other names receive stable numbered labels without exposing endpoints
 
 
 ## ADDED Requirements
