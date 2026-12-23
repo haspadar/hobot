@@ -13,6 +13,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
+	"github.com/rivo/uniseg"
 )
 
 // Tone is a semantic verdict, independent of terminal colors.
@@ -252,7 +253,7 @@ func (v *View) details(n *tview.TreeNode, block Block) {
 	}
 	n.SetTextStyle(tcell.StyleDefault.Foreground(color))
 	v.labels[n] = block.Label
-	if block.JSON != "" && tview.TaggedStringWidth(block.Label)+16 <= v.width-6 {
+	if block.JSON != "" && uniseg.StringWidth(block.Label)+8 <= v.width-6 {
 		hint := "  j JSON"
 
 		v.labels[n] += hint
@@ -364,34 +365,48 @@ func AttemptLabel(b Block, total, width int) string {
 			if method == "Chromium" {
 				method = "Chr"
 			}
-			return fmt.Sprintf("%s %s %.1fs", method, progress, b.Elapsed.Seconds())
-		}
-		if width < 56 {
-			return fmt.Sprintf("%s %.1fs  %s %s", progress, b.Elapsed.Seconds(), method, b.Route)
+			suffix := fmt.Sprintf("%s %.1fs", progress, b.Elapsed.Seconds())
+			available := max(0, width-6)
+			if uniseg.StringWidth(suffix)+2 > available {
+				return attemptCell(suffix, available)
+			}
+			return strings.TrimRight(attemptCell(method, available-uniseg.StringWidth(suffix)-1), " ") + " " + suffix
 		}
 		if b.SolverTotal > 0 {
 			progress = "try " + progress
 		}
 		b.Verdict = progress
-		if width < 70+2*(digits-2) {
-			b.Verdict = fmt.Sprintf("%s  %.1fs", progress, b.Elapsed.Seconds())
-		}
 	}
-	if width >= 78+2*(digits-2) {
-		return fmt.Sprintf("%*d/%-*d  %-17s  %-12s  %-25s %5.1fs", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict, b.Elapsed.Seconds())
+	available := max(0, width-6)
+	// Leave room for the optional JSON hint without changing columns per row.
+	if width >= 90+2*(digits-2) {
+		available -= 8
 	}
-	if width >= 70+2*(digits-2) {
-		return fmt.Sprintf("%*d/%-*d %-11s %-12s %-25s %5.1fs", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict, b.Elapsed.Seconds())
-	}
-	if width >= 62+2*(digits-2) {
-		return fmt.Sprintf("%*d/%-*d %-11s %-12s %-25s", digits, b.Ordinal, digits, total, b.Method, b.Route, b.Verdict)
-	}
+	elapsed := fmt.Sprintf("%5.1fs", b.Elapsed.Seconds())
+	timeWidth := uniseg.StringWidth(elapsed)
 	if width >= 56 {
-		return fmt.Sprintf("%-11s %-12s %-25s", b.Method, b.Route, b.Verdict)
+		gap, methodWidth := " ", 11
+		if width >= 78+2*(digits-2) {
+			gap, methodWidth = "  ", 17
+		}
+		prefix := ""
+		if width >= 62+2*(digits-2) {
+			prefix = fmt.Sprintf("%*d/%-*d%s", digits, b.Ordinal, digits, total, gap)
+		}
+		prefix += attemptCell(b.Method, methodWidth) + gap
+		// Cap the table once route and verdict fit; extra terminal space should
+		// not pull the timer away from the result.
+		available = min(available, uniseg.StringWidth(prefix)+27+len(gap)+25+1+6)
+		remaining := available - uniseg.StringWidth(prefix) - len(gap) - 1 - 6
+		routeWidth := max(0, min(27, remaining-21))
+		verdictWidth := max(0, remaining-routeWidth-(timeWidth-6))
+		return prefix + attemptCell(b.Route, routeWidth) + gap + attemptCell(b.Verdict, verdictWidth) + " " + elapsed
 	}
 	if width >= 40 {
 		status, _, _ := strings.Cut(b.Verdict, " ")
-		return fmt.Sprintf("%-7s %-11s %s", status, b.Method, b.Route)
+		prefix := attemptCell(status, 7) + " " + attemptCell(b.Method, 11) + " "
+		routeWidth := max(0, available-uniseg.StringWidth(prefix)-1-timeWidth)
+		return prefix + attemptCell(b.Route, routeWidth) + " " + elapsed
 	}
 	// Status comes first when the tree indentation consumes most of the width.
 	status, verdict, _ := strings.Cut(b.Verdict, " ")
@@ -400,11 +415,37 @@ func AttemptLabel(b Block, total, width int) string {
 		method = "TLS"
 	}
 	label := status + " " + method
-	available := max(0, width-6)
-	if verdict != "" && tview.TaggedStringWidth(label)+1+tview.TaggedStringWidth(verdict) <= available {
+	if verdict != "" && uniseg.StringWidth(label)+1+uniseg.StringWidth(verdict) <= available {
 		label += " " + verdict
 	}
-	return label
+	if uniseg.StringWidth(label)+1+timeWidth <= available {
+		label += " " + elapsed
+	}
+	return strings.TrimRight(attemptCell(label, available), " ")
+}
+
+// attemptCell pads or truncates safe plain text by terminal cells, preserving
+// grapheme clusters such as combining marks, wide characters and emoji.
+func attemptCell(text string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if size := uniseg.StringWidth(text); size <= width {
+		return text + strings.Repeat(" ", width-size)
+	}
+	var out strings.Builder
+	used := 0
+	clusters := uniseg.NewGraphemes(text)
+	for clusters.Next() {
+		if used+clusters.Width() > width-1 {
+			break
+		}
+		out.WriteString(clusters.Str())
+		used += clusters.Width()
+	}
+	out.WriteString("…")
+	out.WriteString(strings.Repeat(" ", width-used-1))
+	return out.String()
 }
 
 func prettyJSON(value string) string {

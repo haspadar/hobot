@@ -2,6 +2,7 @@ package discoveryui
 
 import (
 	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/uniseg"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,7 @@ func TestRouteColumnsAlignAcrossMethods(t *testing.T) {
 				t.Fatalf("width %d: route moved: %q", width, label)
 			}
 			column = current
-			if len(label) > width-6 {
+			if uniseg.StringWidth(label) > width-6 {
 				t.Fatalf("width %d exceeded: %q", width, label)
 			}
 		}
