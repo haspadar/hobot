@@ -45,7 +45,7 @@ func diagnosticBrowser(ctx context.Context) error {
 			// The operation waits for asynchronous CDP calls before returning.
 			browserOperationFrom(ctx).Go(func() {
 				allowed := safeDiagnosticMethod(e.Request.Method) || (trace.allowPageMethods && (e.Request.Method == http.MethodOptions || e.Request.Method == http.MethodPost))
-				if !allowed || trace.stopped() {
+				if !allowed || trace.unsafeMethodBlocked() {
 					trace.mu.Lock()
 					if !allowed {
 						trace.unsafe = true
@@ -78,7 +78,7 @@ func diagnosticBrowserPage(ctx context.Context, result Result) error {
 	if trace.challenge(page.Body) {
 		return errDiagnosticRefusal
 	}
-	if trace.stopped() {
+	if trace.unsafeMethodBlocked() {
 		return errDiagnosticUnsafe
 	}
 	return nil
