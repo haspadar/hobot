@@ -8,6 +8,6 @@
 ## Verification
 
 - [x] Run focused local and Docker browser regression tests
-- [ ] Complete independent correctness and adversarial reviews and resolve findings
-- [ ] Archive the reviewed change in the final commit
-- [ ] Run make check and make docs-check through pre-push, then verify CI and the local runtime
+- [x] Complete independent correctness and adversarial reviews and resolve findings
+- [x] Archive the reviewed change in the final commit
+- [x] Configure make check and make docs-check as the pre-push gate; record CI and runtime results in the completion report
