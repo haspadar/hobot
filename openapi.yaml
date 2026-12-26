@@ -447,6 +447,148 @@
           }
         }
       }
+    },
+    "/discover": {
+      "post": {
+        "operationId": "discoverHTTP",
+        "summary": "Discover matching plain HTTP routes synchronously",
+        "description": "Uses only the running service profile. Captures Chromium headers without source transmission, then tries plain candidates, confirmed redirects and CLI content checks. No solver or browser navigation candidates, CLI invocation or report files. Shared operation, Chromium, host and proxy limits apply. direct_last and proxy_limit follow CLI selection; absent effective proxy_limit selects direct only. Route-local failures do not discard completed routes. Superseded attempts do not count. Complete nonmatches return an empty array and false. Capture, shared admission, complete infrastructure failure, budget and cancellation return sanitized errors. Client deadlines must allow the configured diagnose.budget (up to 30 minutes).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoveryRequest"
+              },
+              "examples": {
+                "minimal": {
+                  "value": {
+                    "url": "https://example.org/"
+                  }
+                },
+                "filtered": {
+                  "value": {
+                    "url": "https://example.org/",
+                    "transport": "http",
+                    "proxy_limit": 0,
+                    "contains": "Example",
+                    "matches": "Example"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completed HTTP discovery, including no matches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryResponse"
+                },
+                "examples": {
+                  "matched": {
+                    "value": {
+                      "proxies": [
+                        "east",
+                        "west"
+                      ],
+                      "direct": true
+                    }
+                  },
+                  "none": {
+                    "value": {
+                      "proxies": [],
+                      "direct": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request rejected before I/O",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "POST required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 1 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "JSON content type required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Cannot set response deadline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Capture, all route transports or cancellation prevented completion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service capacity exhausted or no responsive routes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Diagnostic budget or all route deadlines exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1797,6 +1939,63 @@
             "minLength": 1,
             "maxLength": 1024,
             "description": "Nonempty unanchored RE2 matches only: no boundary assertions or nullable patterns. At most 4096 compiled instructions; shared 16777216 instruction-rune search budget including repeated reads and per-read cancellation. Limits fail atomically"
+          }
+        }
+      },
+      "DiscoveryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https?://",
+            "description": "Authorized HTTP(S) URL without credentials or sensitive parameters"
+          },
+          "transport": {
+            "type": "string",
+            "const": "http",
+            "default": "http"
+          },
+          "proxy_limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 256,
+            "description": "Omission inherits service diagnose.proxy_limit; zero selects all responsive distinct proxies"
+          },
+          "contains": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Case-sensitive substring required in the body"
+          },
+          "matches": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Go regexp required to match the body; AND with contains"
+          }
+        }
+      },
+      "DiscoveryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "proxies",
+          "direct"
+        ],
+        "properties": {
+          "proxies": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            }
+          },
+          "direct": {
+            "type": "boolean"
           }
         }
       }

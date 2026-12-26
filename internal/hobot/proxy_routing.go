@@ -16,6 +16,7 @@ import (
 )
 
 type proxyConfig struct {
+	discovery          *diagnoseConfiguration
 	forbiddenRetries   *int
 	browserBase64Limit int
 	requestDefaults    *requestDefaults

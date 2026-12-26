@@ -9,6 +9,7 @@ import (
 )
 
 type diagnosticRun struct {
+	plainFetch       func(context.Context, Operation, *diagnosticTrace) (Result, error)
 	httpOnly         bool
 	dependencyErrors map[string]error
 	observer         discoveryObserver
@@ -79,6 +80,9 @@ func (r diagnosticRun) fetch(ctx context.Context, c diagnosticCase, trace *diagn
 			return Result{}, errors.New("solver is unavailable")
 		}
 		return r.sourceFetch(ctx, o, trace, c.solverURL, endpoint)
+	}
+	if r.plainFetch != nil {
+		return r.plainFetch(ctx, o, trace)
 	}
 	return r.sourceFetch(ctx, o, trace, "", endpoint)
 }

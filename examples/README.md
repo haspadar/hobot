@@ -8,6 +8,7 @@ Run commands from the repository root. Replace `.invalid` URLs with authorized t
 
 | I have… | Use |
 | --- | --- |
+| HTTP route discovery from an application | [POST /discover](discover-http/) |
 | An unknown source | [Discover all working methods](discover/) |
 | A verified Operation | [Send JSON from Go](fetch-go/) |
 | HTML already in memory | [POST /extract](html-extraction/extract-request.json) → [expected JSON](html-extraction/expected.json) |

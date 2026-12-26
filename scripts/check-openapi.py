@@ -23,7 +23,7 @@ def check_examples(media):
 
 
 requests = {}
-for endpoint in ("/fetch", "/extract"):
+for endpoint in ("/fetch", "/extract", "/discover"):
     operation = document["paths"][endpoint]["post"]
     request = operation["requestBody"]["content"]["application/json"]
     requests[endpoint] = validator(request)
@@ -32,7 +32,7 @@ for endpoint in ("/fetch", "/extract"):
         check_examples(response["content"]["application/json"])
 
 for path in Path("examples").glob("*/*request.json"):
-    endpoint = "/extract" if path.name == "extract-request.json" else "/fetch"
+    endpoint = {"extract-request.json": "/extract", "discover-request.json": "/discover"}.get(path.name, "/fetch")
     requests[endpoint].validate(json.loads(path.read_bytes()))
 
 # Per-operation browser mode must remain replayable without changing service defaults.

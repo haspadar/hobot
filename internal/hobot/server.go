@@ -24,17 +24,20 @@ type FetchHandler struct {
 	rotation       *proxyRotation
 	slots          chan struct{}
 
-	routes       proxyRoutes
-	policy       *hostPolicy
-	base64Limit  int
-	fingerprints *fingerprintPool
-	solver       *cachedPass
-	solvers      map[string]*cachedPass
+	routes           proxyRoutes
+	policy           *hostPolicy
+	base64Limit      int
+	fingerprints     *fingerprintPool
+	discovery        *diagnoseConfiguration
+	discoveryCapture func(context.Context, string) (map[string]string, error)
+	discoverySlots   chan struct{}
+	solver           *cachedPass
+	solvers          map[string]*cachedPass
 }
 
 func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.URL.Path != "/fetch" && r.URL.Path != "/extract" {
+	if r.URL.Path != "/fetch" && r.URL.Path != "/extract" && r.URL.Path != "/discover" {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -46,6 +49,11 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "application/json required")
+		return
+	}
+
+	if r.URL.Path == "/discover" {
+		h.serveDiscovery(w, r)
 		return
 	}
 

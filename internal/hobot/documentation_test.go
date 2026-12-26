@@ -21,6 +21,12 @@ func readExample(t *testing.T, path string) []byte {
 
 func checkPublishedRequest(t *testing.T, endpoint string, data []byte) {
 	t.Helper()
+	if endpoint == "/discover" {
+		if _, _, err := decodeDiscovery(bytes.NewReader(data)); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	if endpoint == "/fetch" {
 		if _, err := decodeOperation(bytes.NewReader(data)); err != nil {
 			t.Fatal(err)
@@ -44,6 +50,9 @@ func TestPublishedRequests(t *testing.T) {
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
 			endpoint := "/fetch"
+			if filepath.Base(path) == "discover-request.json" {
+				endpoint = "/discover"
+			}
 			if filepath.Base(path) == "extract-request.json" {
 				endpoint = "/extract"
 			}
@@ -63,7 +72,7 @@ func TestOpenAPIRequests(t *testing.T) {
 	if err := json.Unmarshal(readExample(t, "../../openapi.yaml"), &doc); err != nil {
 		t.Fatal(err)
 	}
-	for _, endpoint := range []string{"/fetch", "/extract"} {
+	for _, endpoint := range []string{"/fetch", "/extract", "/discover"} {
 		examples := doc.Paths[endpoint]["post"].RequestBody.Content["application/json"].Examples
 		if len(examples) == 0 {
 			t.Fatalf("no request examples for %s", endpoint)

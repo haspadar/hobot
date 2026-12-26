@@ -4,6 +4,7 @@
 
 | Task | Guide |
 | --- | --- |
+| Discover matching HTTP routes | [POST /discover](http.md#http-route-discovery) |
 | Build a `POST /fetch` operation | [Request fields, HTTP chains and limits](http.md) |
 | Interpret the response | [Result contract](http.md#result-contract) and [errors](errors.md) |
 | Run JavaScript or capture a click | [First browser request](browser-start.md) and [browser options](browser.md) |
