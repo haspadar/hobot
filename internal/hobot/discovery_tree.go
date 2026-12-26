@@ -64,11 +64,6 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		t.model.Activity = "Checking proxies"
 		t.model.Proxies.Label = fmt.Sprintf("Proxies  checking %d", e.total)
 	case discoveryProbesFinished:
-		for _, route := range e.routes {
-			if route != "" {
-				t.routes.proxy("proxy:" + route)
-			}
-		}
 		t.model.Proxies.Label = fmt.Sprintf("Proxies  %d/%d reachable", e.total-len(e.down), e.total)
 		if e.total == 0 {
 			t.model.Proxies.Label = "Proxies  0 · direct only"
@@ -76,16 +71,30 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		if e.total > 0 && e.routes == nil && e.down == nil {
 			t.model.Proxies.Label = "Proxies  interrupted"
 		}
-		var details []string
+		var details, selected []string
+		selectedProxies := 0
 		for _, route := range e.routes {
-			if route != "" {
-				details = append(details, t.routes.proxy("proxy:"+route)+": "+safeLabel(route))
+			if route == "" {
+				selected = append(selected, "direct")
+			} else {
+				selected = append(selected, t.routes.proxy("proxy:"+route))
+				selectedProxies++
+			}
+		}
+		t.model.Proxies.Preview = nil
+		if len(selected) > 0 {
+			t.model.Proxies.Preview = []string{"Selected: " + strings.Join(selected, ", ")}
+		}
+		if e.total == 0 || e.routes != nil || e.down != nil {
+			t.model.Proxies.Label += fmt.Sprintf(" · %d selected", selectedProxies)
+			if len(selected) == 0 {
+				t.model.Proxies.Preview = []string{"Selected: (none)"}
 			}
 		}
 		for _, route := range e.down {
-			details = append(details, "Offline: "+safeLabel(route))
+			details = append(details, "Offline: "+t.routes.proxy("proxy:"+route))
 		}
-		if len(details) == 0 {
+		if len(details) == 0 && len(selected) == 0 {
 			if e.total == 0 {
 				details = append(details, "Direct only")
 			} else {
@@ -108,6 +117,7 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 	case discoveryHeadersFinished:
 		if e.headers == nil {
 			t.model.Headers.Label = "Headers  unavailable"
+			t.model.Headers.Preview = nil
 			t.model.Headers.Details = []string{"Header capture did not complete"}
 			t.model.Headers.Tone = discoveryui.Bad
 			break
@@ -116,11 +126,14 @@ func (t *discoveryTree) observe(event discoveryEvent) {
 		t.model.Headers.Label = "Headers  captured from Chromium"
 		var details []string
 		for _, name := range []string{"User-Agent", "Accept", "Accept-Language"} {
-			if value := e.headers[name]; value != "" {
-				details = append(details, name+": "+safeLabel(value))
+			value := e.headers[name]
+			if value == "" {
+				value = "(not sent)"
 			}
+			details = append(details, name+": "+safeLabel(value))
 		}
-		t.model.Headers.Details = details
+		t.model.Headers.Details = nil
+		t.model.Headers.Preview = details
 	case discoveryTargetChanged:
 		for i, item := range e.attempts {
 			if i < len(t.model.Attempts) && item.Superseded {

@@ -36,7 +36,7 @@ func TestDiagnoseProxyLimitConfiguration(t *testing.T) {
 		{"omitted", `{}`, true},
 		{"minimum", `{"diagnose":{"proxy_limit":1}}`, true},
 		{"maximum", `{"diagnose":{"proxy_limit":256}}`, true},
-		{"zero", `{"diagnose":{"proxy_limit":0}}`, false},
+		{"zero", `{"diagnose":{"proxy_limit":0}}`, true},
 		{"negative", `{"diagnose":{"proxy_limit":-1}}`, false},
 		{"overflow", `{"diagnose":{"proxy_limit":257}}`, false},
 		{"null", `{"diagnose":{"proxy_limit":null}}`, false},

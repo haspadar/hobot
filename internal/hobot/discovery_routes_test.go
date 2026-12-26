@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-func TestDiscoveryRouteNumbersSurviveSkippedStages(t *testing.T) {
+func TestDiscoveryRouteNamesSurviveSkippedStages(t *testing.T) {
 	var routes discoveryRoutes
 	routes.proxy("proxy:pear")
 	routes.proxy("proxy:lime")
 	for _, method := range []string{"plain", "tls_fingerprint", "browser"} {
-		if got := routes.label(discoveryAttempt{Method: method, Route: "proxy:lime"}); got != "proxy 2" {
+		if got := routes.label(discoveryAttempt{Method: method, Route: "proxy:lime"}); got != "lime" {
 			t.Fatalf("%s: %s", method, got)
 		}
 	}

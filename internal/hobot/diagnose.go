@@ -9,6 +9,7 @@ import (
 )
 
 type diagnosticRun struct {
+	httpOnly         bool
 	dependencyErrors map[string]error
 	observer         discoveryObserver
 	headed           bool

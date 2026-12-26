@@ -37,6 +37,7 @@ type Block struct {
 	JSON                       string
 	Ordinal                    int
 	Elapsed                    time.Duration
+	Preview                    []string
 	Details                    []string
 }
 type Model struct {
@@ -70,13 +71,14 @@ type View struct {
 	color                            bool
 	following                        bool
 	blocks                           map[*tview.TreeNode]Block
+	summaries                        map[*tview.TreeNode]bool
 	width                            int
 	renderedWidth                    int
 	screen                           tcell.Screen
 }
 
 func New(cancel func(), color bool) *View {
-	v := &View{app: tview.NewApplication(), tree: tview.NewTreeView(), hint: tview.NewTextView(), nodes: make(map[string]*tview.TreeNode), labels: make(map[*tview.TreeNode]string), ready: make(chan struct{}), session: newSession(), cancel: cancel, color: color, following: true, blocks: make(map[*tview.TreeNode]Block)}
+	v := &View{summaries: make(map[*tview.TreeNode]bool), app: tview.NewApplication(), tree: tview.NewTreeView(), hint: tview.NewTextView(), nodes: make(map[string]*tview.TreeNode), labels: make(map[*tview.TreeNode]string), ready: make(chan struct{}), session: newSession(), cancel: cancel, color: color, following: true, blocks: make(map[*tview.TreeNode]Block)}
 	v.root = tview.NewTreeNode("hobot discover").SetSelectable(false)
 	v.proxies = v.branch("Proxies  pending", false)
 	v.headers = v.branch("Headers  pending", false)
@@ -164,7 +166,11 @@ func (v *View) mark(n *tview.TreeNode) {
 	if n.IsExpanded() {
 		marker = "▼ "
 	}
-	text := marker + tview.Escape(v.labels[n])
+	label := v.labels[n]
+	if v.summaries[n] {
+		label = SummaryLabel(label, max(0, v.width-6))
+	}
+	text := marker + tview.Escape(label)
 	if v.color {
 		text = strings.Replace(text, "  j JSON", "[::d]  j JSON[::D]", 1)
 	}
@@ -231,8 +237,15 @@ func (v *View) input(event *tcell.EventKey) *tcell.EventKey {
 
 func (v *View) details(n *tview.TreeNode, block Block) {
 	old, exists := v.blocks[n]
-	if exists && v.renderedWidth == v.width && old.Label == block.Label && old.Tone == block.Tone && old.JSON == block.JSON && slices.Equal(old.Details, block.Details) {
+	if exists && v.renderedWidth == v.width && old.Label == block.Label && old.Tone == block.Tone && old.JSON == block.JSON && slices.Equal(old.Details, block.Details) && slices.Equal(old.Preview, block.Preview) {
 		return
+	}
+	if len(block.Preview) > 0 && (!exists || len(old.Preview) == 0) {
+		n.SetExpanded(true)
+	}
+	selectedSummary := ""
+	if current := v.tree.GetCurrentNode(); v.summaries[current] {
+		selectedSummary = v.labels[current]
 	}
 	expanded := v.clearDetails(n)
 	v.blocks[n] = block
@@ -262,6 +275,16 @@ func (v *View) details(n *tview.TreeNode, block Block) {
 	var children []*tview.TreeNode
 	if block.JSON != "" {
 		children = v.payloadControls(block, expanded)
+	}
+	for _, text := range block.Preview {
+		fold := v.branch(text, expanded[text])
+		v.summaries[fold] = true
+		v.mark(fold)
+		fold.SetChildren(v.detailLines(Block{}, text, 10))
+		if selectedSummary == text {
+			v.tree.SetCurrentNode(fold)
+		}
+		children = append(children, fold)
 	}
 	for _, detail := range block.Details {
 		children = append(children, v.detailLines(block, detail, 8)...)
@@ -454,4 +477,9 @@ func prettyJSON(value string) string {
 		return value
 	}
 	return out.String()
+}
+
+// SummaryLabel shortens one safe value using terminal cells and intact graphemes.
+func SummaryLabel(text string, width int) string {
+	return strings.TrimRight(attemptCell(text, width), " ")
 }

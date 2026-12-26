@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strconv"
 	"syscall"
 )
 
@@ -22,6 +23,15 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	discoverURL := flags.String("url", "", "compatibility form of the positional discovery URL; do not combine forms")
 	checks := addDiscoveryContentFlags(flags)
 
+	transport := flags.String("transport", "all", "discovery transport family: all or http (plain HTTP with captured headers)")
+	flags.Func("proxy-limit", "responsive distinct proxies: 0 selects all, 1..256 limits this run", func(raw string) error {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 0 || limit > maxDiagnosticProxies {
+			return errors.New("proxy-limit must be 0..256")
+		}
+		c.Diagnose.ProxyLimit = &limit
+		return nil
+	})
 	headed := flags.Bool("headed", false, "only use headed Chromium, including header capture")
 	flags.Bool("auto-exit", false, "retained for compatibility, discovery exits automatically")
 	verbose := flags.Bool("v", false, "show discovery attempt progress")
@@ -30,7 +40,7 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	solver := flags.String("flare-solverr", "", "FlareSolverr endpoint; overrides diagnose.solvers (loopback control fixture with --control-fixture)")
 	control := flags.Bool("control-fixture", false, "confirm a local loopback control fixture for the solver-owned reference")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: hobot discover <url> [options]\nOptions may precede or follow the URL; --url <url> remains supported\nTry every method: plain → tls_fingerprint → each solver on HTTP and TLS → Chromium\nSuccess requires matching nonempty 2xx content without a challenge\nRefusals and successes continue; budget, cancellation and unsafe methods stop discovery\nSettings: user configuration directory, hobot/diagnose.json\nDirect only without diagnose.proxy_limit; with a limit, direct after proxies requires direct_last=true\nDocker tries headless and headed on private Xvfb; --headed selects only headed Chromium\nFor authorized read-only sources; browser page-initiated POST is allowed and page actions can repeat\nRows: HTTP / TLS profile / Solver / Chromium with separate safe routes\nText: interactive tree; click / Enter expand; wheel / arrows scroll; d toggles details; Ctrl+C stops\nPress s or click Skip to skip the current row. Results and report path remain after exit\nOne API JSON on exit: prefer proxy routes, then the least expensive successful method\nRedirected default: concise result; -v attempts; -vv full safe details and serve commands\n--json keeps the complete report at every verbosity level\nReports hide bodies, cookies and URL query; redacted URLs cannot be copied")
+		_, _ = fmt.Fprintln(stderr, "Usage: hobot discover <url> [options]\nOptions may precede or follow the URL; --url <url> remains supported\nDefault all; --transport http uses only plain with captured headers and no solver preparation\nTry every method: plain → tls_fingerprint → each solver on HTTP and TLS → Chromium\nSuccess requires matching nonempty 2xx content without a challenge\nRefusals and successes continue; budget, cancellation and unsafe methods stop discovery\nSettings: user configuration directory, hobot/diagnose.json\nDirect only without diagnose.proxy_limit; 0 selects all responsive distinct proxies, 1..256 limits them; direct after proxies requires direct_last=true\nDocker tries headless and headed on private Xvfb; --headed selects only headed Chromium\nFor authorized read-only sources; browser page-initiated POST is allowed and page actions can repeat\nRows: HTTP / TLS profile / Solver / Chromium with separate safe routes\nText: interactive tree; click / Enter expand; wheel / arrows scroll; d toggles details; Ctrl+C stops\nPress s or click Skip to skip the current row. Results and report path remain after exit\nOne API JSON on exit: prefer proxy routes, then the least expensive successful method\nRedirected default: concise result; -v attempts; -vv full safe details and serve commands\n--json keeps the complete report at every verbosity level\nReports hide bodies, cookies and URL query; redacted URLs cannot be copied")
 		flags.PrintDefaults()
 	}
 	args, err := discoveryArguments(flags, args)
@@ -39,6 +49,9 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 	}
 	if err := parseConfiguration(flags, args, &c, options); err != nil {
 		return err
+	}
+	if *transport != "all" && *transport != "http" {
+		return errors.New("transport must be all or http")
 	}
 	if err := checks.validate(); err != nil {
 		return err
@@ -66,12 +79,12 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		// a single endpoint; the control fixture always requires an explicit
 		// endpoint and ignores the configured list.
 		var solvers []diagnosticSolver
-		if !*control {
+		if !*control && *transport != "http" {
 			solvers = serviceSolvers(c)
 		}
 		var overrideErr error
 		flags.Visit(func(f *flag.Flag) {
-			if f.Name == "flare-solverr" {
+			if f.Name == "flare-solverr" && *transport != "http" {
 				if *solver == "" {
 					solvers = nil
 				} else {
@@ -101,12 +114,19 @@ func diagnoseCommand(args []string, out, stderr io.Writer) error {
 		if *veryVerbose {
 			level = 2
 		}
-		return diagnoseURL(*discoverURL, *checks, solvers, *control, *headed, c, discoveryOutput{writer: out, json: *jsonOutput, verbosity: level})
+		return diagnoseURLWithTransport(*transport, *discoverURL, *checks, solvers, *control, *headed, c, discoveryOutput{writer: out, json: *jsonOutput, verbosity: level})
 	}
 	return nil
 }
 
 func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnosticSolver, control, headed bool, c configuration, output discoveryOutput) error {
+	return diagnoseURLWithTransport("all", rawURL, checks, solvers, control, headed, c, output)
+}
+
+func diagnoseURLWithTransport(transport, rawURL string, checks discoveryContentChecks, solvers []diagnosticSolver, control, headed bool, c configuration, output discoveryOutput) error {
+	if transport == "http" {
+		solvers = nil
+	}
 	fingerprints := newFingerprintPool()
 	defer fingerprints.close()
 	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -137,7 +157,7 @@ func diagnoseURL(rawURL string, checks discoveryContentChecks, solvers []diagnos
 	} else {
 		passSolvers = solvers
 	}
-	run := diagnosticRun{dependencyErrors: dependencyErrors, headed: headed, bothBrowsers: !headed && !control && runtime.GOOS == "linux" && os.Getenv("HOBOT_DISCOVER_BOTH") == "1", routes: routes, discoveryPolicy: c.Diagnose, solver: solverRef, solvers: passSolvers, solverPass: len(passSolvers) > 0, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
+	run := diagnosticRun{httpOnly: transport == "http", dependencyErrors: dependencyErrors, headed: headed, bothBrowsers: !headed && !control && runtime.GOOS == "linux" && os.Getenv("HOBOT_DISCOVER_BOTH") == "1", routes: routes, discoveryPolicy: c.Diagnose, solver: solverRef, solvers: passSolvers, solverPass: len(passSolvers) > 0, fingerprints: fingerprints, budget: c.Diagnose.Budget.Duration}
 	presentation, err := output.start(rawURL, cancel)
 	if err != nil {
 		return err

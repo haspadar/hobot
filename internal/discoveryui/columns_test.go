@@ -16,7 +16,7 @@ func TestAttemptStatusAndTimerColumns(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%d", width, total), func(t *testing.T) {
 				statusColumn, timerEnd := -1, -1
 				for _, method := range []string{"HTTP", "TLS profile", "HTTP + Solver", "TLS + Solver", "Chromium headless", "Chromium headed"} {
-					for _, route := range []string{"direct", "proxy 1 + FlareSolverr", "proxy 2 + Byparr", "proxy 100 + VeryLongSolverNameThatDoesNotFit", "代理 é 👩‍💻 + Решатель"} {
+					for _, route := range []string{"direct", "east + FlareSolverr", "west + Byparr", "north-long-fixture-route + VeryLongSolverNameThatDoesNotFit", "代理 é 👩‍💻 + Решатель"} {
 						for _, elapsed := range []time.Duration{400 * time.Millisecond, 20 * time.Second, 12345 * time.Second} {
 							block := Block{Ordinal: 9, Method: method, Route: route, Verdict: "403 Forbidden", Elapsed: elapsed}
 							label := AttemptLabel(block, total, width)
@@ -51,7 +51,7 @@ func TestAttemptUnsafeVerdictFits(t *testing.T) {
 }
 
 func TestWideAttemptTableStaysCompact(t *testing.T) {
-	block := Block{Method: "HTTP + Solver", Route: "proxy 1 + FlareSolverr", Verdict: "200 Matched", Ordinal: 3, Elapsed: time.Second}
+	block := Block{Method: "HTTP + Solver", Route: "east + FlareSolverr", Verdict: "200 Matched", Ordinal: 3, Elapsed: time.Second}
 	for _, total := range []int{24, 1000} {
 		want := AttemptLabel(block, total, 120)
 		for _, width := range []int{160, 240, 1000} {
@@ -90,7 +90,7 @@ func TestAttemptTruncationPreservesGraphemes(t *testing.T) {
 
 func TestNarrowSolverKeepsProgressAndTimer(t *testing.T) {
 	for _, width := range []int{24, 32, 40, 50, 55} {
-		label := AttemptLabel(Block{Method: "HTTP + Solver", Route: "proxy 1 + FlareSolverr", Started: time.Now(), SolverAttempt: 2, SolverTotal: 3, Elapsed: 8 * time.Second}, 24, width)
+		label := AttemptLabel(Block{Method: "HTTP + Solver", Route: "east + FlareSolverr", Started: time.Now(), SolverAttempt: 2, SolverTotal: 3, Elapsed: 8 * time.Second}, 24, width)
 		if !strings.Contains(label, "2/3") || !strings.HasSuffix(label, "8.0s") || uniseg.StringWidth(label) > width-6 {
 			t.Errorf("progress lost at %d: %q", width, label)
 		}
@@ -101,7 +101,7 @@ func TestTimerAndCompletedRowsShareColumns(t *testing.T) {
 	v, screen := startTestView(t)
 	for _, width := range []int{60, 80, 100, 240} {
 		screen.SetSize(width, 20)
-		block := Block{ID: "active", Ordinal: 1, Method: "HTTP + Solver", Route: "proxy 1 + FlareSolverr", Started: time.Now().Add(-2 * time.Second), SolverAttempt: 2, SolverTotal: 3}
+		block := Block{ID: "active", Ordinal: 1, Method: "HTTP + Solver", Route: "east + FlareSolverr", Started: time.Now().Add(-2 * time.Second), SolverAttempt: 2, SolverTotal: 3}
 		m := Model{Total: 24, Attempts: []Block{block}}
 		v.Update(m)
 		v.app.QueueUpdateDraw(func() { v.width = width })

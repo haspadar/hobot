@@ -84,7 +84,7 @@ func TestDiscoverArgumentErrorsBeforeRequests(t *testing.T) {
 }
 
 func TestDiscoverRemovedOptionsAroundTarget(t *testing.T) {
-	for _, name := range []string{"plan", "select", "output", "enable-curl", "max-attempts", "proxy-limit", "proxy_limit", "proxy-config", "config", "timeout-ms", "idle-timeout-ms", "budget"} {
+	for _, name := range []string{"plan", "select", "output", "enable-curl", "max-attempts", "proxy_limit", "proxy-config", "config", "timeout-ms", "idle-timeout-ms", "budget"} {
 		for _, args := range [][]string{{"--" + name + "=hidden-pear", "http://127.0.0.1/"}, {"http://127.0.0.1/", "--" + name + "=hidden-pear"}} {
 			t.Run(name+args[0], func(t *testing.T) {
 				var out, stderr bytes.Buffer

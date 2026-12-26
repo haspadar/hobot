@@ -28,7 +28,7 @@ func (r diagnosticRun) availableRoutes(ctx context.Context) (selected, unavailab
 	policy := r.discoveryPolicy
 	if policy.ProxyLimit == nil {
 		r.observe(discoveryProbesStarted{})
-		r.observe(discoveryProbesFinished{})
+		r.observe(discoveryProbesFinished{routes: []string{""}})
 		return []string{""}, nil
 	}
 	names := distinctProxyNames(r.routes)
@@ -47,7 +47,7 @@ func (r diagnosticRun) availableRoutes(ctx context.Context) (selected, unavailab
 	for i, name := range names {
 		if !ready[i] {
 			unavailable = append(unavailable, name)
-		} else if len(selected) < *policy.ProxyLimit {
+		} else if *policy.ProxyLimit == 0 || len(selected) < *policy.ProxyLimit {
 			selected = append(selected, name)
 		}
 	}
