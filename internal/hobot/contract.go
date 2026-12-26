@@ -24,6 +24,12 @@ const (
 )
 
 type Operation struct {
+	Proxies          []string       `json:"proxies,omitempty"`
+	Discover         fetchDiscovery `json:"discover,omitzero"`
+	proxySet         bool
+	selectedRoute    bool
+	discoveryKey     fetchDiscoveryKey
+	discoveryEntry   *fetchDiscoveryEntry
 	ForbiddenRetries *int `json:"forbidden_retries,omitempty"`
 	HTMLMaxNodes     int  `json:"html_max_nodes,omitempty"`
 	// singleRequest preserves the accepted wire form on an execution copy.
@@ -227,6 +233,9 @@ func (o *Operation) validatePrepared() error {
 		if err := o.Requests[i].validate(); err != nil {
 			return err
 		}
+	}
+	if err := o.validateFetchSelection(); err != nil {
+		return err
 	}
 	if err := o.validateRetryPolicy(); err != nil {
 		return err

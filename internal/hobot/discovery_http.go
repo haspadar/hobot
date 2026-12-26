@@ -23,6 +23,7 @@ type discoveryRequest struct {
 type discoveryResponse struct {
 	Proxies []string `json:"proxies"`
 	Direct  bool     `json:"direct"`
+	headers map[string]string
 }
 
 func decodeDiscovery(body io.Reader) (discoveryRequest, discoveryContentChecks, error) {
@@ -93,6 +94,22 @@ func (h *FetchHandler) serveDiscovery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	policy := h.httpDiscoveryPolicy(request, false)
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(policy.Budget.Duration + 5*time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		writeError(w, http.StatusInternalServerError, "cannot set discovery response deadline")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), policy.Budget.Duration)
+	defer cancel()
+	response, err := h.discoverHTTPRoutes(ctx, request, checks, policy, false)
+	if err != nil {
+		writeError(w, fetchErrorStatus(ctx, err), safeFetchError(err).Error())
+		return
+	}
+	writeJSON(w, response)
+}
+
+func (h *FetchHandler) httpDiscoveryPolicy(request discoveryRequest, selected bool) diagnoseConfiguration {
 	policy := shippedConfiguration().Diagnose
 	if h.discovery != nil {
 		policy = *h.discovery
@@ -100,30 +117,55 @@ func (h *FetchHandler) serveDiscovery(w http.ResponseWriter, r *http.Request) {
 	if request.ProxyLimit != nil {
 		policy.ProxyLimit = request.ProxyLimit
 	}
+	if selected {
+		policy.ProxyLimit = new(0)
+		policy.DirectLast = false
+	}
+	return policy
+}
+
+// Both HTTP entry points share the same diagnostic implementation. Admission
+// for the outer operation belongs to the caller, never to this internal method.
+func (h *FetchHandler) discoverHTTPRoutes(ctx context.Context, request discoveryRequest, checks discoveryContentChecks, policy diagnoseConfiguration, selected bool) (discoveryResponse, error) {
 	defaults := shippedConfiguration().RequestDefaults
 	if h.defaults != nil {
 		defaults = *h.defaults
 	}
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(policy.Budget.Duration + 5*time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		writeError(w, http.StatusInternalServerError, "cannot set discovery response deadline")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), policy.Budget.Duration)
-	defer cancel()
 	run := diagnosticRun{httpOnly: true, routes: h.routes, discoveryPolicy: policy, budget: policy.Budget.Duration}
 	var failure error
 	var routeFailure error
+	busy := false
+	var captured map[string]string
 	run.capture = func(ctx context.Context, target string) (map[string]string, error) {
 		headers, err := h.captureDiscoveryHeaders(ctx, target)
+		if selected {
+			headers = safeDiscoveryHeaders(headers)
+			captured = headers
+		}
 		if err != nil {
 			failure = err
 		}
 		return headers, err
 	}
 	run.plainFetch = func(ctx context.Context, operation Operation, trace *diagnosticTrace) (Result, error) {
-		release, err := h.rotation.reserve(&operation)
+		var release func()
+		var err error
+		if selected {
+			// Diagnostics must not share an occupied endpoint or interpret busy as
+			// proof that a cached working route has stopped matching.
+			_, release = h.rotation.reserveSelected(operation.Mode, []string{operation.Proxy}, nil)
+			if release == nil {
+				err = errNoFreeProxy
+			}
+		} else {
+			release, err = h.rotation.reserve(&operation)
+		}
 		if err != nil {
-			failure = err
+			if selected && errors.Is(err, errNoFreeProxy) {
+				busy = true
+			} else {
+				failure = err
+			}
 			return Result{}, err
 		}
 		if release != nil {
@@ -131,7 +173,6 @@ func (h *FetchHandler) serveDiscovery(w http.ResponseWriter, r *http.Request) {
 		}
 		fetcher := serviceDiagnosticFetcher{run: run, trace: trace}
 		result, err := (hostLimitedFetcher{next: fetcher, policy: h.policy, route: operation.Proxy}).Fetch(ctx, operation)
-		// Incomplete upstream refusals remain completed nonmatches, as in /fetch.
 		if err != nil && (result.Status < 400 || result.BodyError == nil) && !errors.Is(err, errDiagnosticRefusal) {
 			if errors.Is(err, errHostBusy) || errors.Is(err, errCircuitOpen) {
 				failure = err
@@ -146,25 +187,29 @@ func (h *FetchHandler) serveDiscovery(w http.ResponseWriter, r *http.Request) {
 		failure = ctx.Err()
 	}
 	response, completed := discoveryHTTPResults(report)
+	if failure == nil && selected && busy && len(response.Proxies) == 0 {
+		failure = errNoFreeProxy
+	}
 	if failure == nil && !completed {
 		failure = routeFailure
 	}
 	if failure != nil {
-		writeError(w, fetchErrorStatus(ctx, failure), safeFetchError(failure).Error())
-		return
+		return discoveryResponse{}, failure
 	}
 	if report.StopReason != "" && report.StopReason != "no_match" {
-		status := http.StatusBadGateway
 		if report.StopReason == "budget" {
-			status = http.StatusGatewayTimeout
+			return discoveryResponse{}, &publicFetchError{"discovery could not complete", context.DeadlineExceeded}
 		}
 		if report.StopReason == "proxy_unavailable" {
-			status = http.StatusServiceUnavailable
+			if selected {
+				return discoveryResponse{}, errNoDiscoveredProxy
+			}
+			return discoveryResponse{}, &publicFetchError{"discovery could not complete", errNoFreeProxy}
 		}
-		writeError(w, status, "discovery could not complete")
-		return
+		return discoveryResponse{}, &publicFetchError{"discovery could not complete", errors.New("diagnostic failure")}
 	}
-	writeJSON(w, response)
+	response.headers = captured
+	return response, nil
 }
 
 func discoveryHTTPResults(report discoveryReport) (discoveryResponse, bool) {

@@ -32,13 +32,14 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 					return false
 				}
 				if pendingRelease == nil {
-					pendingName, pendingRelease = h.reserveForbidden(o.Mode, route, used)
+					pendingName, pendingRelease = h.reserveForbiddenOperation(o, route, used)
 				}
 				return pendingRelease != nil
 			})
 		}
 	}
 	result, err := first.Fetch(ctx, o)
+	h.excludeDiscoveredRoute(o, result)
 	if ctx.Err() != nil && err == nil {
 		return Result{}, ctx.Err()
 	}
@@ -54,7 +55,7 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 		name, release := pendingName, pendingRelease
 		pendingName, pendingRelease = "", nil
 		if release == nil {
-			name, release = h.reserveForbidden(o.Mode, route, used)
+			name, release = h.reserveForbiddenOperation(o, route, used)
 		}
 		if release == nil {
 			return result, err
@@ -80,6 +81,7 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 		}
 		remaining--
 		nextResult, nextErr := next.Fetch(ctx, o)
+		h.excludeDiscoveredRoute(o, nextResult)
 		release()
 		if ctx.Err() != nil && nextErr == nil {
 			return Result{}, ctx.Err()
@@ -87,6 +89,13 @@ func (h *FetchHandler) fetchForbidden(ctx context.Context, o Operation, route st
 		result, err = nextResult, nextErr
 	}
 	return result, err
+}
+
+func (h *FetchHandler) reserveForbiddenOperation(o Operation, route string, used map[*proxySlot]bool) (string, func()) {
+	if o.Proxies != nil || o.Discover.enabled {
+		return h.rotation.reserveSelected(o.Mode, h.fetchRouteNames(o), used)
+	}
+	return h.reserveForbidden(o.Mode, route, used)
 }
 
 func (h *FetchHandler) reserveForbidden(mode, route string, used map[*proxySlot]bool) (string, func()) {
@@ -125,7 +134,7 @@ func (h *FetchHandler) forbiddenEligible(o Operation, route string) bool {
 		o.RetryPolicy == nil && (!o.Retry.set || o.Retry.value) &&
 		(safeRetryOperation(o) || safeBrowserRetryOperation(o)) &&
 		!o.Requests[0].Cloudflare && o.Requests[0].Solver == "" &&
-		(route == "" || h.pools[route] != nil)
+		(route == "" || h.pools[route] != nil || o.Proxies != nil || o.Discover.enabled)
 }
 
 func forbiddenChallengeBody(result Result) bool {

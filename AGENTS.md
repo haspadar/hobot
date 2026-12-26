@@ -13,6 +13,7 @@ For questions about using Hobot, start with the [diagnostic skill](skills/hobot/
 - Build the CLI from `./cmd/hobot`. Keep transport and diagnostic code in `internal/hobot` and standalone logic in focused internal packages
 - Put tests next to their package and executable recipes under `examples/<recipe>/`
 - Keep the client responsible for source-specific parsing and storage
+- Keep fetch endpoint selection and HTTP discovery composed through the shared internal discovery implementation; diagnostics must never forward caller headers or add direct fallback
 - Preserve the distinction between service errors and upstream status. Test both outcomes with local fixtures
 - Keep user configuration, credentials and real target data out of examples
 

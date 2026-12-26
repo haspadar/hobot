@@ -176,6 +176,29 @@
                       "type": "html"
                     }
                   }
+                },
+                "selectedProxies": {
+                  "value": {
+                    "proxies": [
+                      "east",
+                      "west"
+                    ],
+                    "request": {
+                      "url": "https://example.invalid/catalog"
+                    }
+                  }
+                },
+                "cachedDiscovery": {
+                  "value": {
+                    "discover": {
+                      "ttl": "6h",
+                      "contains": "example",
+                      "matches": "example"
+                    },
+                    "request": {
+                      "url": "https://example.invalid/catalog"
+                    }
+                  }
                 }
               }
             }
@@ -1345,7 +1368,7 @@
           },
           "proxy": {
             "type": "string",
-            "description": "Omit to rotate across free compatible configured endpoints. An empty string or no configured endpoints uses the normal transport. A name selects that endpoint or round-robin pool. Browser routes cannot use URL credentials."
+            "description": "Omit to rotate across free compatible configured endpoints. An empty string or no configured endpoints uses the normal transport. A name selects that endpoint or round-robin pool. Browser routes cannot use URL credentials. Mutually exclusive with proxies and active discover, including an explicit empty proxy."
           },
           "tls_fingerprint": {
             "type": "string",
@@ -1408,7 +1431,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 300000,
-            "description": "Operation budget. Omitted or zero uses configured request_defaults.timeout_ms (shipped: 10000). Cannot be supplied together with overall_timeout_ms."
+            "description": "Operation budget. Omitted or zero uses configured request_defaults.timeout_ms (shipped: 10000). Cannot be supplied together with overall_timeout_ms. With active discover, diagnostics have an independent diagnose.budget; delay_before_ms consumes the normal fetch budget before diagnostics and the final GET uses only the remainder."
           },
           "overall_timeout_ms": {
             "type": "integer",
@@ -1457,6 +1480,44 @@
             "minimum": 0,
             "maximum": 9,
             "description": "Additional ordinary 403 retries for this operation (0..9); 4 permits at most five attempts. Omission or null uses serve.forbidden_retries (default 2); 0 disables recovery. Preserves all existing route, safety, challenge, retry-policy and deadline exclusions."
+          },
+          "proxies": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            },
+            "description": "Nonempty distinct configured endpoint aliases from /discover; pools and aliases for duplicate endpoint URLs are rejected. Initial rotation and eligible ordinary 403 retries stay within this list and share occupancy with every caller. No direct fallback. Mutually exclusive with proxy and active discover."
+          },
+          "discover": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "ttl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Positive Go duration, default 1h; e.g. 6h"
+                  },
+                  "contains": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "matches": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Go regular expression"
+                  }
+                }
+              }
+            ],
+            "description": "True or an object enables cached HTTP-only discovery for one bodyless plain GET with a diagnostic-safe URL. False is inactive. Uses shared POST /discover implementation with proxy_limit=0 and direct_last=false regardless of profile. Caller headers and credentials are never sent during diagnostics. Conditions combine with AND. Origin (scheme/host/effective port), conditions and TTL partition the bounded service memory cache across paths. Default TTL is 1h. Concurrent fills coalesce; last-waiter cancellation stops the fill. diagnose.budget precedes the normal fetch timeout; caller cancellation/deadline and explicit overall_timeout_ms still bound both. Returned 403 removes that route from its cache generation, including the final response. Exhaustion refreshes on a later request; busy endpoints do not exhaust the cache. No working proxy is an HTTP 503 error, never direct. Mutually exclusive with proxy and proxies. Existing retry restrictions and budgets apply. Each generation retains only captured User-Agent, Accept and Accept-Language as fetch defaults; explicit caller headers override case-insensitively without map mutation or caching caller values. delay_before_ms is consumed once before diagnostics, deducted from the normal fetch budget; diagnostics do not consume its remaining budget. If delay exceeds timeout, no diagnostic runs."
           }
         },
         "additionalProperties": false,
@@ -1732,6 +1793,85 @@
               "properties": {
                 "mode": {
                   "const": "browser"
+                }
+              }
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "proxy",
+                "proxies"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "discover"
+              ],
+              "properties": {
+                "discover": {
+                  "not": {
+                    "const": false
+                  }
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "proxy"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "proxies"
+                    ]
+                  }
+                ]
+              },
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "",
+                    "plain"
+                  ]
+                },
+                "request": {
+                  "properties": {
+                    "method": {
+                      "enum": [
+                        "",
+                        "GET"
+                      ]
+                    }
+                  },
+                  "not": {
+                    "required": [
+                      "body"
+                    ]
+                  }
+                },
+                "requests": {
+                  "maxItems": 1,
+                  "items": {
+                    "properties": {
+                      "method": {
+                        "enum": [
+                          "",
+                          "GET"
+                        ]
+                      }
+                    },
+                    "not": {
+                      "required": [
+                        "body"
+                      ]
+                    }
+                  }
                 }
               }
             }

@@ -5,6 +5,9 @@ import "encoding/json"
 // An explicit idle zero must survive diagnostic exports and subsequent decoding.
 func (o Operation) MarshalJSON() ([]byte, error) {
 	o = o.wireOperation()
+	if o.selectedRoute {
+		o.Proxy = ""
+	}
 	type operationJSON Operation
 	// A default timeout must not become an explicit timeout alongside overall_timeout_ms.
 	if o.OverallTimeoutMS > 0 && !o.timeoutSet {

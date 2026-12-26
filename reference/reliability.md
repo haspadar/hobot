@@ -15,7 +15,9 @@ For plain operations, opt in to an upstream inactivity limit separately from the
 }
 ```
 
-This allows a transfer lasting more than one second while body reads keep making progress, but stops a silent upstream after one second. `timeout_ms` still caps the entire operation, including admission, solving, chains and retries. `idle_timeout_ms` is an integer from 0 to 300000; explicit zero disables it; omission/null uses the effective plain default (shipped zero). Positive values require plain mode; invalid values return HTTP 400. A server override can enable idle by default; callers can still explicitly send zero to disable it. Browser mode does not inherit the plain idle default.
+This allows a transfer lasting more than one second while body reads keep making progress, but stops a silent upstream after one second. `timeout_ms` still caps the entire operation, including admission, solving, chains and retries. Active `discover` has a separate
+[cold diagnostic budget](proxies.md#discover-and-cache-fetch-routes), while delay
+is deducted from the normal fetch budget. `idle_timeout_ms` is an integer from 0 to 300000; explicit zero disables it; omission/null uses the effective plain default (shipped zero). Positive values require plain mode; invalid values return HTTP 400. A server override can enable idle by default; callers can still explicitly send zero to disable it. Browser mode does not inherit the plain idle default.
 
 Each outgoing HTTP exchange starts its idle timer at transport entry, including connection setup and sending the request, until complete final response headers arrive. Partial header bytes and interim responses do not reset this phase: this is a complete-header wait limit, not a byte-accurate header inactivity detector. After headers, each nonempty body read resets the timer. With both the standard and TLS fingerprint transports, automatic gzip progress is observed on compressed body reads before decompression; caller-supplied content encodings keep their usual transport-specific behavior: the standard transport leaves manually negotiated bodies encoded, while the fingerprint transport retains fhttp decoding (gzip, deflate, br and zstd), including explicit Accept-Encoding. Fingerprint automatic negotiation retains the same four encodings. Transport buffering and HTTP framing mean this is read-progress timing, not packet timing.
 
@@ -214,3 +216,11 @@ The conservative cold-work limit bounds detached solver load independently of un
 Default `/fetch` ordinary 403 recovery uses `serve.forbidden_retries` (default 2); see [routes and exclusions](proxies.md#default-forbidden-recovery). Explicit retry policies retain their existing terminal 403 behavior and fixed route.
 
 The optional operation field `forbidden_retries` in `POST /fetch` overrides `serve.forbidden_retries` for that operation only: integer 0..9 additional ordinary 403 retries, so 4 permits at most five attempts. Omission or null preserves the server setting; 0 disables recovery. All route restrictions, safety exclusions and original deadlines still apply.
+
+With active `discover` on `/fetch`, cold route diagnostics receive the configured
+`diagnose.budget` independently of the normal fetch timeout. `delay_before_ms`
+runs once before diagnostics and is deducted from the normal budget; the final
+GET uses only the remaining time. Delay expiry prevents diagnostics. An explicit
+`overall_timeout_ms` and the client's cancellation/deadline still bound both
+phases. Shared fills cancel when their last waiter leaves; active fills and
+cached state are bounded. See [cached route discovery](proxies.md#discover-and-cache-fetch-routes)

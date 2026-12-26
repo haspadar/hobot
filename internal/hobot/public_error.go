@@ -71,6 +71,12 @@ func safeFetchError(err error) error {
 		reason = "operation deadline exceeded"
 	case errors.Is(err, errBrowserByteEventsFull):
 		reason = errBrowserByteEventsFull.Error()
+	case errors.Is(err, errNoFreeProxy):
+		reason = errNoFreeProxy.Error()
+	case errors.Is(err, errNoDiscoveredProxy):
+		reason = errNoDiscoveredProxy.Error()
+	case errors.Is(err, errDiscoveryCacheBusy):
+		reason = errDiscoveryCacheBusy.Error()
 	case errors.Is(err, errBrowserBusy):
 		reason = errBrowserBusy.Error()
 	case errors.Is(err, errHostBusy):

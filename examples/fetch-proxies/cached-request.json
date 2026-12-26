@@ -1,0 +1,10 @@
+{
+  "discover": {
+    "ttl": "6h",
+    "contains": "example",
+    "matches": "example"
+  },
+  "request": {
+    "url": "https://example.invalid/catalog"
+  }
+}

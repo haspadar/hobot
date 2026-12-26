@@ -8,6 +8,7 @@ Run commands from the repository root. Replace `.invalid` URLs with authorized t
 
 | I have… | Use |
 | --- | --- |
+| Restricted or cached proxy routes | [Fetch endpoint selectors](fetch-proxies/) |
 | HTTP route discovery from an application | [POST /discover](discover-http/) |
 | An unknown source | [Discover all working methods](discover/) |
 | A verified Operation | [Send JSON from Go](fetch-go/) |
