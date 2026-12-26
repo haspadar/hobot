@@ -9,4 +9,4 @@
 - [x] 2.1 Add fake-clock, cancellation, concurrent and loopback fixture regressions
 - [x] 2.2 Update OpenAPI, reference, recipes, skill and contributor instructions
 - [x] 2.3 Run focused race-enabled checks
-- [ ] 2.4 Complete independent review and verify the specification before archiving
+- [x] 2.4 Complete independent review and verify the specification before archiving
