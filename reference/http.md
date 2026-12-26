@@ -93,3 +93,23 @@ For `json_value` only, boolean `optional:true` returns JSON `null` for an absent
 One upstream response produces both selections, without an implicit body or a second request
 
 Browser named `regex_matches` accepts `pattern` and searches the final UTF-8 serialized `html` element (including scripts, CSS and comments within it), in serialization order. It accepts neither `selector` nor `from`. Plain RE2 validation and source, work, cancellation, match and output limits apply; matched URLs are not fetched
+
+## HTTP route discovery
+
+`POST /discover` synchronously tests plain HTTP routes using the running service profile. Send one JSON object with required `url`, optional `transport:"http"` (the default), optional integer `proxy_limit` (0..256), and optional nonempty string `contains` and `matches`. `contains` is a case-sensitive substring and `matches` is a Go regexp; both must match when supplied. Null, duplicate and unknown fields, wrong types, invalid patterns, extra JSON documents and unsafe URLs are rejected before I/O without echoing supplied values. The JSON input limit is 1 MiB
+
+```json
+{"url":"https://example.org/","transport":"http","proxy_limit":0,"contains":"Example","matches":"Example"}
+```
+
+The only success fields are `proxies` (successful configured aliases in discovery order) and `direct` (whether the direct route matched). Duplicate endpoints use their first sorted alias. Superseded results from earlier redirect targets do not count. Success requires matching nonempty 2xx content without a challenge. Completed refusals, empty bodies, non-2xx statuses and mismatches return HTTP 200 with `{"proxies":[],"direct":false}` when no route matches
+
+Omitting `proxy_limit` inherits `diagnose.proxy_limit`. An absent effective limit selects direct only. Zero selects every responsive distinct proxy; 1..256 bounds the count. `diagnose.direct_last:true` appends direct after selected proxies, as in CLI discovery. Direct means no named proxy; the ordinary environment proxy selector still applies
+
+The service reuses diagnostic header capture, plain fetch, checks, confirmed redirects and redaction. Capture requires Chromium, prefers headed with private Xvfb on Linux and falls back to headless; it aborts before source transmission. No browser navigation candidates, TLS profile stages or solvers run. The handler neither invokes a CLI nor reads another configuration or writes reports
+
+Discovery shares operation capacity, Chromium capacity, host admission/circuit state and proxy occupancy with `/fetch`. Request defaults and `diagnose.budget` come from the service. Diagnostic retries stay disabled as in the CLI. Cancellation stops pending work; the response write deadline covers the budget plus response overhead. Allow the configured budget (up to 30 minutes) in HTTP clients and reverse proxies
+
+Individual failed routes do not hide completed route results. Capture failures, shared admission failures, all-route infrastructure failure, budget and cancellation return sanitized errors instead of a successful empty result. HTTP 503 indicates unavailable capacity/routes, 504 a budget or all-route deadline failure, and 502 other execution failures or cancellation. Budget/cancellation remain errors after an earlier match
+
+See the [local HTTP discovery recipe](../examples/discover-http/) and [OpenAPI](../openapi.yaml)

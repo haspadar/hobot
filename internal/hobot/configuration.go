@@ -123,7 +123,7 @@ func loadConfiguration(path string) (configuration, error) {
 }
 
 func (c configuration) proxyConfig() proxyConfig {
-	return proxyConfig{BrowserConcurrency: &c.Serve.BrowserConcurrency, MaxConcurrency: c.Serve.MaxConcurrency, Proxies: c.Proxies, Pools: c.Pools, requestDefaults: &c.RequestDefaults, browserBase64Limit: c.Serve.BrowserBase64Limit, forbiddenRetries: &c.Serve.ForbiddenRetries}
+	return proxyConfig{discovery: &c.Diagnose, BrowserConcurrency: &c.Serve.BrowserConcurrency, MaxConcurrency: c.Serve.MaxConcurrency, Proxies: c.Proxies, Pools: c.Pools, requestDefaults: &c.RequestDefaults, browserBase64Limit: c.Serve.BrowserBase64Limit, forbiddenRetries: &c.Serve.ForbiddenRetries}
 }
 func (c configuration) validate() error {
 	seenSolvers := make(map[string]bool)

@@ -6,7 +6,7 @@ description: Discover working fetch methods for authorized sources and use the H
 # Hobot
 
 1. Confirm the source is owned or authorized and read-only
-2. Inspect `hobot discover --help` and `hobot discover --print-config` locally. For Compose, use `./scripts/hobot-docker` in place of `hobot` to run in the API container with its Chromium and private Xvfb display. Standalone discovery requires local Chromium. The service has no discovery endpoint
+2. Inspect `hobot discover --help` and `hobot discover --print-config` locally. For Compose, use `./scripts/hobot-docker` in place of `hobot` to run in the API container with its Chromium and private Xvfb display. Standalone discovery requires local Chromium. For synchronous HTTP-only route discovery, use `POST /discover` on the running service; see the endpoint section below
 3. Respect configured routes, budgets and timeouts. Do not substitute another profile or shorten the search
 4. Run discovery with explicit content checks. Use `--json` for automation. Interactive discovery exits automatically and shows the latest report path
 
@@ -51,3 +51,11 @@ When the target changes after an earlier success, older attempts remain in histo
 Use `--transport http` when the task calls for ordinary HTTP only. It keeps normal Chromium header capture but does not prepare or call solvers, test TLS profiles or navigate a browser as an attempt. Chromium is still required for capture. Omission or `--transport all` retains the full ladder
 
 Without `diagnose.proxy_limit`, discovery uses only direct. Zero selects every responsive distinct endpoint in sorted name order; 1 through 256 selects up to that many. Duplicate endpoints retain the first sorted alias. `--proxy-limit 0` or `--proxy-limit N` overrides the file for this invocation only. `direct_last: true` requires an explicit limit, including zero, and appends direct after proxies. Do not select pools or change other routing settings without a task-specific reason
+
+## HTTP-only service discovery
+
+Use `POST /discover` for application calls that need matching plain HTTP routes. Send `url` and, when needed, string `contains` and `matches` filters (AND). `transport` defaults to `http` and accepts only that value. Omit `proxy_limit` to inherit the service profile; 0 selects all responsive distinct proxies and 1..256 limits selection. Direct selection and `direct_last` follow the service configuration
+
+The response contains only `proxies` aliases and `direct`. Completed nonmatches return an empty array and false. Skip individual failed routes without discarding completed results; handle capture, shared capacity, complete infrastructure failure, budget and cancellation as non-success HTTP responses. Superseded redirect-target matches do not count
+
+Use service defaults, budget and cancellation. The handler captures Chromium headers without contacting the source and runs only plain candidates, without CLI invocation, solver preparation, extra profiles or report files. Keep browser work in Docker. See [the HTTP contract](../../reference/http.md#http-route-discovery) and [local recipe](../../examples/discover-http/)

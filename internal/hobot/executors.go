@@ -102,15 +102,17 @@ func assembleExecutors(solver solverConfig, headed bool, hostConcurrency, plainB
 	}
 	plain := assemblePlainExecutor(transport, plainBase64Limit, pass, policy, "", nil, named)
 	handler := &FetchHandler{
-		Plain:        plain,
-		defaults:     config.requestDefaults,
-		Browser:      hostLimitedFetcher{next: browser, policy: policy},
-		routes:       routes,
-		policy:       policy,
-		base64Limit:  plainBase64Limit,
-		fingerprints: fingerprints,
-		solver:       pass,
-		solvers:      named,
+		discovery:      config.discovery,
+		discoverySlots: browser.slots,
+		Plain:          plain,
+		defaults:       config.requestDefaults,
+		Browser:        hostLimitedFetcher{next: browser, policy: policy},
+		routes:         routes,
+		policy:         policy,
+		base64Limit:    plainBase64Limit,
+		fingerprints:   fingerprints,
+		solver:         pass,
+		solvers:        named,
 	}
 	handler.forbiddenRetries = shippedConfiguration().Serve.ForbiddenRetries
 	if config.forbiddenRetries != nil {
