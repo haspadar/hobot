@@ -32,6 +32,15 @@ func (h *FetchHandler) reserveProxy(operation *Operation) (func(), error) {
 	if err := h.validateCapabilities(*operation); err != nil {
 		return nil, err
 	}
+	if operation.Proxies != nil || operation.Discover.enabled {
+		names := h.fetchRouteNames(*operation)
+		name, release := h.rotation.reserveSelected(operation.Mode, names, nil)
+		if release == nil {
+			return nil, errNoFreeProxy
+		}
+		operation.Proxy, operation.selectedRoute = name, true
+		return release, nil
+	}
 	if pool := h.pools[operation.Proxy]; pool != nil {
 		if operation.Mode == "browser" && !pool.browserCompatible {
 			return nil, errors.New("browser proxy pool contains an endpoint with URL credentials")

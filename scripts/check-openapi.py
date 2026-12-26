@@ -51,4 +51,20 @@ for mode in (None, "", "plain"):
             operation["mode"] = mode
         assert not requests["/fetch"].is_valid(operation), operation
 
+# Fetch selectors must agree with runtime exclusivity and safe-read validation.
+for selection in ({"proxies": ["east", "west"]}, {"discover": True},
+                  {"discover": {}}, {"discover": {"ttl": "6h", "contains": "pear", "matches": "^pear"}},
+                  {"proxy": "", "discover": False}):
+    requests["/fetch"].validate(dict(base, **selection))
+for selection in ({"proxies": None}, {"proxies": []}, {"proxies": [""]},
+                  {"proxies": ["east", "east"]}, {"proxies": "east"},
+                  {"proxy": "", "proxies": ["east"]}, {"proxy": "", "discover": True},
+                  {"proxies": ["east"], "discover": {}}, {"discover": None},
+                  {"discover": {"contains": ""}}, {"discover": {"matches": None}},
+                  {"discover": {"unknown": True}}, {"discover": True, "mode": "browser"}):
+    assert not requests["/fetch"].is_valid(dict(base, **selection)), selection
+for request in ({"url": "https://example.invalid/", "method": "POST"},
+                {"url": "https://example.invalid/", "body": None}):
+    assert not requests["/fetch"].is_valid({"discover": True, "request": request}), request
+
 print("OpenAPI and published examples validated")

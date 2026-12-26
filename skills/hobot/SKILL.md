@@ -59,3 +59,31 @@ Use `POST /discover` for application calls that need matching plain HTTP routes.
 The response contains only `proxies` aliases and `direct`. Completed nonmatches return an empty array and false. Skip individual failed routes without discarding completed results; handle capture, shared capacity, complete infrastructure failure, budget and cancellation as non-success HTTP responses. Superseded redirect-target matches do not count
 
 Use service defaults, budget and cancellation. The handler captures Chromium headers without contacting the source and runs only plain candidates, without CLI invocation, solver preparation, extra profiles or report files. Keep browser work in Docker. See [the HTTP contract](../../reference/http.md#http-route-discovery) and [local recipe](../../examples/discover-http/)
+
+## Select fetch endpoints
+
+Use `proxies:["east","west"]` to restrict one `/fetch` operation to distinct
+configured endpoint aliases, including ordinary 403 recovery. Do not pass pools,
+empty names, unknown endpoints or duplicate endpoint URLs. Selection shares
+occupancy with all service operations and never falls back to direct
+
+For one bodyless plain GET, `discover:true` discovers HTTP routes and caches them
+for one hour. An object may specify positive Go-duration `ttl`, nonempty
+`contains` and Go-regexp `matches` (AND). This uses the shared `/discover`
+implementation with all configured endpoints and no direct route, regardless of
+the profile. Diagnostics use captured browser headers, never caller headers or
+credentials; the final fetch retains the supplied operation contract
+
+`proxy` (even `""`), `proxies` and active `discover` are mutually exclusive;
+`discover:false` is inactive. The cache is bounded per service and shared across
+paths by scheme, hostname, effective port, conditions and TTL. Cancelled waiters
+leave independently; the last waiter cancels shared diagnostics. Cold work has
+`diagnose.budget` separately from the normal fetch timeout. Apply
+`delay_before_ms` once before diagnostics, deduct it from the normal budget and
+use only the remainder for the GET; a delay timeout prevents diagnostics. Client
+deadlines and explicit `overall_timeout_ms` bound every phase. No working route is an HTTP 503
+error, never direct. Every 403 excludes its route from that generation,
+including the final response; exhaustion may refresh on the next request.
+Busy endpoints do not exhaust cached matches. Keep normal retry and 403 guards,
+and keep all browser work in Docker. See [the recipe](../../examples/fetch-proxies/)
+and [cache details](../../reference/proxies.md#discover-and-cache-fetch-routes)

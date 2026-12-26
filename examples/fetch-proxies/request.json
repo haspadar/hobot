@@ -1,0 +1,9 @@
+{
+  "proxies": [
+    "east",
+    "west"
+  ],
+  "request": {
+    "url": "https://example.invalid/catalog"
+  }
+}

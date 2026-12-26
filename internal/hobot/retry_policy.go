@@ -53,7 +53,7 @@ func (o *Operation) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"browser_mode", "retry_policy", "overall_timeout_ms", "attempt_timeout_ms", "wait_until", "delay_before_ms"} {
+	for _, name := range []string{"browser_mode", "retry_policy", "overall_timeout_ms", "attempt_timeout_ms", "wait_until", "delay_before_ms", "proxies", "discover"} {
 		if value, ok := fields[name]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 			return fmt.Errorf("%s must not be null", name)
 		}
@@ -70,6 +70,7 @@ func (o *Operation) UnmarshalJSON(data []byte) error {
 	if err := decoder.Decode((*operationJSON)(o)); err != nil {
 		return err
 	}
+	_, o.proxySet = fields["proxy"]
 	o.directRoute = bytes.Equal(bytes.TrimSpace(fields["proxy"]), []byte(`""`))
 	_, o.timeoutSet = fields["timeout_ms"]
 	idle, present := fields["idle_timeout_ms"]

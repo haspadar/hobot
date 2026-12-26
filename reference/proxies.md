@@ -50,6 +50,89 @@ Zero or omission leaves the global limit unset. Set `browser_concurrency` or
 process. The flag overrides the file, and the default is one. A full limit
 returns HTTP 503.
 
+## Select an endpoint set
+
+Send `"proxies": ["east", "west"]` to rotate only through configured endpoint
+aliases, such as those returned by `POST /discover`. The array must be nonempty
+and contain unique nonempty endpoint names. Pools, unknown aliases, duplicate
+names and aliases pointing to the same endpoint URL are rejected before I/O.
+Browser lists must contain only compatible endpoints without URL credentials
+
+Initial selection and eligible ordinary 403 retries stay inside this list.
+Occupancy is shared with explicit routes, pools and other automatic callers.
+A busy list returns HTTP 503; it never falls back to another configured endpoint
+or direct. Chains, writes, explicit retry policies and browser operations keep
+their normal fetch contract and retry restrictions
+
+`proxy`, including `"proxy":""`, `proxies` and active `discover` are mutually
+exclusive. `discover:false` is inactive and may accompany another selector.
+Explicit null, incorrect types and invalid options are rejected before I/O.
+Requests without the new fields retain existing behavior
+
+## Discover and cache fetch routes
+
+For one bodyless plain GET, use `"discover":true` or an object:
+
+```json
+{
+  "discover":{"ttl":"6h","contains":"example","matches":"example"},
+  "request":{"url":"https://example.invalid/catalog"}
+}
+```
+
+The object accepts only `ttl`, `contains` and `matches`. TTL is a positive Go
+duration and defaults to `1h`. The optional nonempty substring and Go regular
+expression combine with AND. URL credentials and sensitive query parameters,
+other methods, request chains and browser mode are rejected before diagnostics
+
+Autoselection calls the same internal implementation as `POST /discover`,
+forcing `proxy_limit=0` and `direct_last=false` independently of the profile.
+It captures Chromium headers inside Docker without contacting the source and
+makes only ordinary HTTP diagnostic GETs. It never forwards caller headers,
+cookies or credentials to diagnostic candidates, calls solvers or tests unsafe
+operations. Each generation retains only captured `User-Agent`, `Accept` and
+`Accept-Language` as defaults for the selected GET, on both cold and warm cache
+hits. Explicit caller headers override them case-insensitively. Merging copies
+the caller map; no caller headers enter the cache. The subsequent fetch keeps
+explicit headers, results, transport options and its supported solver/retry
+contract on the selected route
+
+The cache belongs to one service process. Scheme, normalized hostname,
+effective port, conditions and TTL identify an entry; paths and queries share
+it. Matching one path does not prove that other paths have identical content.
+There is no persistent cache or background refresh. Expiry or an exhausted
+entry starts diagnostics on a later request. No matching endpoint returns an
+explicit HTTP 503 error without direct fallback. Busy diagnostics skip occupied
+endpoints; successful free endpoints can populate the entry. If no endpoint
+matches and some are busy, HTTP 503 reports capacity without caching exhaustion
+
+Concurrent cold requests share one fill. A cancelled caller stops only its own
+wait; the last departing waiter cancels the fill and new callers start fresh.
+The configured `diagnose.budget` bounds cold work separately from the normal
+`timeout_ms` fetch budget. `delay_before_ms` runs once before diagnostics or any
+source contact and consumes the normal budget; the GET receives only its
+remaining time. Diagnostics do not consume that remainder. A delay exceeding
+the normal budget fails before diagnostics. Caller cancellation, client deadlines and explicit
+`overall_timeout_ms` bound both phases. The response write deadline includes
+diagnostics and fetch. Diagnostics and the final fetch share proxy occupancy,
+host admission and one outer operation slot
+
+The cache retains at most 1024 entries and 16 MiB of logical alias and captured-header storage
+(slice references, header key/value references and string bytes, with fixed-size
+digest keys and additional metadata). Expired entries are pruned on lookup; capacity evicts the least
+recently accessed entries. Oversized results serve current waiters without
+retention. At most 16 fills run concurrently, including cancelled work that has
+not yet returned; there is no background queue
+
+Every attributable 403 excludes its endpoint from that cache generation,
+including the last response when recovery is disabled or exhausted. A late old
+response cannot invalidate a newer entry. Existing ordinary 403 safety guards,
+retry budgets and deadlines still apply. Busy cached endpoints do not remove
+entries or cause rediscovery; they return capacity or preserve the last 403.
+Refresh never adds extra attempts to the current operation
+
+See [the request templates and local regressions](../examples/fetch-proxies/)
+
 ## Browser TLS fingerprint
 
 A plain operation can make its TLS handshake and HTTP/2 frames look like a real

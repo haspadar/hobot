@@ -28,6 +28,9 @@ func TestPublicFetchErrorKeepsReasonsAndTypes(t *testing.T) {
 	}{
 		{"deadline", context.DeadlineExceeded, "operation deadline exceeded"},
 		{"idle", errUpstreamIdleTimeout, "upstream idle timeout"},
+		{"proxy capacity", errNoFreeProxy, "no free compatible proxy"},
+		{"discovery nonmatch", errNoDiscoveredProxy, "discovery found no working proxy"},
+		{"discovery capacity", errDiscoveryCacheBusy, "fetch discovery concurrency limit reached"},
 		{"reset", syscall.ECONNRESET, "connection reset"},
 		{"refused", syscall.ECONNREFUSED, "connection refused"},
 		{"dns", dns, "upstream DNS lookup failed"},

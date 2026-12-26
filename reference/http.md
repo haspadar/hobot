@@ -113,3 +113,16 @@ Discovery shares operation capacity, Chromium capacity, host admission/circuit s
 Individual failed routes do not hide completed route results. Capture failures, shared admission failures, all-route infrastructure failure, budget and cancellation return sanitized errors instead of a successful empty result. HTTP 503 indicates unavailable capacity/routes, 504 a budget or all-route deadline failure, and 502 other execution failures or cancellation. Budget/cancellation remain errors after an earlier match
 
 See the [local HTTP discovery recipe](../examples/discover-http/) and [OpenAPI](../openapi.yaml)
+
+## Fetch endpoint selection
+
+`POST /fetch` accepts `proxies` for a nonempty endpoint allowlist, or `discover`
+for safe cached HTTP route selection on a single bodyless plain GET. They are
+mutually exclusive with `proxy` (including an empty string) and each other;
+`discover:false` is inactive. See [endpoint selection and cache semantics](proxies.md#select-an-endpoint-set)
+and the [request templates](../examples/fetch-proxies/)
+
+With active `discover`, `delay_before_ms` still precedes the first source
+contact: it runs once before diagnostics and consumes the normal timeout.
+Diagnostics use their separate budget; the selected GET keeps only the unused
+normal budget. Explicit overall deadlines cover delay, diagnostics and fetch

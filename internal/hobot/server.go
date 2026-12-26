@@ -13,6 +13,7 @@ import (
 )
 
 type FetchHandler struct {
+	selectionCache   fetchDiscoveryCache
 	forbiddenRetries int
 	defaults         *requestDefaults
 	Plain            Fetcher
@@ -73,6 +74,11 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := h.validateFetchRoutes(operation); err != nil {
+		writeError(w, http.StatusBadRequest, publicValidationMessage(err))
+		return
+	}
+
 	if h.slots != nil {
 		select {
 		case h.slots <- struct{}{}:
@@ -83,13 +89,28 @@ func (h *FetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if operation.OverallTimeoutMS > 0 {
-		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(operation.timeout() + 5*time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+	requestContext := r.Context()
+	if operation.Discover.enabled && operation.OverallTimeoutMS > 0 {
+		var overallCancel context.CancelFunc
+		requestContext, overallCancel = context.WithTimeout(requestContext, operation.timeout())
+		defer overallCancel()
+	}
+	fetchBudget := operation.timeout()
+	if operation.Discover.enabled {
+		var err error
+		fetchBudget, err = h.selectDiscoveredRoutes(w, requestContext, &operation)
+		if err != nil {
+			writeError(w, fetchErrorStatus(requestContext, err), safeFetchError(err).Error())
+			return
+		}
+	}
+	if operation.OverallTimeoutMS > 0 || operation.Discover.enabled {
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(fetchBudget + 5*time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			writeError(w, http.StatusInternalServerError, "cannot set operation response deadline")
 			return
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), operation.timeout())
+	ctx, cancel := context.WithTimeout(requestContext, fetchBudget)
 	defer cancel()
 	route := operation.Proxy
 	release, err := h.reserveProxy(&operation)
@@ -163,7 +184,7 @@ func decodeOperationWithDefaults(body io.Reader, defaults *requestDefaults) (Ope
 
 func fetchErrorStatus(ctx context.Context, err error) int {
 	switch {
-	case errors.Is(err, errBrowserBusy), errors.Is(err, errHostBusy), errors.Is(err, errCircuitOpen), errors.Is(err, errSolverBusy):
+	case errors.Is(err, errBrowserBusy), errors.Is(err, errHostBusy), errors.Is(err, errCircuitOpen), errors.Is(err, errSolverBusy), errors.Is(err, errNoFreeProxy), errors.Is(err, errNoDiscoveredProxy), errors.Is(err, errDiscoveryCacheBusy):
 		return http.StatusServiceUnavailable
 	case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded), errors.Is(err, errUpstreamIdleTimeout):
 		return http.StatusGatewayTimeout
