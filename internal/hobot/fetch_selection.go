@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"strings"
 	"time"
 )
 
@@ -99,7 +101,7 @@ func (o Operation) validateFetchSelection() error {
 	if o.Mode != "plain" || len(o.Requests) != 1 || o.Requests[0].Method != "GET" || len(o.Requests[0].Body) != 0 {
 		return errors.New("discover requires one bodyless plain GET")
 	}
-	if sensitiveDiagnosticURL(o.Requests[0].URL) {
+	if unsafeFetchDiscoveryURL(o.Requests[0].URL) {
 		return errors.New("discover URL contains sensitive parameters")
 	}
 	if _, err := o.Discover.ttl(); err != nil {
@@ -107,6 +109,29 @@ func (o Operation) validateFetchSelection() error {
 	}
 	_, err := o.Discover.checks()
 	return err
+}
+
+// A discovery URL can reach every configured endpoint. URL.Query silently
+// drops malformed pairs, so reject ambiguous query strings before fan-out.
+func unsafeFetchDiscoveryURL(raw string) bool {
+	if sensitiveDiagnosticURL(raw) {
+		return true
+	}
+	target, err := url.Parse(raw)
+	if err != nil {
+		return true
+	}
+	values, err := url.ParseQuery(target.RawQuery)
+	if err != nil {
+		return true
+	}
+	for name := range values {
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case "auth", "key", "api-key", "access-key", "sig", "passwd", "pwd":
+			return true
+		}
+	}
+	return false
 }
 
 // Route capabilities are checked for the entire selection before diagnostics or

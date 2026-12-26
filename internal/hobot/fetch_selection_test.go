@@ -56,6 +56,17 @@ func TestFetchSelectionValidationBeforeIO(t *testing.T) {
 	}
 }
 
+func TestFetchSelectionSensitiveQuery(t *testing.T) {
+	for _, query := range []string{"auth=pear", "KEY=pear", "%61uth=pear", "api-key=pear", "bad=%xx", "key=pear;page=2"} {
+		t.Run(query, func(t *testing.T) {
+			_, err := decodeOperation(strings.NewReader(`{"discover":true,"request":{"url":"http://fixture.invalid/?` + query + `"}}`))
+			if err == nil || strings.Contains(err.Error(), "pear") {
+				t.Fatalf("validation error=%v", err)
+			}
+		})
+	}
+}
+
 func TestFetchSelectionRotationAndAliases(t *testing.T) {
 	h := rotationHandler(t, proxyConfig{Proxies: map[string]string{"a": rotationEndpoint(t, "outside"), "b": rotationEndpoint(t, "bee"), "c": rotationEndpoint(t, "see")}})
 	h.routes.endpoints["z"] = h.routes.endpoints["b"]
@@ -304,7 +315,11 @@ func TestFetchSelectionBrowserBytesLocal(t *testing.T) {
 	defer browser.Close()
 	var outside, denied, allowed atomic.Int32
 	fixture := func(count *atomic.Int32, status int) *httptest.Server {
-		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Hostname() != "fixture.invalid" || r.URL.Path != "/page" {
+				http.NotFound(w, r)
+				return
+			}
 			count.Add(1)
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, "pear")

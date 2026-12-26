@@ -13,7 +13,7 @@ POST /fetch SHALL accept an optional nonempty `proxies` array of unique configur
 - **THEN** existing eligible forbidden recovery may use the other endpoint within the original retry budget and never an endpoint outside the list
 
 ### Requirement: Safe cached HTTP discovery for fetch
-POST /fetch SHALL accept `discover:true` or an object containing optional positive Go-duration `ttl` (default one hour), `contains` and `matches` checks. Active discovery SHALL require one bodyless plain GET with a diagnostic-safe URL and invoke the shared HTTP /discover implementation.
+POST /fetch SHALL accept `discover:true` or an object containing optional positive Go-duration `ttl` (default one hour), `contains` and `matches` checks. Active discovery SHALL require one bodyless plain GET with a diagnostic-safe URL (reject malformed query encoding and credential names including auth and key before I/O) and invoke the shared HTTP /discover implementation.
 
 #### Scenario: Restricted diagnostic execution
 - **WHEN** fetch discovery selects endpoint candidates

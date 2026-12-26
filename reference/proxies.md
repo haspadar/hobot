@@ -83,7 +83,7 @@ For one bodyless plain GET, use `"discover":true` or an object:
 The object accepts only `ttl`, `contains` and `matches`. TTL is a positive Go
 duration and defaults to `1h`. The optional nonempty substring and Go regular
 expression combine with AND. URL credentials and sensitive query parameters,
-other methods, request chains and browser mode are rejected before diagnostics
+malformed query strings, other methods, request chains and browser mode are rejected before diagnostics. The query checks include `auth` and `key` regardless of case. Use only public URLs safe to send to every configured proxy. Parameter names cannot identify every secret
 
 Autoselection calls the same internal implementation as `POST /discover`,
 forcing `proxy_limit=0` and `direct_last=false` independently of the profile.
