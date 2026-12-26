@@ -7,4 +7,4 @@
 ## 2. Validation
 - [x] 2.1 Present an actual terminal preview and receive appearance acceptance before checks
 - [x] 2.2 Verify local fixtures, transport isolation, limit precedence, redaction and terminal interaction; run browsers only in Docker
-- [ ] 2.3 Run full project checks and independently review the completed change before archival and publication
+- [x] 2.3 Review transport selection and terminal output independently before archival

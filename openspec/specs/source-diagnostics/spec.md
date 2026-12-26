@@ -36,16 +36,16 @@ Discovery SHALL try tls_fingerprint after plain and before cloudflare solvers an
 
 ### Requirement: Automatic fetch-method discovery by URL
 
-The discover CLI SHALL accept URL-only discovery and reject the old command and plan flags. It SHALL try every eligible route for plain, tls_fingerprint, each configured cloudflare solver, then browser, even after success or refusal. Success requires matching nonempty 2xx content without a challenge. Budget, cancellation and unsafe methods SHALL stop execution. Existing content checks, child-target guards, route eligibility, header preparation and redaction SHALL remain enforced.
+Discover SHALL accept URL-only discovery and reject removed command and plan flags. The default complete ladder SHALL try every eligible route for plain, TLS profiles, configured solvers and browser even after success or refusal. HTTP selection SHALL try only plain after normal header capture, without solver preparation. Success requires matching nonempty 2xx content without a challenge. Safety, content checks, redaction, budgets and cancellation SHALL remain enforced.
 
 #### Scenario: All methods work
 
-- **WHEN** plain returns matching content
+- **WHEN** default complete discovery receives matching plain content
 - **THEN** discovery still tries fingerprint, every configured solver and browser
 
 #### Scenario: Plain is enough
 
-- **WHEN** a plain request returns real content
+- **WHEN** a plain request in default complete discovery returns real content
 - **THEN** the CLI reports plain success and continues through every eligible later method, including browser
 
 #### Scenario: Browser headers are enough
@@ -99,7 +99,7 @@ The discover CLI SHALL accept URL-only discovery and reject the old command and 
 
 - **WHEN** --headed is selected and no display is available or the native headed Chromium launch fails on Linux
 - **THEN** discovery SHALL try an isolated Xvfb display before giving up, without counting browser preparation as a source attempt
-- **AND** Chromium SHALL close after header preparation and reopen for the browser fetch after every earlier method, including successes
+- **AND** Chromium SHALL close after header preparation and reopen for the browser fetch after every earlier method, including successes, only when browser candidates are selected
 
 ### Requirement: Ordered discovery verdicts
 
@@ -126,31 +126,25 @@ Discovery SHALL retain every started attempt in order with method, safe route, s
 - **THEN** only started methods appear and the final stopping reason is retained
 
 ### Requirement: Trusted diagnose routes
-
-Discover SHALL load os.UserConfigDir()/hobot/diagnose.json, ignoring cwd configuration. Missing user configuration SHALL preserve existing behavior. Invalid user configuration SHALL fail closed. CLI flags SHALL NOT replace the user file.
+Discover SHALL load os.UserConfigDir()/hobot/diagnose.json, ignoring cwd configuration. Missing user configuration SHALL preserve existing behavior. Invalid user configuration SHALL fail closed. CLI flags SHALL NOT replace the user file; the supported proxy limit override SHALL affect only the current invocation.
 
 #### Scenario: Configured route discovery
-
-- **WHEN** diagnose.proxy_limit is set to a value from 1 through 256
-- **THEN** discovery selects up to that many responsive distinct endpoints in sorted alias order, appending direct only when direct_last=true
+- **WHEN** diagnose.proxy_limit is zero or an integer from 1 through 256
+- **THEN** discovery probes distinct endpoints in sorted alias order and selects all responsive endpoints for zero or up to the positive limit, appending direct only when direct_last=true
 
 #### Scenario: Connection failure
-
 - **WHEN** connecting to the selected proxy fails before a source response
 - **THEN** discovery may try the next configured route within the shared limits
 
 #### Scenario: Source contacted
-
 - **WHEN** a source responds, including mismatch, HTTP error or challenge
 - **THEN** the attempt is recorded and discovery continues with the next route or method within the shared limits, without changing the route of an in-flight request
 
 #### Scenario: Unsupported proxy transport
-
 - **WHEN** a transport cannot honor an explicit proxy
 - **THEN** it never sends a direct request
 
 #### Scenario: Shared proxy configuration
-
 - **WHEN** diagnose.proxy_config names an absolute existing legacy proxy file
 - **THEN** discover reads it at each startup and rejects conflicts with inline proxies or pools before sending requests
 
@@ -174,29 +168,33 @@ The discover CLI SHALL reject --max-attempts. Configuration SHALL reject diagnos
 - **THEN** discovery tries every supported candidate, including after successes, without an attempt-count stop
 
 ### Requirement: Positive diagnostic proxy limit
-
-An explicitly set diagnose.proxy_limit SHALL be an integer from 1 through 256. If the field is absent, discovery SHALL remain direct-only with no automatic proxy selection, and --print-config SHALL omit the field. direct_last SHALL require a positive proxy_limit.
+An explicitly set diagnose.proxy_limit SHALL be an integer from 0 through 256. Zero SHALL mean all responsive distinct endpoints in sorted alias order. If absent, discovery SHALL remain direct-only with no automatic proxy selection, and --print-config SHALL omit the field. direct_last SHALL require an explicit proxy_limit, including zero.
 
 #### Scenario: Invalid explicit limit
-
-- **WHEN** diagnose.proxy_limit is explicitly set to zero, a negative value, or a value above 256
+- **WHEN** diagnose.proxy_limit is negative or above 256
 - **THEN** the configuration is rejected before any requests
 
 #### Scenario: Omitted proxy limit
-
 - **WHEN** proxy_limit is absent and direct_last is disabled, even if proxies are configured
 - **THEN** discovery uses only direct and --print-config omits proxy_limit
 
 #### Scenario: Direct last without limit
-
 - **WHEN** direct_last=true but proxy_limit is not set
 - **THEN** the configuration is rejected before any requests
 
+#### Scenario: Unlimited routes
+- **WHEN** proxy_limit=0 and direct_last=true
+- **THEN** discovery selects every responsive distinct endpoint once and appends direct
+
 ### Requirement: keep-diagnostic-proxy-limit-in-config
-Only configuration diagnose.proxy_limit SHALL control the proxy count. CLI help SHALL describe direct-only discovery when absent and direct_last opt-in when set.
+Configuration diagnose.proxy_limit SHALL control proxy count unless `--proxy-limit` explicitly overrides it for the current run. The flag SHALL accept 0 through 256 without modifying the user file. CLI help SHALL describe zero, the positive range, direct-only discovery when absent and direct_last opt-in when set. The underscore spelling SHALL remain unsupported.
 
 #### Scenario: Consumer contract
-- **WHEN** a caller passes --proxy-limit or --proxy_limit
+- **WHEN** a caller passes --proxy-limit 0 with a configured positive limit
+- **THEN** that invocation selects all responsive distinct endpoints and a subsequent invocation without the flag retains the configured limit
+
+#### Scenario: Unsupported spelling
+- **WHEN** a caller passes --proxy_limit
 - **THEN** discover rejects the unknown flag before starting discovery
 
 ### Requirement: configure-diagnostic-limits-in-files
@@ -240,7 +238,7 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 #### Scenario: Default concise result
 
 - **WHEN** discovery finishes without a verbosity flag
-- **THEN** the live tree shows proxy counts without aliases, header state and every started attempt with ordinal/eligible total, method, status/verdict and elapsed time
+- **THEN** the live tree shows proxy counts with a visible Selected child listing names, header state with visible portable header child rows and every started attempt with ordinal/eligible total, method, status/verdict and elapsed time
 - **AND** redirected text retains the existing concise proxy count, matching methods and stop reason without attempts or commands
 
 #### Scenario: Attempt progress
@@ -272,7 +270,7 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 #### Scenario: Default interactive progress
 
 - **WHEN** discovery runs without verbosity or JSON in an interactive terminal
-- **THEN** proxy counts and header state remain visible above completed numbered attempt rows and current activity, without aliases or header values in collapsed mode
+- **THEN** proxy counts and header state remain visible above completed numbered attempt rows and current activity, with proxy names and portable header child rows initially visible, safely shortened with full values on Enter
 - **AND** every update fits strictly inside the current terminal width after resizing
 - **AND** completion, failure and cancellation restore the previous screen and cursor and print the permanent report
 
@@ -302,7 +300,7 @@ Default foreground interactive discovery SHALL use a tview TreeView on tcell, pr
 
 #### Scenario: Commands do not expose collapsed details
 - **WHEN** an attempt is collapsed
-- **THEN** its route aliases and addresses remain hidden, clipboard hints stay visible when space permits without a duplicate command row, and NO_COLOR suppresses color
+- **THEN** its safe route alias is visible when space permits and its addresses remain hidden, clipboard hints stay visible when space permits without a duplicate command row, and NO_COLOR suppresses color
 - **AND** a narrow screen shows the status and a footer hint rather than a truncated command
 
 #### Scenario: Local replay storage fails
@@ -545,12 +543,12 @@ For eligible matching HTTP 200 attempts, the terminal clipboard SHALL receive co
 - **AND** JSON SHALL start collapsed and expand without clipboard writes
 
 ### Requirement: Readable discovery method and route columns
-Live interactive discovery rows SHALL show aligned method and route columns. Methods SHALL distinguish HTTP, TLS profile, Solver and Chromium. Proxy numbers SHALL remain stable across stages and skipped routes. Expanded details SHALL explain transport and solver role.
+Live interactive discovery rows SHALL show aligned method and route columns. Methods SHALL distinguish HTTP, TLS profile, Solver and Chromium. Proxy aliases SHALL identify routes consistently across stages and skipped routes instead of proxy numbers. Expanded details SHALL explain transport and solver role.
 
 #### Scenario: Mixed routes
 - **WHEN** discovery tries plain, fingerprint, solver and browser stages
-- **THEN** each started and completed row shows its method and route with stable proxy numbers
-- **AND** expanding a proxy row reveals its alias and expanding a solver row explains its Cloudflare role
+- **THEN** each started and completed row shows its method and configured proxy name
+- **AND** expanding a proxy row reveals its full safe alias and expanding a solver row explains its Cloudflare role
 
 #### Scenario: Narrow terminal
 - **WHEN** a terminal is resized to 24 columns
@@ -558,12 +556,21 @@ Live interactive discovery rows SHALL show aligned method and route columns. Met
 - **AND** wider terminals retain routes, elapsed time and copy hints as space permits
 
 ### Requirement: Safe route labels
-Collapsed interactive rows SHALL omit proxy aliases and endpoints. Solver labels SHALL use bounded safe names with distinct numbered fallbacks. The collapsed proxy summary SHALL contain counts only. Label formatting SHALL NOT alter request or portable-export semantics, colors or native interaction.
+Interactive discovery SHALL show selected proxy names and count, portable headers and named attempt routes. Long values SHALL use terminal-cell-aware ellipses preserving graphemes, with complete safe text on Enter. Endpoints and credentials SHALL remain hidden. Formatting SHALL preserve request and export semantics, colors and native interaction.
+
+#### Scenario: Inspect preparation
+- **WHEN** proxy selection and header capture complete
+- **THEN** Selected and the three portable header rows are visible without expanding their parent blocks, and the selected-proxy count excludes direct
+- **AND** Enter on a shortened value reveals its full safe text
 
 #### Scenario: Solver identity
 - **WHEN** the configured solver name is FlareSolverr or Byparr
 - **THEN** the row shows that safe name beside Solver
 - **AND** other names receive stable numbered labels without exposing endpoints
+
+#### Scenario: Secret fields
+- **WHEN** proxy endpoints contain credentials or capture contains cookie or authorization headers
+- **THEN** presentation omits endpoints, credentials and nonportable headers in both collapsed and expanded rows
 
 ### Requirement: Independent solver and source time allowances
 Cloudflare discovery SHALL bound each solver call to 20 seconds and reserve configured attempts, backoffs and the source request timeout under the shared budget and cancellation. The source SHALL receive its request timeout after solving. Replay SHALL export the combined allowance capped at 300000ms only when different from the inherited request timeout; otherwise service defaults apply. Ordinary methods and control fixture deadlines SHALL remain unchanged.
@@ -721,3 +728,18 @@ Within an active diagnostic attempt, a previously observed refusal SHALL NOT blo
 
 - **WHEN** a browser diagnostic has blocked an unsafe method
 - **THEN** later requests remain blocked regardless of any refusal state
+
+### Requirement: Select discovery transport families
+Discovery SHALL accept `--transport all` and `--transport http`, defaulting to all. HTTP selection SHALL run only plain HTTP candidates after ordinary Chromium header capture, without TLS profile candidates, browser navigation candidates, solver requests or solver dependency preparation. Route eligibility, redirects, content checks, budgets and safe exports SHALL remain enforced. Invalid transport values SHALL fail before requests without echoing supplied values.
+
+#### Scenario: HTTP-only discovery with configured solvers
+- **WHEN** an operator selects `--transport http` with configured managed solvers
+- **THEN** discovery captures headers and tries plain HTTP on selected routes without resolving, preparing or calling solvers and without running TLS profile or browser navigation candidates
+
+#### Scenario: Default complete discovery
+- **WHEN** transport selection is omitted or all
+- **THEN** discovery preserves the complete existing ladder and solver preparation
+
+#### Scenario: Invalid selection
+- **WHEN** a caller supplies another transport value
+- **THEN** discovery fails before requests without exposing that value
