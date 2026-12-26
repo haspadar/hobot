@@ -54,6 +54,10 @@ func discoveryArguments(flags *flag.FlagSet, args []string) ([]string, error) {
 				return nil, fmt.Errorf("-%s requires a value", name)
 			}
 			normalized = append(normalized, args[i])
+			value = args[i]
+		}
+		if err := validateDiscoverySelection(name, value); err != nil {
+			return nil, err
 		}
 	}
 	if targets > 1 {
@@ -67,9 +71,24 @@ func unknownDiscoveryOption(name string) error {
 	// names can themselves contain URLs, credentials or other sensitive values.
 	switch name {
 	case "plan", "select", "output", "enable-curl", "max-attempts",
-		"proxy-limit", "proxy_limit", "proxy-config", "config", "timeout-ms", "idle-timeout-ms", "budget":
+		"proxy_limit", "proxy-config", "config", "timeout-ms", "idle-timeout-ms", "budget":
 		return fmt.Errorf("flag provided but not defined: -%s", name)
 	default:
 		return errors.New("unknown discovery option; help: hobot discover --help")
 	}
+}
+
+func validateDiscoverySelection(name, value string) error {
+	switch name {
+	case "transport":
+		if value != "all" && value != "http" {
+			return errors.New("transport must be all or http")
+		}
+	case "proxy-limit":
+		limit, err := strconv.Atoi(value)
+		if err != nil || limit < 0 || limit > maxDiagnosticProxies {
+			return errors.New("proxy-limit must be 0..256")
+		}
+	}
+	return nil
 }

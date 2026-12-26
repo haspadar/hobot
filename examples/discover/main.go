@@ -19,6 +19,7 @@ func main() {
 }
 func run() error {
 	binary := flag.String("hobot", "/tmp/hobot", "path to the built Hobot binary")
+	transport := flag.String("transport", "all", "discovery family: all or http")
 	javascript := flag.Bool("javascript", false, "JS page: plain fails, browser succeeds")
 	asJSON := flag.Bool("json", false, "discovery report as JSON")
 	flag.Parse()
@@ -36,7 +37,7 @@ func run() error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(directory) }()
-	args := []string{"discover", fixture.URL + "/page", "--contains", ">stable fixture</main>", "--flare-solverr="}
+	args := []string{"discover", fixture.URL + "/page", "--contains", ">stable fixture</main>", "--flare-solverr=", "--transport", *transport}
 	if *asJSON {
 		args = append(args, "--json")
 	}

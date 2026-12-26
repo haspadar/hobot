@@ -191,7 +191,7 @@ class Terminal:
 
 def proxies_expanded(text):
     rows = text.splitlines()
-    direct = next((i for i, line in enumerate(rows) if line.strip() == "Direct only"), None)
+    direct = next((i for i, line in enumerate(rows) if "Selected: direct" in line), None)
     headers = next((i for i, line in enumerate(rows) if "Headers" in line), None)
     return "▼ Proxies" in text and direct is not None and headers is not None and headers > direct
 
@@ -226,7 +226,7 @@ def check_busy_terminal_budget():
 
 def check_proxy_redraw_predicate():
     partial = "▼ Proxies\n▶ Headers\n▼ Attempts"
-    complete = "▼ Proxies\n  Direct only\n▶ Headers\n▼ Attempts"
+    complete = "▼ Proxies\n  ▶ Selected: direct\n▶ Headers\n▼ Attempts"
     assert [proxies_expanded(partial), proxies_expanded(complete)] == [False, True]
 
 
@@ -247,7 +247,7 @@ def check_fragmented_redraw():
     # Model the actual macOS PTY split: the expanded marker arrives before
     # the inserted detail row and the moved Headers row, all already queued.
     first = "\x1b[1;1H▼ Proxies".encode().ljust(1024, b"\x00")
-    rest = ("\x1b[2;1H\x1b[2K  Direct only\x1b[3;1H\x1b[2K▶ Headers"
+    rest = ("\x1b[2;1H\x1b[2K  ▶ Selected: direct\x1b[3;1H\x1b[2K▶ Headers"
             "\x1b[4;1H\x1b[2K▼ Attempts").encode()
     try:
         os.write(write_fd, first + rest)
@@ -266,8 +266,14 @@ def tty_run(binary, args, env, exercise=False, cancel=None, stdin=None, tree=Tru
     try:
         if exercise:
             terminal.wait(lambda text: "Headers  capturing" in text or "running" in text)
+            terminal.wait(lambda text: "Selected: direct" in text)
+            terminal.click("Proxies")
+            terminal.wait(lambda text: "▶ Proxies" in text)
             terminal.click("Proxies")
             terminal.wait(proxies_expanded)
+            terminal.wait(lambda text: "User-Agent:" in text)
+            terminal.click("Headers")
+            terminal.wait(lambda text: "▶ Headers" in text)
             terminal.click("Headers")
             terminal.wait(lambda text: "▼ Headers" in text)
             terminal.click("Attempts")

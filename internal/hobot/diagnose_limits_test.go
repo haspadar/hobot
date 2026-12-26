@@ -70,7 +70,7 @@ func TestDiagnoseHelpOmitsAttemptFlag(t *testing.T) {
 }
 
 func TestDiagnosticOverridesAreConfigOnly(t *testing.T) {
-	for _, name := range []string{"proxy-limit", "proxy_limit", "proxy-config", "config", "timeout-ms", "idle-timeout-ms", "budget"} {
+	for _, name := range []string{"proxy_limit", "proxy-config", "config", "timeout-ms", "idle-timeout-ms", "budget"} {
 		t.Run(name, func(t *testing.T) {
 			err := diagnoseCommand([]string{"--" + name + "=2", "--print-config"}, io.Discard, io.Discard)
 			if err == nil || !strings.Contains(err.Error(), "flag provided but not defined: -"+name) {

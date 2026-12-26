@@ -70,3 +70,9 @@ HOBOT_HOST_CONCURRENCY=8 docker compose up --build -d
 `serve.forbidden_retries` is an integer 0..9 (default 2), counting additional ordinary 403 retries through unused allowed endpoints. Zero disables it. It appears in `serve --print-config`; see [routing exclusions](proxies.md#default-forbidden-recovery).
 
 The optional operation field `forbidden_retries` in `POST /fetch` overrides `serve.forbidden_retries` for that operation only: integer 0..9 additional ordinary 403 retries, so 4 permits at most five attempts. Omission or null preserves the server setting; 0 disables recovery. All route restrictions, safety exclusions and original deadlines still apply.
+
+## Discovery route selection
+
+`diagnose.proxy_limit` is optional: omission means direct-only discovery, zero selects all responsive distinct configured endpoints, and 1 through 256 selects at most that many. Selection probes endpoints without source requests or credentials, deduplicates identical endpoints using sorted names, and never falls back to direct unless `diagnose.direct_last` is true. That field requires an explicit limit, including zero. `--proxy-limit` overrides the file for one discover invocation only; subsequent invocations retain the file's value. Null, negative, noninteger and greater-than-256 values are invalid
+
+`hobot discover <url> --transport http` selects only plain HTTP candidates after ordinary Chromium header capture, without solver dependency startup. Omission or `--transport all` preserves the full ladder. See [the CLI guide](cli.md) for terminal inspection and route names

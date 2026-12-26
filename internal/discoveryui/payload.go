@@ -27,6 +27,7 @@ func (v *View) clearDetails(n *tview.TreeNode) map[string]bool {
 				v.tree.SetCurrentNode(n)
 			}
 			delete(v.blocks, line)
+			delete(v.summaries, line)
 			return true
 		})
 	}

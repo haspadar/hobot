@@ -168,7 +168,7 @@ func TestDiscoverStageLegacySolverRouteKeepsProxy(t *testing.T) {
 				return
 			}
 			var view discoveryRoutes
-			if got := view.label(report.Attempts[0]); got != "proxy 1 + FlareSolverr" {
+			if got := view.label(report.Attempts[0]); got != "edge + FlareSolverr" {
 				t.Fatalf("label=%q", got)
 			}
 			foundAlias := false

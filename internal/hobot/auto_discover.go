@@ -73,7 +73,7 @@ func (r diagnosticRun) discover(ctx context.Context, target string, checks disco
 	if reason != "" {
 		return discoveryReport{Attempts: []discoveryAttempt{}, UnavailableProxies: unavailable, StopReason: reason}
 	}
-	if r.browser == nil {
+	if r.browser == nil && !r.httpOnly {
 		r.browser = diagnosticChromium("", r.headed, r.display...)
 		defer r.browser.Close()
 	}
@@ -102,6 +102,9 @@ func (r diagnosticRun) discoverRoutes(ctx context.Context, target string, checks
 	}
 	if r.headed || r.bothBrowsers {
 		stages = append(stages, stage{method: "browser_headed"})
+	}
+	if r.httpOnly {
+		stages = stages[:1]
 	}
 	report := discoveryReport{Attempts: make([]discoveryAttempt, 0, len(stages))}
 	attemptTargets := []string{}

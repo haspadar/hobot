@@ -174,11 +174,11 @@ func (c configuration) validate() error {
 	if c.Diagnose.SolverAttempts < 1 || c.Diagnose.SolverAttempts > 3 {
 		return errors.New("diagnose solver_attempts must be 1..3")
 	}
-	if limit := c.Diagnose.ProxyLimit; limit != nil && (*limit < 1 || *limit > maxDiagnosticProxies) {
-		return errors.New("diagnose proxy_limit must be 1..256")
+	if limit := c.Diagnose.ProxyLimit; limit != nil && (*limit < 0 || *limit > maxDiagnosticProxies) {
+		return errors.New("diagnose proxy_limit must be 0..256")
 	}
 	if c.Diagnose.DirectLast && c.Diagnose.ProxyLimit == nil {
-		return errors.New("diagnose direct_last requires positive proxy_limit")
+		return errors.New("diagnose direct_last requires explicit proxy_limit")
 	}
 	_, err := c.proxyConfig().routes()
 	return err

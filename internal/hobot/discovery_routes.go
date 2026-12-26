@@ -7,7 +7,6 @@ import (
 
 // discoveryRoutes owns stable presentation identities, never network decisions.
 type discoveryRoutes struct {
-	proxies map[string]int
 	solvers map[string]int
 }
 
@@ -32,13 +31,11 @@ func discoveryMethod(method string) string {
 	}
 }
 func (r *discoveryRoutes) proxy(route string) string {
-	if r.proxies == nil {
-		r.proxies = make(map[string]int)
+	name := strings.TrimPrefix(route, "proxy:")
+	if !validRouteName(name) {
+		return "[hidden proxy]"
 	}
-	if r.proxies[route] == 0 {
-		r.proxies[route] = len(r.proxies) + 1
-	}
-	return fmt.Sprintf("proxy %d", r.proxies[route])
+	return name
 }
 func (r *discoveryRoutes) label(item discoveryAttempt) string {
 	if item.Route == "direct" {
@@ -53,7 +50,7 @@ func (r *discoveryRoutes) label(item discoveryAttempt) string {
 		parts = append(parts, r.solverLabel(solver))
 	}
 	if len(parts) == 0 {
-		return item.Route
+		return "[hidden route]"
 	}
 	return strings.Join(parts, " + ")
 }
@@ -101,7 +98,7 @@ var discoveryMethodExplanations = map[string]string{
 func (r *discoveryRoutes) details(item discoveryAttempt) []string {
 	details := []string{discoveryMethodExplanations[item.Method], "Route: " + r.label(item)}
 	if proxy, _ := splitDiscoveryRoute(item.Route); strings.HasPrefix(proxy, "proxy:") {
-		details = append(details, "Proxy alias: "+safeLabel(strings.TrimPrefix(proxy, "proxy:")))
+		details = append(details, "Proxy alias: "+r.proxy(proxy))
 	}
 	return details
 }

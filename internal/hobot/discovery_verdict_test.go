@@ -39,7 +39,7 @@ func TestTreeAdapterAllowsOnlyPortableHeaders(t *testing.T) {
 	view := discoveryui.New(func() {}, false)
 	adapter := &discoveryTree{view: view}
 	adapter.observe(discoveryHeadersFinished{headers: map[string]string{"Cookie": "hidden-cookie", "Authorization": "hidden-token", "User-Agent": "Fixture/1\x1b[31m", "Accept": "text/html"}})
-	text := strings.Join(adapter.model.Headers.Details, "\n")
+	text := strings.Join(adapter.model.Headers.Preview, "\n")
 	if strings.Contains(text, "hidden") || strings.ContainsRune(text, '\x1b') || !strings.Contains(text, "User-Agent: Fixture/1") {
 		t.Fatal(text)
 	}

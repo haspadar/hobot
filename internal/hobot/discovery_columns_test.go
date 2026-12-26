@@ -12,8 +12,8 @@ import (
 func TestDiscoveryPermanentRowsKeepColumns(t *testing.T) {
 	tree := discoveryTree{model: discoveryui.Model{Total: 24, Attempts: []discoveryui.Block{
 		{Ordinal: 1, Method: "HTTP", Route: "direct", Verdict: "403 Forbidden", Elapsed: time.Second},
-		{Ordinal: 2, Method: "HTTP + Solver", Route: "proxy 1 + FlareSolverr", Verdict: "200 Matched", Elapsed: 20 * time.Second, JSON: `{}`},
-		{Ordinal: 3, Method: "TLS + Solver", Route: "proxy 2 + Byparr", Verdict: "429 Rate limit", Elapsed: 12345 * time.Second},
+		{Ordinal: 2, Method: "HTTP + Solver", Route: "east + FlareSolverr", Verdict: "200 Matched", Elapsed: 20 * time.Second, JSON: `{}`},
+		{Ordinal: 3, Method: "TLS + Solver", Route: "west + Byparr", Verdict: "429 Rate limit", Elapsed: 12345 * time.Second},
 	}}}
 	var text strings.Builder
 	tree.printRows(&text, &text, &discoveryTerminal{})
@@ -37,7 +37,7 @@ func TestDiscoveryPermanentRowsKeepColumns(t *testing.T) {
 			t.Fatalf("invalid permanent row: %q", line)
 		}
 	}
-	for _, route := range []string{"proxy 1 + FlareSolverr", "proxy 2 + Byparr"} {
+	for _, route := range []string{"east + FlareSolverr", "west + Byparr"} {
 		if !strings.Contains(text.String(), route) {
 			t.Errorf("route missing: %q", route)
 		}

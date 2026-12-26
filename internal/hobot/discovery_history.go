@@ -180,6 +180,9 @@ func (t *discoveryTree) printRows(out io.Writer, text *strings.Builder, terminal
 	for _, block := range []discoveryui.Block{t.model.Proxies, t.model.Headers} {
 		if block.Label != "" {
 			fmt.Fprintln(text, terminal.paint(discoveryTone(block.Tone), block.Label))
+			for _, preview := range block.Preview {
+				fmt.Fprintln(text, "  "+discoveryui.SummaryLabel(preview, max(0, width-2)))
+			}
 		}
 	}
 	if len(t.model.Attempts) == 0 {

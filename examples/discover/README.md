@@ -43,7 +43,7 @@ Repeated conditions use AND semantics. Substrings are case-sensitive; patterns u
 
 ## Persistent diagnostic routes
 
-The configuration key and filename remain `diagnose` for compatibility. `discover` reads only `os.UserConfigDir()/hobot/diagnose.json`, ignoring the working directory. Missing configuration uses shipped defaults; invalid or unreadable configuration fails before requests. `--print-config` prints effective redacted settings. There are no CLI overrides for the file, budget, request timeout or proxy limit
+The configuration key and filename remain `diagnose` for compatibility. `discover` reads only `os.UserConfigDir()/hobot/diagnose.json`, ignoring the working directory. Missing configuration uses shipped defaults; invalid or unreadable configuration fails before requests. `--print-config` prints effective redacted settings. The file, budget and request timeout have no CLI overrides; `--proxy-limit` overrides route count only for the current run
 
 ```json
 {
@@ -57,14 +57,26 @@ The configuration key and filename remain `diagnose` for compatibility. `discove
 }
 ```
 
-Both managed solvers ship as defaults and are prepared automatically before discovery within its total budget. A Docker or startup failure marks the affected solver unavailable; plain and browser methods remain available within the remaining budget. Use external endpoints to bypass management or an empty list to disable it. `--flare-solverr URL` replaces the list with one endpoint; `--flare-solverr=` disables it. Solve timeout, retry count and backoff use shipped serve defaults. The real target requires no control confirmation. `--control-fixture --flare-solverr URL` instead runs the solver-owned reference, requires loopback source and solver endpoints, and has no replayable Operation
+Both managed solvers ship as defaults and are prepared automatically before default complete discovery within its total budget; `--transport http` skips solver preparation entirely. A Docker or startup failure marks the affected solver unavailable; plain and browser methods remain available within the remaining budget. Use external endpoints to bypass management or an empty list to disable it. `--flare-solverr URL` replaces the list with one endpoint; `--flare-solverr=` disables it. Solve timeout, retry count and backoff use shipped serve defaults. The real target requires no control confirmation. `--control-fixture --flare-solverr URL` instead runs the solver-owned reference, requires loopback source and solver endpoints, and has no replayable Operation
 
-Without `diagnose.proxy_limit`, discovery uses direct access only. Set a limit from 1 through 256 to probe distinct configured endpoints concurrently and select responsive routes in alias order. Unavailable aliases are reported in full text and JSON and do not consume the limit. `direct_last: true` requires a positive limit and permits direct after proxies. With no responsive proxy, this permission still runs the entire direct ladder. Pools are not selected
+Without `diagnose.proxy_limit`, discovery uses direct access only. Set zero for all responsive distinct endpoints or a limit from 1 through 256 to probe distinct configured endpoints concurrently and select responsive routes in alias order. Unavailable aliases are reported in full text and JSON and do not consume the limit. `direct_last: true` requires an explicit limit, including zero, and permits direct after proxies. With no responsive proxy, this permission still runs the entire direct ladder. Pools are not selected
 
 Use inline `proxies` or an absolute `diagnose.proxy_config` legacy proxy file, never both. The referenced file is read at startup. Protect these files because endpoints may contain credentials. The shared budget defaults to five minutes; request defaults use `request_defaults`. No attempt-count cap or explicit plan mode exists
 
 For deliberate headed diagnostics, use `hobot discover <url> --headed`. Both header capture and browser attempts then use headed Chromium; Linux needs a display or Xvfb. Headless preserves its real User-Agent and page JavaScript identity and may receive different content or refusals. Serve has an independent headed setting
 
-Interactive attempt rows separate the method (HTTP, TLS profile, Solver or Chromium) from the route (direct, proxy number, safe solver name, or a proxy-plus-solver pair). Proxy numbers stay stable throughout the run, including skipped routes. Expand an attempt or Proxies to see its proxy alias; endpoints never appear in rows. Solver rows use FlareSolverr or Byparr, with numbered fallbacks for other names. Expanded details explain the method and Cloudflare solver role. Narrow terminals prioritize status and method; routes, elapsed time and c/j hints appear as space permits. The same columns remain after closing the interactive report. JSON and redirected output retain their existing contract
+Interactive attempt rows separate the method (HTTP, TLS profile, Solver or Chromium) from the route (direct, configured proxy name, safe solver name, or a proxy-plus-solver pair). Proxies initially shows a Selected child with names; Headers shows User-Agent, Accept and Accept-Language. Long values use an ellipsis; Enter expands the complete wrapped value. Endpoints and credentials never appear in collapsed or expanded rows. Solver rows use FlareSolverr or Byparr, with numbered fallbacks for other names. Expanded details explain the method and Cloudflare solver role. Narrow terminals prioritize status and method; routes, elapsed time and JSON hints appear as space permits. The same columns remain after closing the interactive report. JSON and redirected output retain their existing contract
 
 Header capture is independent of browser stages: headless and headed navigations keep their own native network and JavaScript identities. Captured headers are reused only by plain transports, never across browser modes
+
+## HTTP-only local exercise
+
+Build the CLI as above, then run only plain HTTP against the recipe's loopback fixture:
+
+```sh
+go run ./examples/discover --hobot /tmp/hobot --transport http --json
+```
+
+This produces one plain attempt and retains captured Chromium headers. Chromium is still needed for header capture, but no TLS profile, browser attempt, solver call or solver preparation runs. Omitting `--transport` keeps the full ladder. Run browser work inside Docker, using a binary built for the container's platform
+
+For configured proxy routes, `hobot discover <url> --transport http --proxy-limit 0` selects every responsive distinct endpoint in name order. `--proxy-limit 2` selects at most two; it does not persist to the file. Direct is appended only with configured `direct_last: true`
