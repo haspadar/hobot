@@ -36,10 +36,11 @@ For offline extraction, replace the operation envelope with `{"html":"<article c
 | --- | --- |
 | `selector` | CSS descendants relative to the current element; cannot combine a nonempty value with `xpath` |
 | `xpath` | Alternative element path at any schema level; see [XPath selection](#xpath-element-selection). If both selection strings are omitted or empty, use the current element (document at the root) |
-| `all` | Default false: first match or null; true: every match in document order as an array |
+| `all` | Default false: first match or null; true: every match in document order as an array. `count` and `exists` always return scalars and reject true |
 | `type` | `text` (default), `inner_html`, `attr`, `int`, `object`, `spaced_text`, `json_assignment`, `json_script`, `count`, `exists` or `query_param` |
 | `fields` | Required nonempty named schemas for `object`, evaluated relative to each matched element |
 | `attribute` | Required for `attr` and `query_param`; optional for `int` to convert an attribute instead of text |
+| `param` | Required decoded URL query name for `query_param`; forbidden nonempty on other types |
 | `required` | Default false; true makes a missing element, empty match set or missing attribute an error |
 
 Text concatenates descendant text nodes, decodes HTML entities, collapses Unicode whitespace and trims edges. It skips script/style/template subtrees; it does not calculate browser visibility or add separators for block elements or `<br>`. Attributes are entity-decoded literal strings, including whitespace and relative URLs; no URL resolution, fetching or normalization occurs. A present empty string stays `""`, even with `required:true`. Missing optional attributes become null, including individual entries in `all` arrays

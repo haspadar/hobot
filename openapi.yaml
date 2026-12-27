@@ -868,7 +868,7 @@
               "query_param"
             ],
             "default": "text",
-            "description": "count returns the complete unique selection size (zero when absent); exists returns a boolean. Both reject all:true. query_param returns a decoded URL parameter from an attribute. Other types convert each selected element"
+            "description": "count returns the complete unique selection size (zero when absent); exists returns a boolean. Both reject all:true. query_param returns a decoded URL parameter from an attribute; all:true returns an ordered array retaining null entries for missing optional values. Other types convert each selected element"
           },
           "attribute": {
             "type": "string",
