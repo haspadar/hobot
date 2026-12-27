@@ -67,4 +67,23 @@ for request in ({"url": "https://example.invalid/", "method": "POST"},
                 {"url": "https://example.invalid/", "body": None}):
     assert not requests["/fetch"].is_valid({"discover": True, "request": request}), request
 
+# Scalar HTML selection types must agree with runtime validation on both routes.
+for endpoint in ("/extract", "/fetch"):
+    envelope = {"html": ""} if endpoint == "/extract" else base
+
+    def html_operation(schema):
+        return dict(envelope, results={"value": {"type": "html_value", "schema": schema}})
+
+    for schema in ({"selector": "img", "type": "count"},
+                   {"xpath": 'self::*[contains(@class,"corner-premium")]', "type": "exists"},
+                   {"selector": "a", "type": "query_param", "attribute": "href", "param": "id", "all": True}):
+        requests[endpoint].validate(html_operation(schema))
+    for schema in ({"type": "count", "all": True}, {"type": "exists", "attribute": "href"},
+                   {"type": "query_param", "param": "id"},
+                   {"type": "query_param", "attribute": "href", "param": ""},
+                   {"type": "text", "param": "id"},
+                   {"type": "count", "pattern": "x"},
+                   {"type": "query_param", "attribute": "href", "param": "id", "pattern": "x"}):
+        assert not requests[endpoint].is_valid(html_operation(schema)), (endpoint, schema)
+
 print("OpenAPI and published examples validated")

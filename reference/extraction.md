@@ -37,9 +37,9 @@ For offline extraction, replace the operation envelope with `{"html":"<article c
 | `selector` | CSS descendants relative to the current element; cannot combine a nonempty value with `xpath` |
 | `xpath` | Alternative element path at any schema level; see [XPath selection](#xpath-element-selection). If both selection strings are omitted or empty, use the current element (document at the root) |
 | `all` | Default false: first match or null; true: every match in document order as an array |
-| `type` | `text` (default), `inner_html`, `attr`, `int`, `object`, `spaced_text` `json_assignment` or `json_script` |
+| `type` | `text` (default), `inner_html`, `attr`, `int`, `object`, `spaced_text`, `json_assignment`, `json_script`, `count`, `exists` or `query_param` |
 | `fields` | Required nonempty named schemas for `object`, evaluated relative to each matched element |
-| `attribute` | Required for `attr`; optional for `int` to convert an attribute instead of text |
+| `attribute` | Required for `attr` and `query_param`; optional for `int` to convert an attribute instead of text |
 | `required` | Default false; true makes a missing element, empty match set or missing attribute an error |
 
 Text concatenates descendant text nodes, decodes HTML entities, collapses Unicode whitespace and trims edges. It skips script/style/template subtrees; it does not calculate browser visibility or add separators for block elements or `<br>`. Attributes are entity-decoded literal strings, including whitespace and relative URLs; no URL resolution, fetching or normalization occurs. A present empty string stays `""`, even with `required:true`. Missing optional attributes become null, including individual entries in `all` arrays
@@ -208,3 +208,15 @@ Both `/fetch` and `/extract` accept top-level `html_max_nodes` with named `html_
 ```json
 {"type":"json_value","pointer":"/full_profile","html_text_paths":["/profile/tx","/reviews/reviews/*/ed","/reviews/reviews/*/r"]}
 ```
+
+### Counts, existence and URL query values
+
+`count` returns the number of unique selected matches as a JSON integer, including zero when absent. It reads the full matching set without `all:true`. `exists` returns a JSON boolean: true if any match exists, false otherwise. Both return one scalar and reject `all:true`, `attribute`, `fields` and text/JSON conversion options. With `required:true`, an empty selection fails instead of returning zero or false. Empty paths keep the current-scope behavior (one current context, the document at root); CSS nonempty selectors search descendants
+
+XPath can test the current object itself. For example, `{"selector":"article","all":true,"type":"object","fields":{"photos":{"selector":"img","type":"count"},"premium":{"xpath":"self::*[contains(@class,\"corner-premium\")]","type":"exists"}}}` counts each record's images and checks its class without inspecting neighboring records. `contains` tests a substring; use the documented class-token XPath idiom when token matching is needed
+
+`query_param` requires `attribute` (for example `href`) and `param`, the exact decoded query name; both are 1–128 UTF-8 bytes. For example, `{"selector":"a","type":"query_param","attribute":"href","param":"id"}` reads a URL reference from the first matching link. Absolute, relative and query-only references are accepted without resolving or fetching the URL. HTML entities decode once through the DOM, then URL query names and values decode once: `%HH` escapes decode and `+` becomes a space. Parameter names are case-sensitive. The last duplicate wins, including duplicates with differently encoded names. `/item?id=first&amp;%69d=last%2Bvalue+here#id=ignored` therefore returns `"last+value here"`
+
+Missing optional elements, attributes or parameters return null; `?id` and `?id=` return `""`, even when required. An empty attribute has no parameter. `required:true` turns absence into an error. `all:true` returns a value per selected element in document order, preserving null entries and empty strings, or `[]` for no matches. Malformed URLs or query escapes fail the entire operation, including malformed unrelated query parameters and unescaped semicolons; partial query results are never used. Fragments are not query parameters. This follows Go `net/url.Parse` and `net/url.ParseQuery` syntax
+
+`param` is forbidden on other types. `query_param` rejects `fields` and text/JSON conversion options. All three types share offline `/extract`, plain `/fetch` and final browser DOM `/fetch` evaluation, source/output/work bounds and context cancellation. URL parsing reserves work in proportion to the attribute bytes. As with other extracted strings, JSON serialization uses Go's JSON string rules
