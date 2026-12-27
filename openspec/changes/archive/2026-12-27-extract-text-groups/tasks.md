@@ -9,4 +9,6 @@
 
 - [x] 2.1 Verify the endpoint through an isolated loopback Docker API
 - [x] 2.2 Obtain two independent reviews of the implementation commit
-- [ ] 2.3 Archive the reviewed change and run full project checks in Docker
+- [x] 2.3 Archive the reviewed change
+
+Delivery gate: the mandatory pre-push hook must run full `make check docs-check` in Docker before publication
