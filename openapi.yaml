@@ -390,7 +390,7 @@
     "/extract": {
       "post": {
         "operationId": "extract",
-        "summary": "Extract named values from supplied HTML",
+        "summary": "Extract named values from supplied HTML or strings",
         "requestBody": {
           "required": true,
           "content": {
@@ -459,6 +459,20 @@
                       }
                     }
                   }
+                },
+                "textGroups": {
+                  "value": {
+                    "texts": [
+                      "/img/12/ab.jpg",
+                      "other"
+                    ],
+                    "results": {
+                      "parts": {
+                        "type": "regex_groups",
+                        "pattern": "/([0-9]+)/([^/]+)\\.jpg$"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -466,15 +480,32 @@
         },
         "responses": {
           "200": {
-            "description": "All named HTML values",
+            "description": "All named HTML values or ordered string capture groups",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExtractResponse"
                 },
-                "example": {
-                  "results": {
-                    "title": "Pear"
+                "examples": {
+                  "title": {
+                    "value": {
+                      "results": {
+                        "title": "Pear"
+                      }
+                    }
+                  },
+                  "textGroups": {
+                    "value": {
+                      "results": {
+                        "parts": [
+                          [
+                            "12",
+                            "ab"
+                          ],
+                          null
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -509,7 +540,7 @@
             }
           },
           "413": {
-            "description": "JSON request exceeds the endpoint limit, or /extract HTML exceeds 4 MiB",
+            "description": "JSON request exceeds 8 MiB, or aggregate source bytes exceed 4 MiB",
             "content": {
               "application/json": {
                 "schema": {
@@ -539,7 +570,7 @@
             }
           },
           "422": {
-            "description": "HTML parsing, required value, conversion, resource limit or extraction deadline failed",
+            "description": "Parsing, required value, conversion, resource limit or extraction deadline failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2158,39 +2189,15 @@
         ]
       },
       "ExtractRequest": {
-        "type": "object",
-        "properties": {
-          "html": {
-            "type": "string",
-            "description": "HTML source, including empty HTML; at most 4 MiB in UTF-8 bytes"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/HTMLExtractRequest"
           },
-          "results": {
-            "type": "object",
-            "minProperties": 1,
-            "maxProperties": 8,
-            "propertyNames": {
-              "minLength": 1,
-              "maxLength": 64
-            },
-            "additionalProperties": {
-              "$ref": "#/components/schemas/HTMLSelection"
-            },
-            "description": "Names are 1..64 UTF-8 bytes. All selections must succeed; values are limited to 4 MiB total before the response envelope."
-          },
-          "html_max_nodes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 100000,
-            "default": 0,
-            "description": "Named html_value extraction only: token and DOM node limit; zero uses 50000; other budgets unchanged"
+          {
+            "$ref": "#/components/schemas/TextExtractRequest"
           }
-        },
-        "additionalProperties": false,
-        "required": [
-          "html",
-          "results"
         ],
-        "description": "Offline HTML extraction without network access or JavaScript. JSON request limit: 8 MiB; source limit: 4 MiB; extraction deadline: 30 seconds. Uses the same html_value schemas as /fetch."
+        "description": "Supply either HTML with html_value results or literal strings with regex_groups results; modes cannot be combined"
       },
       "Headers": {
         "type": [
@@ -2417,6 +2424,92 @@
             "type": "boolean"
           }
         }
+      },
+      "HTMLExtractRequest": {
+        "type": "object",
+        "properties": {
+          "html": {
+            "type": "string",
+            "description": "HTML source, including empty HTML; at most 4 MiB in UTF-8 bytes"
+          },
+          "results": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 8,
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HTMLSelection"
+            },
+            "description": "Names are 1..64 UTF-8 bytes. All selections must succeed; values are limited to 4 MiB total before the response envelope."
+          },
+          "html_max_nodes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0,
+            "description": "Named html_value extraction only: token and DOM node limit; zero uses 50000; other budgets unchanged"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "html",
+          "results"
+        ],
+        "description": "Offline HTML extraction without network access or JavaScript. JSON request limit: 8 MiB; source limit: 4 MiB; extraction deadline: 30 seconds. Uses the same html_value schemas as /fetch."
+      },
+      "RegexGroupsSelection": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "regex_groups"
+          },
+          "pattern": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "RE2 pattern, 1..1024 UTF-8 bytes and at most 4096 compiled instructions, with at least one capture group. Anchors and empty matches are allowed. Compile once per request; only the first match is used"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "pattern"
+        ]
+      },
+      "TextExtractRequest": {
+        "type": "object",
+        "properties": {
+          "texts": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "type": "string"
+            },
+            "description": "Literal strings in input order; 4 MiB aggregate UTF-8 source bytes; empty arrays are allowed. No normalization or HTML parsing"
+          },
+          "results": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 8,
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RegexGroupsSelection"
+            },
+            "description": "Each value is an array with one entry per input: captures 1..n from the first match or null. Nonparticipating groups are null; empty participating groups are empty strings. Names are 1..64 UTF-8 bytes. Aggregate encoded values are capped at 4 MiB"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "texts",
+          "results"
+        ],
+        "description": "Offline string extraction. Exclusive with html; uses shared concurrency, an 8 MiB request cap and 30 second deadline. Aggregate matching work is capped at 16777216 units: sum of (source UTF-8 bytes + 1) times compiled instructions times two across all inputs and selections. Validation failures return 400, source/request byte limits 413, work/output/deadline failures 422; failures are atomic"
       }
     }
   }

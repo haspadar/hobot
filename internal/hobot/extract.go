@@ -17,6 +17,7 @@ const maxExtractInput = 8 << 20
 type extractionRequest struct {
 	HTMLMaxNodes int             `json:"html_max_nodes,omitempty"`
 	HTML         *string         `json:"html"`
+	Texts        json.RawMessage `json:"texts"`
 	Results      namedSelections `json:"results"`
 }
 
@@ -46,6 +47,16 @@ func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if request.Texts != nil {
+		h.serveTextExtraction(ctx, w, request)
+		return
+	}
+	h.serveHTMLExtraction(ctx, w, request)
+}
+
+func (h *FetchHandler) serveHTMLExtraction(ctx context.Context, w http.ResponseWriter, request extractionRequest) {
 	if request.HTML == nil || !onlyHTMLSelections(request.Results) {
 		writeError(w, http.StatusBadRequest, "html and named html_value results are required")
 		return
@@ -60,8 +71,6 @@ func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
 	document, err := htmlextract.ParseWithNodeLimit(ctx, *request.HTML, request.HTMLMaxNodes)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())

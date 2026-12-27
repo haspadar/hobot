@@ -104,4 +104,20 @@ for endpoint, operation in (("/extract", {"html": "<p>A</p>"}), ("/fetch", base)
                    {"exclude_xpath": "p" * 1025}):
         assert not requests[endpoint].is_valid(with_schema(schema)), schema
 
+# Literal string mode is exclusive, bounded and unavailable on fetched results.
+groups = {"parts": {"type": "regex_groups", "pattern": "(a)"}}
+for texts in ([], ["a", "other"], [""]):
+    requests["/extract"].validate({"texts": texts, "results": groups})
+for extra in ({"html": ""}, {"html_max_nodes": 1}, {"unknown": True}):
+    assert not requests["/extract"].is_valid(dict(texts=[], results=groups, **extra)), extra
+for texts in (None, "a", [None], [1], [{}], [""] * 10001):
+    assert not requests["/extract"].is_valid({"texts": texts, "results": groups}), texts
+for selection in ({"type": "regex_groups"}, {"type": "regex_groups", "pattern": ""},
+                  {"type": "regex_groups", "pattern": "x" * 1025},
+                  dict(groups["parts"], schema={}), dict(groups["parts"], optional=False),
+                  {"type": "html_value", "schema": {}}):
+    assert not requests["/extract"].is_valid({"texts": [], "results": {"x": selection}}), selection
+assert not requests["/fetch"].is_valid(dict(base, results=groups))
+assert not requests["/extract"].is_valid({"html": "", "results": groups})
+
 print("OpenAPI and published examples validated")

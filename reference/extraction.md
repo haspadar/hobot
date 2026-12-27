@@ -238,3 +238,29 @@ XPath can test the current object itself. For example, `{"selector":"article","a
 Missing optional elements, attributes or parameters return null; `?id` and `?id=` return `""`, even when required. An empty attribute has no parameter. `required:true` turns absence into an error. `all:true` returns a value per selected element in document order, preserving null entries and empty strings, or `[]` for no matches. Malformed URLs or query escapes fail the entire operation, including malformed unrelated query parameters and unescaped semicolons; partial query results are never used. Fragments are not query parameters. This follows Go `net/url.Parse` and `net/url.ParseQuery` syntax
 
 `param` is forbidden on other types. `query_param` rejects `fields` and text/JSON conversion options. All three types share offline `/extract`, plain `/fetch` and final browser DOM `/fetch` evaluation, source/output/work bounds and context cancellation. URL parsing reserves work in proportion to the attribute bytes. As with other extracted strings, JSON serialization uses Go's JSON string rules
+
+## Offline string capture groups
+
+Use `POST /extract` with `texts` instead of `html` when strings are already available, such as saved image links or identifiers. The endpoint processes literal strings without network access, HTML parsing, entity decoding, whitespace trimming or URL normalization. This mode accepts only named `regex_groups` results; `/fetch` does not accept that result type
+
+```json
+{
+  "texts": ["/img/12/ab.jpg", "other"],
+  "results": {
+    "parts": {
+      "type": "regex_groups",
+      "pattern": "/([0-9]+)/([^/]+)\\.jpg$"
+    }
+  }
+}
+```
+
+Response: `{"results":{"parts":[["12","ab"],null]}}`
+
+Each result contains one entry per input in the original order, using only the first RE2 match. Entries contain capture groups 1 through n in pattern order, excluding the complete match. Named and nested groups keep the same numeric order. A missing match is `null`; a nonparticipating optional capture is `null` within its group array; a participating empty capture is `""`. Anchors, Unicode and empty matches are supported. Patterns must contain at least one capture group. An empty `texts` array returns an empty array for each result
+
+Supply 1–8 named results with names of 1–64 UTF-8 bytes. `texts` must be an array of at most 10000 strings, with at most 4 MiB total decoded UTF-8 source bytes. Null and nonstring inputs fail. Do not combine `texts` with `html`, nonzero `html_max_nodes` or HTML/JSON selection options. Each selection accepts only `type` and `pattern`; invalid syntax, RE2-unsupported backreferences/lookaround and patterns without captures fail with HTTP 400
+
+The endpoint shares its concurrency admission, 8 MiB request cap, 30 second deadline and 4 MiB aggregate encoded named-value limit with HTML extraction. Patterns are compiled once per request, capped at 1024 UTF-8 bytes and 4096 RE2 instructions. Before matching, the sum of `(source bytes + 1) × compiled instructions × 2` across every input and named result must fit 16777216 work units. Runtime matching also checks cancellation and bounds reader work. Excess source or request bytes return HTTP 413; work, output and cancellation failures return HTTP 422 with no partial results
+
+Run the [offline string recipe](../examples/text-groups/) with `go run ./examples/text-groups`
