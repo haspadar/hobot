@@ -114,6 +114,23 @@ Set `search_all:true` on `json_assignment` to search all matched script candidat
 
 `json_script` reads the complete strict JSON text of a selected script element, without JavaScript execution or entity decoding. Trailing non-JSON, malformed input, missing pointers and type mismatches fail. Pointer/type constraints and existing source, work and output budgets apply; numeric tokens and object/array shapes are retained. `assignment` and `search_all` are forbidden.
 
+### XPath text exclusions
+
+For `text` (including the default type) and `spaced_text`, `exclude_xpath` is an alternative to CSS `exclude`. Both nonempty options together fail validation. Empty options have no effect; other types reject nonempty `exclude_xpath`.
+
+```json
+{"selector":".comment-text","type":"spaced_text","exclude_xpath":"./p[not(@*)][not(preceding-sibling::node()[normalize-space(.)!=\"\"])]"}
+```
+
+This removes a leading attribute-free `p` only when no earlier sibling node has non-whitespace string content. Later bare text and inline elements remain. If bare text or an inline element with text precedes the paragraph, it stays. A paragraph with attributes also stays.
+
+Exclusions use the same bounded element-path XPath subset and 1024 UTF-8 byte limit as `xpath`. Each selected element is the isolated root: absolute paths, parent, ancestor and sibling axes, including those inside predicates, cannot inspect outside it. Only matching strict descendant element subtrees are omitted; selecting the root itself has no effect. Non-element results fail the operation without partial values. No matching descendants leave the text unchanged.
+
+Exclusions share the parsed document's work budget and operation cancellation context, and retain existing output limits. They never mutate the DOM, so other fields and records see the original content. Text normalization, `br_newline`, `preserve_whitespace` and pattern processing retain their normal ordering after exclusion. With `stop_before`, XPath exclusion remains inside the selected element and does not exclude later siblings in the range; CSS `exclude` retains its existing range behavior.
+
+The same schema works with supplied HTML through `POST /extract` and fetched HTML or browser DOM through `POST /fetch` using `html_value`.
+
+
 ### Plain response charset
 
 Plain `html_value` decodes response bytes using the standard `golang.org/x/net/html/charset` detector (BOM, HTTP charset, early meta declaration, then HTML fallback). Parsing receives UTF-8 and the decoded source must fit the existing 4 MiB HTML bound. Successfully read empty HTML is parsed as an empty HTML5 document, just as empty supplied HTML in `/extract`: missing optional sets return `[]`, optional singles return `null`, and required missing values still fail. Ordinary raw-body and base64 modes retain their existing byte behavior. Browser and offline HTML are already Unicode and do not use response charset detection

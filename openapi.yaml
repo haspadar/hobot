@@ -443,6 +443,22 @@
                       }
                     }
                   }
+                },
+                "xpathExclusion": {
+                  "summary": "Omit a leading plain paragraph while retaining mixed text",
+                  "value": {
+                    "html": "<div class=\"comment-text\"><p>Heading</p>Bare <b>inline</b><p>Later</p></div>",
+                    "results": {
+                      "text": {
+                        "type": "html_value",
+                        "schema": {
+                          "selector": ".comment-text",
+                          "type": "spaced_text",
+                          "exclude_xpath": "./p[not(@*)][not(preceding-sibling::node()[normalize-space(.)!=\"\"])]"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -899,7 +915,7 @@
           "exclude": {
             "type": "string",
             "maxLength": 256,
-            "description": "CSS descendant subtrees to omit for text or spaced_text; text preserves concatenation"
+            "description": "CSS descendant subtrees to omit for text or spaced_text; text preserves concatenation; mutually exclusive with nonempty exclude_xpath"
           },
           "stop_before": {
             "type": "string",
@@ -1004,6 +1020,12 @@
             "type": "string",
             "maxLength": 128,
             "description": "Required nonempty decoded, case-sensitive URL query name for query_param (1..128 UTF-8 bytes); forbidden nonempty on other types. Decode names/values once (% escapes and + as space), select last duplicate. Missing optional element/attribute/parameter returns null, empty parameter returns empty string. Relative URLs allowed without resolution; malformed URL/query fails, including unescaped semicolons"
+          },
+          "exclude_xpath": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "For text (including default) and spaced_text: bounded element-path XPath selecting descendant subtrees to omit before text transformations. Mutually exclusive with nonempty exclude. Each selected element is an isolated root: predicates, absolute paths and axes cannot inspect outside it. Selecting the root itself has no effect; non-element results fail. Shares XPath syntax, work/cancellation/output limits. With stop_before, excludes only descendants of the selected element, never later siblings in the range. Does not mutate other fields or records. Empty means no XPath exclusion.",
+            "example": "./p[not(@*)][not(preceding-sibling::node()[normalize-space(.)!=\"\"])]"
           }
         },
         "additionalProperties": false,
@@ -1214,6 +1236,55 @@
                   "const": 0
                 },
                 "html_text_paths": false
+              }
+            }
+          },
+          {
+            "not": {
+              "allOf": [
+                {
+                  "required": [
+                    "exclude"
+                  ],
+                  "properties": {
+                    "exclude": {
+                      "minLength": 1
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "exclude_xpath"
+                  ],
+                  "properties": {
+                    "exclude_xpath": {
+                      "minLength": 1
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "exclude_xpath"
+              ],
+              "properties": {
+                "exclude_xpath": {
+                  "minLength": 1
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "",
+                    "text",
+                    "spaced_text"
+                  ]
+                }
               }
             }
           }
