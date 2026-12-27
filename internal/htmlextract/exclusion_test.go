@@ -177,7 +177,7 @@ func TestExcludeXPathOutputBudget(t *testing.T) {
 	}
 	field := Schema{Selector: "div", ExcludeXPath: ".//i"}
 	got, err := d.Read(t.Context(), Schema{Type: "object", Fields: map[string]Schema{"a": field, "b": field, "c": field, "d": field}})
-	if err == nil || got != nil || !strings.Contains(err.Error(), "output") {
+	if err == nil || got != nil || !strings.Contains(err.Error(), "HTML value exceeds") {
 		t.Fatalf("got length=%d err=%v", len(got), err)
 	}
 }
