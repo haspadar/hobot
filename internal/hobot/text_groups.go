@@ -75,38 +75,56 @@ func decodeTextInputs(raw json.RawMessage) ([]string, int, error) {
 	return texts, size, nil
 }
 
-func validateGroupSelections(request extractionRequest) (map[string]groupPattern, error) {
+type compiledGroupSelections struct {
+	selections namedSelections
+	patterns   map[string]groupPattern
+}
+
+func validateGroupSelections(request extractionRequest) (compiledGroupSelections, error) {
 	if request.HTML != nil || request.HTMLMaxNodes != 0 {
-		return nil, fmt.Errorf("texts cannot combine with html or html_max_nodes")
+		return compiledGroupSelections{}, fmt.Errorf("texts cannot combine with html or html_max_nodes")
 	}
-	if len(request.Results) == 0 || len(request.Results) > maxResults {
-		return nil, fmt.Errorf("results must contain 1..%d entries", maxResults)
+	// Decode this mode with its own narrow wire type: a forbidden field remains
+	// forbidden even when its value is empty, false or null.
+	var selections map[string]struct {
+		Type    string `json:"type"`
+		Pattern string `json:"pattern"`
 	}
-	patterns := make(map[string]groupPattern, len(request.Results))
-	for name, selection := range request.Results {
+	decoder := json.NewDecoder(bytes.NewReader(request.Results))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&selections); err != nil {
+		return compiledGroupSelections{}, err
+	}
+	if len(selections) == 0 || len(selections) > maxResults {
+		return compiledGroupSelections{}, fmt.Errorf("results must contain 1..%d entries", maxResults)
+	}
+	groups := compiledGroupSelections{
+		selections: make(namedSelections, len(selections)),
+		patterns:   make(map[string]groupPattern, len(selections)),
+	}
+	for name, selection := range selections {
 		if name == "" || len(name) > 64 {
-			return nil, fmt.Errorf("invalid result name")
+			return compiledGroupSelections{}, fmt.Errorf("invalid result name")
 		}
-		// Use the complete comparable selection to reject options belonging to
-		// other result types, including explicitly supplied optional:false.
-		if selection != (ResultSelection{Type: "regex_groups", Pattern: selection.Pattern}) {
-			return nil, fmt.Errorf("result %q: texts requires regex_groups with only type and pattern", name)
+		if selection.Type != "regex_groups" {
+			return compiledGroupSelections{}, fmt.Errorf("result %q: texts requires regex_groups", name)
 		}
-		pattern, ok := patterns[selection.Pattern]
+		pattern, ok := groups.patterns[selection.Pattern]
 		if !ok {
 			var err error
 			pattern, err = compileGroupPattern(selection.Pattern)
 			if err != nil {
-				return nil, fmt.Errorf("result %q: %w", name, err)
+				return compiledGroupSelections{}, fmt.Errorf("result %q: %w", name, err)
 			}
 		}
-		patterns[selection.Pattern] = pattern
+		groups.patterns[selection.Pattern] = pattern
+		groups.selections[name] = ResultSelection{Type: selection.Type, Pattern: selection.Pattern}
 	}
-	return patterns, nil
+	return groups, nil
 }
 
 func (h *FetchHandler) serveTextExtraction(ctx context.Context, w http.ResponseWriter, request extractionRequest) {
-	patterns, err := validateGroupSelections(request)
+	groups, err := validateGroupSelections(request)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -120,16 +138,16 @@ func (h *FetchHandler) serveTextExtraction(ctx context.Context, w http.ResponseW
 	// selection before matching. The reader also bounds actual work and observes
 	// cancellation; regexp itself treats reader errors as EOF.
 	var work int64
-	for _, selection := range request.Results {
-		work += int64(size+len(texts)) * int64(patterns[selection.Pattern].cost) * 2
+	for _, selection := range groups.selections {
+		work += int64(size+len(texts)) * int64(groups.patterns[selection.Pattern].cost) * 2
 	}
 	if work > maxTextWork {
 		writeError(w, http.StatusUnprocessableEntity, "text match work exceeds 16777216 instruction-bytes")
 		return
 	}
 	budget := maxTextWork
-	result, err := readNamedResults(ctx, Result{}, request.Results, func(selection ResultSelection) (json.RawMessage, error) {
-		return readTextGroups(ctx, texts, patterns[selection.Pattern], &budget)
+	result, err := readNamedResults(ctx, Result{}, groups.selections, func(selection ResultSelection) (json.RawMessage, error) {
+		return readTextGroups(ctx, texts, groups.patterns[selection.Pattern], &budget)
 	})
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())

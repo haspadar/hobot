@@ -18,7 +18,7 @@ type extractionRequest struct {
 	HTMLMaxNodes int             `json:"html_max_nodes,omitempty"`
 	HTML         *string         `json:"html"`
 	Texts        json.RawMessage `json:"texts"`
-	Results      namedSelections `json:"results"`
+	Results      json.RawMessage `json:"results"`
 }
 
 func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +57,14 @@ func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FetchHandler) serveHTMLExtraction(ctx context.Context, w http.ResponseWriter, request extractionRequest) {
-	if request.HTML == nil || !onlyHTMLSelections(request.Results) {
+	var selections namedSelections
+	if request.Results != nil {
+		if err := json.Unmarshal(request.Results, &selections); err != nil {
+			writeExtractionInputError(w, err)
+			return
+		}
+	}
+	if request.HTML == nil || !onlyHTMLSelections(selections) {
 		writeError(w, http.StatusBadRequest, "html and named html_value results are required")
 		return
 	}
@@ -65,7 +72,7 @@ func (h *FetchHandler) serveHTMLExtraction(ctx context.Context, w http.ResponseW
 		writeError(w, http.StatusRequestEntityTooLarge, "HTML source too large")
 		return
 	}
-	operation := Operation{Results: request.Results, HTMLMaxNodes: request.HTMLMaxNodes}
+	operation := Operation{Results: selections, HTMLMaxNodes: request.HTMLMaxNodes}
 	if err := operation.validateSelections(nil); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -76,7 +83,7 @@ func (h *FetchHandler) serveHTMLExtraction(ctx context.Context, w http.ResponseW
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	result, err := readNamedResults(ctx, Result{}, request.Results, func(selection ResultSelection) (json.RawMessage, error) {
+	result, err := readNamedResults(ctx, Result{}, selections, func(selection ResultSelection) (json.RawMessage, error) {
 		return document.Read(ctx, *selection.Schema)
 	})
 	if err != nil {

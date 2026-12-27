@@ -91,6 +91,8 @@ func TestOfflineTextGroupsRejectsSelectionOptions(t *testing.T) {
 	for _, option := range []string{
 		`"schema":{}`, `"xml_schema":{}`, `"pointer":""`, `"optional":false`,
 		`"selector":"p"`, `"from":"saved"`, `"html_text_paths":[]`,
+		`"selector":""`, `"schema":null`, `"xml_schema":null`, `"pointer":null`,
+		`"optional":null`, `"from":""`, `"html_text_paths":null`,
 	} {
 		response := extractRequest(t, &FetchHandler{}, `{"texts":[],"results":{"x":{"type":"regex_groups","pattern":"(a)",`+option+`}}}`)
 		if response.Code != 400 {

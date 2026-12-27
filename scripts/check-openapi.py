@@ -114,7 +114,8 @@ for texts in (None, "a", [None], [1], [{}], [""] * 10001):
     assert not requests["/extract"].is_valid({"texts": texts, "results": groups}), texts
 for selection in ({"type": "regex_groups"}, {"type": "regex_groups", "pattern": ""},
                   {"type": "regex_groups", "pattern": "x" * 1025},
-                  dict(groups["parts"], schema={}), dict(groups["parts"], optional=False),
+                  dict(groups["parts"], schema={}), dict(groups["parts"], schema=None),
+                  dict(groups["parts"], selector=""), dict(groups["parts"], optional=False),
                   {"type": "html_value", "schema": {}}):
     assert not requests["/extract"].is_valid({"texts": [], "results": {"x": selection}}), selection
 assert not requests["/fetch"].is_valid(dict(base, results=groups))

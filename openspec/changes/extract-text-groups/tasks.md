@@ -8,6 +8,5 @@
 ## 2. Verification and delivery
 
 - [x] 2.1 Verify the endpoint through an isolated loopback Docker API
-- [ ] 2.2 Obtain two independent reviews of the implementation commit
+- [x] 2.2 Obtain two independent reviews of the implementation commit
 - [ ] 2.3 Archive the reviewed change and run full project checks in Docker
-- [ ] 2.4 Merge after CI and update the standard local build through sync
