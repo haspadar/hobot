@@ -199,6 +199,39 @@
                       "url": "https://example.invalid/catalog"
                     }
                   }
+                },
+                "htmlScalars": {
+                  "value": {
+                    "request": {
+                      "url": "https://example.invalid/catalog"
+                    },
+                    "results": {
+                      "records": {
+                        "type": "html_value",
+                        "schema": {
+                          "selector": "article",
+                          "all": true,
+                          "type": "object",
+                          "fields": {
+                            "photos": {
+                              "selector": "img",
+                              "type": "count"
+                            },
+                            "premium": {
+                              "xpath": "self::*[contains(@class,\"corner-premium\")]",
+                              "type": "exists"
+                            },
+                            "id": {
+                              "selector": "a",
+                              "type": "query_param",
+                              "attribute": "href",
+                              "param": "id"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -375,6 +408,37 @@
                         "schema": {
                           "selector": "h1",
                           "required": true
+                        }
+                      }
+                    }
+                  }
+                },
+                "selectionScalars": {
+                  "value": {
+                    "html": "<article class=\"corner-premium\"><img><img><a href=\"?id=first&amp;id=last%2Bvalue+here\"></a></article>",
+                    "results": {
+                      "records": {
+                        "type": "html_value",
+                        "schema": {
+                          "selector": "article",
+                          "all": true,
+                          "type": "object",
+                          "fields": {
+                            "photos": {
+                              "selector": "img",
+                              "type": "count"
+                            },
+                            "premium": {
+                              "xpath": "self::*[contains(@class,\"corner-premium\")]",
+                              "type": "exists"
+                            },
+                            "id": {
+                              "selector": "a",
+                              "type": "query_param",
+                              "attribute": "href",
+                              "param": "id"
+                            }
+                          }
                         }
                       }
                     }
@@ -785,7 +849,7 @@
           "all": {
             "type": "boolean",
             "default": false,
-            "description": "Return all selected elements as an array; no matches produce []. Otherwise return the first match; an optional missing value is null."
+            "description": "Return all selected elements as an array; no matches produce []. Otherwise return the first match; an optional missing value is null. Forbidden true for count and exists, which always return scalars"
           },
           "type": {
             "type": "string",
@@ -798,13 +862,17 @@
               "object",
               "spaced_text",
               "json_assignment",
-              "json_script"
+              "json_script",
+              "count",
+              "exists",
+              "query_param"
             ],
-            "default": "text"
+            "default": "text",
+            "description": "count returns the complete unique selection size (zero when absent); exists returns a boolean. Both reject all:true. query_param returns a decoded URL parameter from an attribute; all:true returns an ordered array retaining null entries for missing optional values. Other types convert each selected element"
           },
           "attribute": {
             "type": "string",
-            "description": "Required for attr; optional for int; forbidden for text, inner_html, spaced_text, json_assignment, json_script and object",
+            "description": "Required for attr and query_param; optional for int; forbidden for other types. Literal entity-decoded attribute; query_param then parses its URL reference",
             "maxLength": 128
           },
           "fields": {
@@ -821,7 +889,7 @@
           "required": {
             "type": "boolean",
             "default": false,
-            "description": "Fail extraction for missing required values instead of returning null"
+            "description": "Fail extraction for missing elements, attributes or URL parameters. Otherwise count returns 0, exists false, and optional single conversions null; present empty strings remain valid"
           },
           "assignment": {
             "type": "string",
@@ -931,6 +999,11 @@
               "maxLength": 1024
             },
             "description": "Relative RFC6901 paths; * selects array elements. Convert selected HTML strings to spaced_text, preserving missing and null fields. Bounded traversal and aggregate HTML budgets apply."
+          },
+          "param": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Required nonempty decoded, case-sensitive URL query name for query_param (1..128 UTF-8 bytes); forbidden nonempty on other types. Decode names/values once (% escapes and + as space), select last duplicate. Missing optional element/attribute/parameter returns null, empty parameter returns empty string. Relative URLs allowed without resolution; malformed URL/query fails, including unescaped semicolons"
           }
         },
         "additionalProperties": false,
@@ -1006,6 +1079,141 @@
                 "attribute": {
                   "minLength": 1
                 }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "count",
+                    "exists"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "all": {
+                  "const": false
+                },
+                "attribute": {
+                  "const": ""
+                },
+                "fields": {
+                  "maxProperties": 0
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "query_param"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "required": [
+                "attribute",
+                "param"
+              ],
+              "properties": {
+                "attribute": {
+                  "minLength": 1
+                },
+                "param": {
+                  "minLength": 1
+                },
+                "fields": {
+                  "maxProperties": 0
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "param": {
+                  "const": ""
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "count",
+                    "exists",
+                    "query_param"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "pattern": {
+                  "const": ""
+                },
+                "split": {
+                  "const": ""
+                },
+                "remove_pattern": {
+                  "const": ""
+                },
+                "exclude": {
+                  "const": ""
+                },
+                "stop_before": {
+                  "const": ""
+                },
+                "assignment": {
+                  "const": ""
+                },
+                "pointer": {
+                  "const": ""
+                },
+                "value_type": {
+                  "const": ""
+                },
+                "items_type": {
+                  "const": ""
+                },
+                "wrapper": {
+                  "const": ""
+                },
+                "declaration": {
+                  "const": ""
+                },
+                "br_newline": {
+                  "const": false
+                },
+                "preserve_whitespace": {
+                  "const": false
+                },
+                "search_all": {
+                  "const": false
+                },
+                "match_all": {
+                  "const": false
+                },
+                "group": {
+                  "const": 0
+                },
+                "html_text_paths": false
               }
             }
           }

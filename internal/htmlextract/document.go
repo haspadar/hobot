@@ -154,12 +154,21 @@ func (d *Document) Read(ctx context.Context, schema Schema) (json.RawMessage, er
 
 func (d *Document) evaluate(ctx context.Context, scope *html.Node, c *compiled, path string, b *budget) (any, error) {
 	selection := *c
-	if c.searchAll {
+	if c.searchAll || c.kind == "count" {
 		selection.all = true
 	}
 	nodes, err := d.selectNodes(ctx, scope, &selection)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if c.kind == "count" || c.kind == "exists" {
+		if len(nodes) == 0 && c.required {
+			return nil, fmt.Errorf("%s: required element missing", path)
+		}
+		if c.kind == "count" {
+			return len(nodes), b.add(20)
+		}
+		return len(nodes) > 0, b.add(5)
 	}
 	if len(nodes) == 0 {
 		if c.required {
@@ -274,6 +283,9 @@ func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compile
 			return nil, fmt.Errorf("%s: expected signed base-ten int64", path)
 		}
 		return integer, b.add(20)
+	}
+	if c.kind == "query_param" {
+		return d.queryParam(ctx, text, c, path, b)
 	}
 	return d.patternValue(ctx, text, c, b)
 }

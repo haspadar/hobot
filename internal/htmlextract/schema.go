@@ -22,7 +22,8 @@ const (
 )
 
 // Schema selects elements inside its parent with CSS or XPath; empty paths use the parent.
-// All returns an array. Missing optional singles become null, while required values fail.
+// All returns an array except for count/exists, which reject All and return scalars.
+// Missing optional conversions become null; count/exists return zero/false.
 type Schema struct {
 	HTMLTextPaths      []string          `json:"html_text_paths,omitempty"`
 	Declaration        string            `json:"declaration,omitempty"`
@@ -40,6 +41,7 @@ type Schema struct {
 	All                bool              `json:"all,omitempty"`
 	Type               string            `json:"type,omitempty"`
 	Attribute          string            `json:"attribute,omitempty"`
+	Param              string            `json:"param,omitempty"`
 	Fields             map[string]Schema `json:"fields,omitempty"`
 	Pointer            string            `json:"pointer,omitempty"`
 	ValueType          string            `json:"value_type,omitempty"`
@@ -66,7 +68,7 @@ type compiled struct {
 	xpath                         *xpath.Expr
 	selector                      []chain
 	all, required                 bool
-	kind, attribute               string
+	kind, attribute, param        string
 	fields                        map[string]*compiled
 	names                         []string
 	assignment                    *regexp.Regexp
@@ -101,6 +103,15 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 		kind = "text"
 	}
 	c := &compiled{xpath: expression, selector: selectors, all: s.All, required: s.Required, kind: kind, attribute: s.Attribute}
+	if s.Param != "" && kind != "query_param" {
+		return nil, fmt.Errorf("param requires query_param")
+	}
+	if kind == "query_param" {
+		if len(s.Param) == 0 || len(s.Param) > 128 {
+			return nil, fmt.Errorf("query_param requires param of 1..128 bytes")
+		}
+		c.param = s.Param
+	}
 	if err := c.compileTextOptions(s); err != nil {
 		return nil, err
 	}
@@ -108,6 +119,10 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 		return nil, err
 	}
 	switch kind {
+	case "count", "exists":
+		if s.All || s.Attribute != "" || len(s.Fields) != 0 {
+			return nil, fmt.Errorf("%s does not accept all, attribute or fields", kind)
+		}
 	case "object":
 		if len(s.Fields) == 0 || s.Attribute != "" {
 			return nil, fmt.Errorf("object requires fields without attribute")
@@ -124,12 +139,12 @@ func compile(s Schema, depth int, count *int) (*compiled, error) {
 			}
 			c.fields[name] = field
 		}
-	case "text", "int", "attr", "inner_html", "spaced_text", "json_assignment", "json_script":
+	case "text", "int", "attr", "inner_html", "spaced_text", "json_assignment", "json_script", "query_param":
 		if len(s.Fields) != 0 {
 			return nil, fmt.Errorf("fields require object")
 		}
-		if kind == "attr" && s.Attribute == "" {
-			return nil, fmt.Errorf("attr requires attribute")
+		if (kind == "attr" || kind == "query_param") && s.Attribute == "" {
+			return nil, fmt.Errorf("%s requires attribute", kind)
 		}
 		if (kind == "text" || kind == "inner_html" || kind == "spaced_text" || kind == "json_assignment" || kind == "json_script") && s.Attribute != "" {
 			return nil, fmt.Errorf("%s does not accept attribute", kind)
