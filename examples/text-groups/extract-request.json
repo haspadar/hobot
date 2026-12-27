@@ -1,0 +1,9 @@
+{
+  "texts": ["/img/12/ab.jpg", "other"],
+  "results": {
+    "parts": {
+      "type": "regex_groups",
+      "pattern": "/([0-9]+)/([^/]+)\\.jpg$"
+    }
+  }
+}

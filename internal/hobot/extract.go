@@ -17,7 +17,8 @@ const maxExtractInput = 8 << 20
 type extractionRequest struct {
 	HTMLMaxNodes int             `json:"html_max_nodes,omitempty"`
 	HTML         *string         `json:"html"`
-	Results      namedSelections `json:"results"`
+	Texts        json.RawMessage `json:"texts"`
+	Results      json.RawMessage `json:"results"`
 }
 
 func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +47,24 @@ func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if request.HTML == nil || !onlyHTMLSelections(request.Results) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if request.Texts != nil {
+		h.serveTextExtraction(ctx, w, request)
+		return
+	}
+	h.serveHTMLExtraction(ctx, w, request)
+}
+
+func (h *FetchHandler) serveHTMLExtraction(ctx context.Context, w http.ResponseWriter, request extractionRequest) {
+	var selections namedSelections
+	if request.Results != nil {
+		if err := json.Unmarshal(request.Results, &selections); err != nil {
+			writeExtractionInputError(w, err)
+			return
+		}
+	}
+	if request.HTML == nil || !onlyHTMLSelections(selections) {
 		writeError(w, http.StatusBadRequest, "html and named html_value results are required")
 		return
 	}
@@ -54,20 +72,18 @@ func (h *FetchHandler) serveExtraction(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "HTML source too large")
 		return
 	}
-	operation := Operation{Results: request.Results, HTMLMaxNodes: request.HTMLMaxNodes}
+	operation := Operation{Results: selections, HTMLMaxNodes: request.HTMLMaxNodes}
 	if err := operation.validateSelections(nil); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
 	document, err := htmlextract.ParseWithNodeLimit(ctx, *request.HTML, request.HTMLMaxNodes)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	result, err := readNamedResults(ctx, Result{}, request.Results, func(selection ResultSelection) (json.RawMessage, error) {
+	result, err := readNamedResults(ctx, Result{}, selections, func(selection ResultSelection) (json.RawMessage, error) {
 		return document.Read(ctx, *selection.Schema)
 	})
 	if err != nil {
