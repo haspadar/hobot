@@ -47,6 +47,7 @@ type Schema struct {
 	ValueType          string            `json:"value_type,omitempty"`
 	ItemsType          string            `json:"items_type,omitempty"`
 	Assignment         string            `json:"assignment,omitempty"`
+	ExcludeXPath       string            `json:"exclude_xpath,omitempty"`
 	Exclude            string            `json:"exclude,omitempty"`
 	StopBefore         string            `json:"stop_before,omitempty"`
 	Required           bool              `json:"required,omitempty"`
@@ -72,6 +73,7 @@ type compiled struct {
 	fields                        map[string]*compiled
 	names                         []string
 	assignment                    *regexp.Regexp
+	excludeXPath                  *xpath.Expr
 	exclude, stopBefore           []chain
 }
 
@@ -288,8 +290,11 @@ func (c *compiled) compileReadyOptions(s Schema) error {
 	if (s.Pointer != "" || s.ValueType != "" || s.ItemsType != "") && c.kind != "json_assignment" && c.kind != "json_script" {
 		return fmt.Errorf("assignment requires json_assignment")
 	}
-	if s.Exclude != "" && c.kind != "text" && c.kind != "spaced_text" {
-		return fmt.Errorf("exclude requires text or spaced_text")
+	if s.Exclude != "" && s.ExcludeXPath != "" {
+		return fmt.Errorf("exclude and exclude_xpath are mutually exclusive")
+	}
+	if (s.Exclude != "" || s.ExcludeXPath != "") && c.kind != "text" && c.kind != "spaced_text" {
+		return fmt.Errorf("exclude and exclude_xpath require text or spaced_text")
 	}
 	if s.StopBefore != "" && c.kind != "spaced_text" && c.kind != "text" {
 		return fmt.Errorf("exclude and stop_before require spaced_text")
@@ -318,6 +323,10 @@ func (c *compiled) compileReadyOptions(s Schema) error {
 		c.assignment = regexp.MustCompile(`^` + regexp.QuoteMeta(s.Assignment) + `\s*=\s*`)
 	}
 	var err error
+	c.excludeXPath, err = compileXPath(s.ExcludeXPath)
+	if err != nil {
+		return fmt.Errorf("exclude_xpath: %w", err)
+	}
 	c.exclude, err = compileSelector(s.Exclude)
 	if err != nil {
 		return fmt.Errorf("exclude: %w", err)

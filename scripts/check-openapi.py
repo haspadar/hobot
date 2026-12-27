@@ -86,4 +86,22 @@ for endpoint in ("/extract", "/fetch"):
                    {"type": "query_param", "attribute": "href", "param": "id", "pattern": "x"}):
         assert not requests[endpoint].is_valid(html_operation(schema)), (endpoint, schema)
 
+# XPath exclusions retain runtime type restrictions and nonempty exclusivity.
+for endpoint, operation in (("/extract", {"html": "<p>A</p>"}), ("/fetch", base)):
+    def with_schema(schema):
+        return dict(operation, results={"v": {"type": "html_value", "schema": schema}})
+
+    for schema in ({"exclude_xpath": ".//p"},
+                   {"type": "text", "exclude_xpath": ".//p"},
+                   {"type": "spaced_text", "exclude_xpath": ".//p"},
+                   {"exclude": "i", "exclude_xpath": ""},
+                   {"exclude": "", "exclude_xpath": ".//p"}):
+        requests[endpoint].validate(with_schema(schema))
+    for schema in ({"exclude": "i", "exclude_xpath": ".//p"},
+                   {"type": "inner_html", "exclude_xpath": ".//p"},
+                   {"type": "attr", "attribute": "href", "exclude_xpath": ".//p"},
+                   {"type": "int", "exclude_xpath": ".//p"},
+                   {"exclude_xpath": "p" * 1025}):
+        assert not requests[endpoint].is_valid(with_schema(schema)), schema
+
 print("OpenAPI and published examples validated")

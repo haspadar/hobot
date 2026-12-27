@@ -257,7 +257,7 @@ func (d *Document) value(ctx context.Context, scope, node *html.Node, c *compile
 		}
 	} else {
 		var err error
-		excluded, excludeErr := d.matchingSet(ctx, node, c.exclude)
+		excluded, excludeErr := d.exclusionSet(ctx, node, node, c)
 		if excludeErr != nil {
 			return nil, excludeErr
 		}

@@ -14,7 +14,7 @@ func (d *Document) rangeText(ctx context.Context, scope, start *html.Node, exclu
 	if err != nil {
 		return "", err
 	}
-	excluded, err = d.matchingSet(ctx, scope, c.exclude)
+	excluded, err = d.exclusionSet(ctx, scope, start, c)
 	if err != nil {
 		return "", err
 	}
